@@ -637,6 +637,7 @@ texts opportunistically).
 | `runchecks.d/symbios-healthcheck-ssl-labs.check` | Reports daily Qualys TLS grades from the snapshot | via `runchecks.sh` |
 | `runchecks.d/symbios-healthcheck-hsts-preload.check` | Reports the opted-in domain's HSTS preload status from the snapshot | via `runchecks.sh` |
 | `runchecks.d/reboot-uptime.check` | Warns as soon as a reboot is pending and reports the uptime policy | via `runchecks.sh` |
+| `symbios-matter-node-check.sh` | Queries the Matter server API; `--json` prints all nodes for the `ha_pingcheck` Matter field, default mode is a manual ping diagnostic | `[--json]` |
 | `runchecks-watchdog.sh` | Restarts `runchecks.service` when results JSON goes stale | no args |
 | `symbios-run-check.sh` | Single health check on demand (JSON result) | `<check-name>` |
 | `symbios-system-stats.sh` | CPU/load/mem/swap/uptime/IO as JSON (`/proc` based) | no args |

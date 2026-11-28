@@ -51,9 +51,23 @@
         MAX_QUEUE=256
         COOLDOWN=900
         STAMP="/tmp/openvpn-tor-watchdog.last"
+        LOG_FILE="/var/log/openvpn-tor-watchdog.log"
+
+        # One line per run makes the trigger frequency easy to count later.
+        # Flatten multi-device reasons so a single run never spans several lines.
+        f_note() {
+          local f_text="${1//$'\n'/; }"
+          echo "$(date '+%Y-%m-%dT%H:%M:%S') $f_text" >> "$LOG_FILE"
+          logger -t "$TAG" "$f_text"
+          echo "$f_text"
+        }
 
         # Nothing to do while the status file is missing (server not up yet).
-        [ -r "$STATUS_FILE" ] || exit 0
+        if [ ! -r "$STATUS_FILE" ]
+        then
+          f_note "run: skip, status file missing"
+          exit 0
+        fi
 
         # MACs of stations currently associated with one AP.
         f_assoc_macs() {
@@ -147,7 +161,11 @@
           [ -z "$f_reason" ] || f_reason="$f_reason; "
           f_reason="${f_reason}queue $f_queue reached $MAX_QUEUE"
         fi
-        [ -n "$f_reason" ] || exit 0
+        if [ -z "$f_reason" ]
+        then
+          f_note "run: ok (queue $f_queue)"
+          exit 0
+        fi
 
         # Rate-limit: one restart per COOLDOWN seconds, even if several
         # devices flap at the same time.
@@ -157,15 +175,13 @@
           f_then="$(cat "$STAMP")"
           if [ $((f_now - f_then)) -lt $COOLDOWN ]
           then
-            echo "skip restart: cooldown active ($f_reason)"
-            logger -t "$TAG" "skip restart: cooldown active ($f_reason)"
+            f_note "run: skip restart, cooldown active (queue $f_queue): $f_reason"
             exit 0
           fi
         fi
 
         echo "$f_now" > "$STAMP"
-        echo "restart $VPN_NAME: $f_reason"
-        logger -t "$TAG" "restart $VPN_NAME: $f_reason"
+        f_note "run: restart $VPN_NAME (queue $f_queue): $f_reason"
         /etc/init.d/openvpn restart "$VPN_NAME"
         EOF
         chmod 500 /etc/scripts/openvpn-tor-roam-watchdog.sh

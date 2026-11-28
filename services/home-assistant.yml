@@ -59,6 +59,7 @@
 #       - /symbios/services/home-assistant/
 #       - /symbios/base-services/traefik/providers/home-assistant.yml
 #       - /symbios/runchecks.d/symbios-healthcheck-home-assistant.check
+#       - /symbios/runchecks.d/symbios-healthcheck-matter.check
 #       - /usr/local/bin/ha_pingcheck
 #       - /etc/systemd/system/ha_pingcheck.service
 #     commands:
@@ -594,20 +595,102 @@
           DIR="/symbios/services/home-assistant/ha_pingcheck_data"
           ROUTER="router"
           INTERVAL=2
+          MATTER_SCRIPTS="{{ git_root }}/scripts"
+          MATTER_CACHE="/tmp/ha_pingcheck-matter.json"
+          MATTER_TTL=60
+
+          declare -A g_section_by_name
+          declare -A g_name_by_section
+          declare -A g_mac_by_name
+
+          # Convert a MAC to the EUI-64 suffix used in IPv6 addresses.
+          function f_mac_to_eui64 {
+            local f_mac="${1,,}" f_a f_b f_c f_d f_e f_f
+            [[ "$f_mac" =~ ^([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})$ ]] || return 0
+            f_a="${BASH_REMATCH[1]}"
+            f_b="${BASH_REMATCH[2]}"
+            f_c="${BASH_REMATCH[3]}"
+            f_d="${BASH_REMATCH[4]}"
+            f_e="${BASH_REMATCH[5]}"
+            f_f="${BASH_REMATCH[6]}"
+            printf '%02x%02x:%02x%02x:%02x%02x:%02x%02x\n' \
+              "$((0x$f_a ^ 2))" "$((0x$f_b))" "$((0x$f_c))" "$((0xff))" \
+              "$((0xfe))" "$((0x$f_d))" "$((0x$f_e))" "$((0x$f_f))"
+          }
+
+          # Fetch DHCP names and MACs once per loop so Matter nodes can be mapped to hosts.
+          function f_load_dhcp_hosts {
+            local f_line f_section f_name f_mac f_dhcp
+            g_section_by_name=()
+            g_name_by_section=()
+            g_mac_by_name=()
+            f_dhcp="$(ssh -o StrictHostKeyChecking=no \
+                          -o BatchMode=yes \
+                          -o ConnectTimeout=5 \
+                          root@"$ROUTER" \
+                          "uci show dhcp | grep -E 'dhcp\\.host_[^.]+\\.(name|mac)='" 2>/dev/null)" || true
+            while IFS= read -r f_line
+            do
+              [[ -n "$f_line" ]] || continue
+              f_section="${f_line#dhcp.}"
+              f_section="${f_section%%.*}"
+              if [[ "$f_line" == *.name=* ]]
+              then
+                f_name="${f_line#*=}"
+                f_name="${f_name#\'}"
+                f_name="${f_name%\'}"
+                g_section_by_name["$f_name"]="$f_section"
+                g_name_by_section["$f_section"]="$f_name"
+              elif [[ "$f_line" == *.mac=* ]]
+              then
+                f_mac="${f_line#*=}"
+                f_mac="${f_mac#\'}"
+                f_mac="${f_mac%\'}"
+                f_name="${g_name_by_section[$f_section]:-}"
+                [[ -n "$f_name" ]] && g_mac_by_name["$f_name"]="$f_mac"
+              fi
+            done <<< "$f_dhcp"
+          }
+
+          # Refresh the Matter node map at most once per minute.
+          function f_refresh_matter_cache {
+            local f_now f_age f_json f_tmp
+            [[ -x "${MATTER_SCRIPTS}/symbios-matter-node-check.sh" ]] || return 0
+            f_now="$(date +%s)"
+            if [[ -r "$MATTER_CACHE" ]]
+            then
+              f_age=$(( f_now - $(stat -c %Y "$MATTER_CACHE" 2>/dev/null || echo 0) ))
+              (( f_age < MATTER_TTL )) && return 0
+            fi
+            f_json="$(timeout 15 "${MATTER_SCRIPTS}/symbios-matter-node-check.sh" --json 2>/dev/null || true)"
+            [[ -n "$f_json" ]] || return 0
+            f_tmp="${MATTER_CACHE}.$$"
+            printf '%s\n' "$f_json" > "$f_tmp" && mv "$f_tmp" "$MATTER_CACHE"
+          }
+
+          # Return available/unavailable for a host whose MAC matches a Matter node.
+          function f_matter_state_for_host {
+            local f_host="$1" f_mac f_eui64 f_state
+            [[ -r "$MATTER_CACHE" ]] || return 0
+            f_mac="${g_mac_by_name[$f_host]:-}"
+            [[ -n "$f_mac" ]] || return 0
+            f_eui64="$(f_mac_to_eui64 "$f_mac")"
+            [[ -n "$f_eui64" ]] || return 0
+            f_state="$(jq -r --arg suffix ":${f_eui64}" '
+              .[] | select(any(.addresses[]?; endswith($suffix))) |
+              if .available then "available" else "unavailable" end
+            ' "$MATTER_CACHE" 2>/dev/null | head -1)"
+            [[ -n "$f_state" ]] && printf '%s' "$f_state"
+          }
 
           g_echo "ha_pingcheck started"
 
           while true
           do
             g_echo "Fetching host list"
-            hosts=$(ssh -o StrictHostKeyChecking=no \
-                        -o BatchMode=yes \
-                        -o ConnectTimeout=5 \
-                        root@"$ROUTER" \
-                        "uci show dhcp | grep 'name=' | cut -d\"'\" -f2" 2>/dev/null) || true
+            f_load_dhcp_hosts
 
-            # Skip ping loop if no hosts returned
-            if [ -z "$hosts" ]
+            if [[ -z "${g_section_by_name[*]}" ]]
             then
               g_echo "No hosts"
               sleep "$INTERVAL"
@@ -615,28 +698,27 @@
             fi
 
             mkdir -p "$DIR"
+            f_refresh_matter_cache
 
-            # Iterate over each discovered host
-            for host in $hosts
+            for host in "${!g_section_by_name[@]}"
             do
-              # Skip empty hostnames
-              if [ -z "$host" ]
-              then
-                continue
-              fi
-
-              # Measure round-trip time
               g_start=$(date +%s%N)
-              if ping -c3 -W3 $host >/dev/null 2>&1 || ping -c3 -W3 $host >/dev/null 2>&1
+              if ping -c3 -W3 "$host" >/dev/null 2>&1 || ping -c3 -W3 "$host" >/dev/null 2>&1
               then
-                rtt=$(( ( $(date +%s%N) - start ) / 1000000 ))
-                printf '{"hostname":"%s","status":"up","last_check":"%s","rtt":%d}\n' \
-                  "$host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rtt" \
+                rtt=$(( ( $(date +%s%N) - g_start ) / 1000000 ))
+                f_matter_state="$(f_matter_state_for_host "$host")"
+                f_matter_json=""
+                [[ -n "$f_matter_state" ]] && f_matter_json=",\"matter\":\"${f_matter_state}\""
+                printf '{"hostname":"%s","status":"up","last_check":"%s","rtt":%d%s}\n' \
+                  "$host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rtt" "$f_matter_json" \
                   > "$DIR/${host}.json"
                 g_logger "host $host up"
               else
-                printf '{"hostname":"%s","status":"down","last_check":"%s"}\n' \
-                  "$host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                f_matter_state="$(f_matter_state_for_host "$host")"
+                f_matter_json=""
+                [[ -n "$f_matter_state" ]] && f_matter_json=",\"matter\":\"${f_matter_state}\""
+                printf '{"hostname":"%s","status":"down","last_check":"%s"%s}\n' \
+                  "$host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$f_matter_json" \
                   > "$DIR/${host}.json"
                 g_logger "host $host down"
               fi
@@ -697,6 +779,39 @@
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
       include_tasks: ../shared-tasks/runcheck.yml
+
+    # Report only the case where the device answers to ping but Matter cannot
+    # control it. ha_pingcheck owns all Matter API work and writes the JSON feed.
+    - name: Deploy Matter node healthcheck
+      ansible.builtin.blockinfile:
+        path: "{{ data_root }}/runchecks.d/symbios-healthcheck-matter.check"
+        mode: "0400"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          CHECK_CATEGORY="services"
+          CHECK_TITLE="Matter Nodes"
+          CHECK_DESC="Reports Matter nodes that are pingable but not controllable."
+          CHECK_DETAIL="Reads the ha_pingcheck JSON feed.|Reports hosts with status=up and matter=unavailable.|Offline devices are ignored."
+          f_check_cache "symbios-healthcheck-matter" || return 2>/dev/null || true
+          f_dir="{{ data_root }}/services/home-assistant/ha_pingcheck_data"
+          f_files=( "$f_dir"/*.json )
+          [[ -e "${f_files[0]:-}" ]] || return 0 2>/dev/null || true
+          f_output=""
+          for f_file in "${f_files[@]}"
+          do
+            [[ -f "$f_file" ]] || continue
+            f_host="$(jq -r 'select(.status == "up" and .matter == "unavailable") | .hostname' "$f_file" 2>/dev/null || true)"
+            [[ -n "$f_host" ]] && f_output="${f_output:+$f_output,}${f_host}"
+          done
+          if [[ -n "$f_output" ]]
+          then
+            g_echo_error "Matter control unavailable but device pingable: ${f_output}"
+          fi
+        backup: yes
+        validate: /bin/bash -n %s
 
 
     - name: Register playbook as installed
