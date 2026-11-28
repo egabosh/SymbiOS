@@ -334,6 +334,9 @@ capabilities = dict(metadata.get("capabilities") or {})
 capabilities["terminal"] = True
 metadata["capabilities"] = capabilities
 metadata["machineId"] = MACHINE_ID
+# Conduit still reads terminalId, and both clients start chats from defaultFeatureIds.
+metadata["terminalId"] = MACHINE_ID
+metadata["defaultFeatureIds"] = ["web_search"]
 
 changed = False
 for index, connection in enumerate(connections):
