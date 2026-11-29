@@ -21,6 +21,8 @@ from . import views_secrets
 from . import views_settings_dns
 from . import views_settings_ai
 from . import views_settings_generic
+from . import views_settings_media_audit
+from . import views_settings_rename
 from . import views_mailserver
 from . import views_notifications
 from . import views_users
@@ -181,8 +183,10 @@ urlpatterns = [
     path('settings/ai-search/test/', views_settings_ai.settings_ai_search_test, name='settings_ai_search_test'),
     path('settings/media/', views_settings_generic.settings_generic,
          {'slug': 'media'}, name='settings_media'),
-    path('settings/rename/', views_settings_generic.settings_generic,
-         {'slug': 'rename'}, name='settings_rename'),
+    path('settings/rename/', views_settings_rename.settings_rename,
+         name='settings_rename'),
+    path('settings/media-audit/', views_settings_media_audit.settings_media_audit,
+         name='settings_media_audit'),
     path('settings/local-ip/', views_settings.settings_local_ip, name='settings_local_ip'),
     path('settings/port-forwarding/', views_port_forwarding.settings_port_forwarding, name='settings_port_forwarding'),
     path('settings/port-forwarding/detect/', views_port_forwarding.settings_port_forwarding_detect, name='settings_port_forwarding_detect'),

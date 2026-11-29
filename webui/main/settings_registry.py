@@ -116,13 +116,6 @@ SETTINGS = {
         'explain': 'media',
         'message': 'Media settings saved.',
     },
-    'rename': {
-        'script': 'symbios-settings-rename.sh',
-        'title': 'Rename Rules',
-        'icon': 'bi-input-cursor-text',
-        'explain': 'rename',
-        'message': 'Rename rules saved.',
-    },
     'notifications': {
         'script': 'symbios-settings-notifications.sh',
         'title': 'Notifications',

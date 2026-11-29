@@ -6,9 +6,12 @@
 
 # === Strict Perl ===
 use strict;
+use File::Basename qw(dirname);
+use File::Temp qw(tempfile);
+use Cwd qw(abs_path);
 
 # === Initialize vars ===
-use vars qw/*name *dir *opt_h *opt_p *path *opt_v *verb *opt_r *regex *sim *opt_s *files *opt_u/;
+use vars qw/*name *dir *opt_h *opt_p *path *opt_v *verb *opt_r *opt_R *regex *sim *opt_s *files *opt_u *g_rules_file *g_script_dir/;
 *name=*File::Find::name;
 *dir=*File::Find::dir;
 
@@ -21,10 +24,17 @@ if (grep { $_ eq '--help' } @ARGV) {
 # Clear vars
 $opt_p="";
 $opt_r="";
+$opt_R="";
 $opt_u="";
+$g_rules_file="";
+# Resolve the helper before the script chdirs into the rename target.
+$g_script_dir=dirname(abs_path($0));
+END {
+  unlink($g_rules_file) if (defined($g_rules_file) && $g_rules_file ne "" && -e $g_rules_file);
+}
 # Get the Options
 use Getopt::Std;
-unless (getopts('hvp:r:su:')) {
+unless (getopts('hvp:r:R:su:')) {
   print STDERR "Invalid option\n";
   usage(2);
 }
@@ -84,8 +94,34 @@ else {
  usage();
 }
 
+# Resolve named SymbiOS rules through the settings helper. The generated code
+# is written to a temporary file because the legacy engine uses do() on a rule
+# file and some rule lists rely on loop control statements.
+if ($opt_R ne "" && $opt_r ne "") {
+ die "Use either -r or -R, not both\n";
+}
+if ($opt_R ne "") {
+ my @f_selectors=split(/,/, $opt_R);
+ foreach my $f_selector (@f_selectors) {
+  die "Invalid rule selector '$f_selector'\n"
+    unless ($f_selector =~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/);
+ }
+ my $f_helper=$g_script_dir . "/symbios-rename-rules.sh";
+ die "Missing rename rule helper $f_helper\n" unless (-x $f_helper);
+ my ($f_fh, $f_tmp)=tempfile("symbios-rename-XXXXXX", TMPDIR => 1, UNLINK => 0);
+ $g_rules_file=$f_tmp;
+ open(my $f_rules, "-|", $f_helper, "resolve", @f_selectors)
+  || die "Cannot run $f_helper: $!\n";
+ local $/;
+ my $f_code=<$f_rules>;
+ close($f_rules) || die "Cannot resolve rename rules: helper failed\n";
+ print $f_fh $f_code;
+ close($f_fh) || die "Cannot write $g_rules_file: $!\n";
+ $regex=$g_rules_file;
+ print "Using named rules $opt_R\n" if $verb;
+}
 # Get regex file from cmdline
-if (-f $opt_r) {
+elsif (-f $opt_r) {
  $regex=$opt_r;
  print "Using regex-file $regex\n" if $verb;
 }
@@ -167,6 +203,7 @@ sub usage {
 =====
  $0 --help
  $0 -p /path/to/rename -r /path/to/regex-file [-v] [-s]
+ $0 -p /path/to/rename -R name[,name...] [-v] [-s]
  $0 -u /path/to/undo-file [-p /path/to/rename] [-s]
 
 Overview:
@@ -182,13 +219,16 @@ To replace all special characters then the latin alphabet and numbers with _ you
 s/[^a-zA-Z0-9]/_/g;
 
 You can use all substitutions perl can do an of course your own per code in the regex file.
+With -R the rules are read from SymbiOS Settings -> Rename instead of a file;
+each selector is a rule name, or a purpose when no rule has that name.
 
 Options:
 ========
 -h\t-> This help/usage (exit 0)
 --help\t-> This help/usage (exit 0)
 -p path\t-> The path in which you want to rename all files
--r file\t-> The file with your Substuitutions
+-r file\t-> The file with your Substuitutions (mutually exclusive with -R)
+-R names\t-> Comma-separated SymbiOS rule names or purposes from Settings -> Rename
 -v\t-> Be verbose
 -s\t-> Dry (simulation) run
 -u file\t-> Undo a job. You have to specify an undo file. The undo-files are in the .gtc-rename in yout homedir: ~/.gtc-rename

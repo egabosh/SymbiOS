@@ -67,8 +67,7 @@ function f_import_kind {
 
   # Restamp and normalise names before compression or linking.
   find "${f_stage}" -exec touch {} +
-  f_media_rules_file audio "${g_tmp}/media-rename"
-  "${g_media_tools_dir}/symbios-file-rename.pl" -r "${g_tmp}/media-rename" -p "${f_stage}"
+  "${g_media_tools_dir}/symbios-file-rename.pl" -R music_ -p "${f_stage}"
 
   # Report anything that is not an audio file or a cover.
   find "${f_stage}" -type f ! -name "*.m4a" ! -iname "cover.jpg" -printf '%p\n' \

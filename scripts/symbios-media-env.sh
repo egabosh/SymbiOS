@@ -18,8 +18,9 @@
 # symbios-media-env.sh - Shared environment for the media import tools.
 #
 # Sources gaboshlib and symbios-lib.sh, verifies the required g_* helpers and
-# derives the library roots from inventory.yml. Rename and ignore rules come
-# from Settings -> Rename via symbios-rename-rules.sh, not from versioned files.
+# derives the library roots from inventory.yml. Rename rules come from
+# Settings -> Rename via symbios-file-rename.pl -R; media-audit ignore lists
+# come from Settings -> Media Audit. Neither lives in versioned files.
 # It is a library: direct execution without --help is rejected.
 
 function f_usage {
@@ -27,8 +28,8 @@ function f_usage {
 Usage: $(basename "$0") --help
 This is a library sourced by the SymbiOS media tools, not an entry point.
 It exports g_media_* paths from symbios-lib.sh, verifies the gaboshlib g_*
-helpers and reads editable rules through symbios-rename-rules.sh. Standalone
-file helpers live in scripts/symbios-file-*.
+helpers and passes named rule selectors through symbios-file-rename.pl -R.
+Standalone file helpers live in scripts/symbios-file-*.
 EOF
 }
 
@@ -67,8 +68,8 @@ fi
 source "${f_media_env_lib}"
 
 # Tool binaries live next to the scripts in git. User-facing names and options
-# come from inventory.yml (Settings -> Media); rename and ignore rules are
-# config-dir data managed by Settings -> Rename.
+# come from inventory.yml (Settings -> Media); rules and ignore lists are
+# config-dir data managed by Settings -> Rename and Settings -> Media Audit.
 g_media_tools_dir="${f_media_env_dir}"
 g_media_log_dir="${g_log_dir}/media-tools"
 
@@ -85,14 +86,6 @@ function f_media_option {
     f_val="${f_default}"
   fi
   printf '%s' "${f_val}"
-}
-
-# Materialise one WebUI-managed rule as a temporary file for the legacy Perl
-# rename helper and grep-based ignore lists.
-function f_media_rules_file {
-  local f_name="$1"
-  local f_file="$2"
-  "${f_media_env_dir}/symbios-rename-rules.sh" file "${f_name}" "${f_file}"
 }
 
 # Normalize inventory boolean spellings to true/false.

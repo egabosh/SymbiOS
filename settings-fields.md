@@ -135,6 +135,15 @@ Slug: `matrix`
 | `matrix_token` | password | Access token |  |  |  |  | yes |
 | `matrix_room` | text | Room |  |  | yes |  |  |
 
+## `symbios-settings-media-audit`
+Slug: `media-audit`
+
+| Name | Type | Label | Group | Help | Required | Default | Secret |
+|------|------|-------|-------|------|----------|---------|--------|
+| `lists[].name` | text | List name | Ignore lists | Unique lowercase name for this list. |  |  |  |
+| `lists[].kind` | select | Purpose | Ignore lists | tracks filters album track checks, duplicates filters artist typo checks, custom is unused for now. |  |  |  |
+| `lists[].patterns` | multiline | Patterns | Ignore lists | One grep regular expression per line. Leave empty for no patterns. |  |  |  |
+
 ## `symbios-settings-media`
 Slug: `media`
 
@@ -243,11 +252,9 @@ Slug: `rename`
 
 | Name | Type | Label | Group | Help | Required | Default | Secret |
 |------|------|-------|-------|------|----------|---------|--------|
-| `audio` | multiline | Audio rename rules | Rename rules | Perl substitutions applied to staged audio and audiobook names before sorting. |  |  |  |
-| `video` | multiline | Video rename rules | Rename rules | Perl substitutions applied to incoming and archived video names. |  |  |  |
-| `articles` | multiline | Article rename rules | Rename rules | Perl rules moving leading articles to the end of movie names. |  |  |  |
-| `track_ignore` | multiline | Track-check ignore list | Audit ignore lists | One grep pattern per line for albums whose track numbers are intentionally unusual. |  |  |  |
-| `duplicate_ignore` | multiline | Duplicate-ignore list | Audit ignore lists | One grep pattern per line for known duplicate artist names the audit ignores. |  |  |  |
+| `rules[].name` | text | Rule name | Rename rules | Unique name: letters, digits, dot, hyphen or underscore. |  |  |  |
+| `rules[].kind` | select | Purpose | Rename rules | audio, video and articles are applied by the media helpers; custom is stored for later use. |  |  |  |
+| `rules[].code` | multiline | Perl rules | Rename rules | Perl substitutions resolved by symbios-file-rename.pl -R, one per line. Review before saving. |  |  |  |
 
 ## `symbios-settings-security`
 Slug: `security`

@@ -93,8 +93,7 @@ f_media_log "Importing ${f_count} video item(s) from ${f_ingest}"
 f_stage="$(f_media_stage "${f_ingest}")"
 
 # Normalise incoming names with the WebUI-managed video rules.
-f_media_rules_file video "${g_tmp}/rename-video"
-"${g_media_tools_dir}/symbios-file-rename.pl" -r "${g_tmp}/rename-video" -p "${f_stage}"
+"${g_media_tools_dir}/symbios-file-rename.pl" -R videos -p "${f_stage}"
 
 # Compress in staging, before any hard link is created.
 while IFS= read -r -d '' f_file
@@ -129,8 +128,7 @@ do
   fi
 
   # Apply the shared rename rules, then drop the import prefix in the view.
-  f_media_rules_file video "${g_tmp}/rename-video"
-  "${g_media_tools_dir}/symbios-file-rename.pl" -r "${g_tmp}/rename-video" -p "${f_target}"
+  "${g_media_tools_dir}/symbios-file-rename.pl" -R videos -p "${f_target}"
   if [[ -n "${f_prefix}" ]]
   then
     printf 's/^%s//\n' "${f_prefix}" >"${g_tmp}/video-prefix"
@@ -154,8 +152,7 @@ do
 done < <(jq -c '.[]' <<<"${f_views}")
 
 # Legacy housekeeping on the movie view: articles to the end, then sort.
-f_media_rules_file articles "${g_tmp}/rename-articles"
-"${g_media_tools_dir}/symbios-file-rename.pl" -r "${g_tmp}/rename-articles" -p "${g_media_movies}"
+"${g_media_tools_dir}/symbios-file-rename.pl" -R the -p "${g_media_movies}"
 "${g_media_tools_dir}/symbios-file-sort-az.sh" "${g_media_movies}" -i
 
 # Restore spaces to underscores in the archive names (legacy behaviour).

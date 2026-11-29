@@ -130,12 +130,14 @@ function f_audit_audio {
       f_report_line "${f_kind}/duplicates" "CD doppelt hochgeladen: ${f_line}"
     done
 
-    # Music albums whose track numbers do not match the file count. The
-    # WebUI-managed ignore list keeps known special albums out of this report.
+    # Music albums whose track numbers do not match the file count. All
+    # "tracks" lists from Settings -> Media Audit are combined here.
     if [[ "${f_kind}" == "music" ]]
     then
       f_track_ignore="${g_tmp}/media-track-ignore"
-      f_media_rules_file track_ignore "${f_track_ignore}"
+      : >"${f_track_ignore}"
+      "${g_media_tools_dir}/symbios-settings-media-audit.sh" \
+        file tracks "${f_track_ignore}" || true
       while IFS= read -r f_album_dir
       do
         f_file_count="$(find "${f_album_dir}" -maxdepth 1 -type f ! -name cover.jpg | wc -l)"
@@ -172,9 +174,12 @@ function f_audit_audio {
     done
   fi
 
-  # Possible artist-name typos.
+  # Possible artist-name typos. All "duplicates" lists from Settings ->
+  # Media Audit are combined here.
   f_ignore="${g_tmp}/media-duplicate-ignore"
-  f_media_rules_file duplicate_ignore "${f_ignore}"
+  : >"${f_ignore}"
+  "${g_media_tools_dir}/symbios-settings-media-audit.sh" \
+    file duplicates "${f_ignore}" || true
   if [[ "${f_kind}" == "music" ]]
   then
     f_artist_view="$(f_media_option media_view_music_artist 'Artists')"

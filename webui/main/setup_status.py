@@ -165,9 +165,20 @@ PAGE_EXPLAIN = {
         'their own paths; missing directories are created on apply.'
     ),
     'rename': (
-        'Perl-based rename rules and audit ignore lists used by the media '
-        'import tools. They are stored in the config directory, so they are '
-        'backed up and can be edited here instead of in versioned files.'
+        'Any number of named Perl rule lists for the media import tools. Give '
+        'each list a purpose: audio and video rules run during imports, '
+        'articles runs the legacy movie pass, and custom is stored for later '
+        'use. Media helpers select lists by name through '
+        'symbios-file-rename.pl -R; purposes can be selected as well. All '
+        'lists of one purpose are combined in the order shown here. A fresh '
+        'host starts with the SymbiOS standard lists; saving here '
+        'overrides them, including with an empty list.'
+    ),
+    'media-audit': (
+        'Any number of named ignore lists for the read-only media audit. '
+        'Give each list a purpose: track-check lists hide known special albums, '
+        'duplicate lists hide known artist aliases. All lists of one purpose '
+        'are combined; custom lists are stored for future checks.'
     ),
     'openvpn': (
         'OpenVPN client tunnels connect the server to remote networks '

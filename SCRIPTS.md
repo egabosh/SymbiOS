@@ -315,13 +315,31 @@ Values are stored with `printf -v`/indirect expansion, never `eval`
 
 #### Rename rules (`symbios-settings-rename.sh`)
 
-Audio, video and article rename rules plus the track/duplicate audit ignore
-lists live in `<config_dir>/rename-rules.yml`, not in the git checkout.
-`/settings/rename/` edits them through `set --json-stdin`; omitted fields keep
-their stored value and missing keys fall back to the shipped defaults. Rule
-text is Perl code (or grep patterns for the ignore lists), so review changes
-before saving. `symbios-rename-rules.sh` renders one named set for the media
-scripts.
+Rename rules live in `<config_dir>/rename-rules.yml`, not in the git checkout.
+`/settings/rename/` edits any number of named rule blocks; each has a purpose
+(`audio`, `video`, `articles` or `custom`) and a block of Perl substitutions.
+`symbios-file-rename.pl -R` resolves named lists through
+`symbios-rename-rules.sh`; a selector without a matching name is treated as a
+purpose, and all lists of one purpose are combined in stored order. The media
+helpers select `music_`, `videos` and `the` directly by name. A fresh host starts with
+the standard lists in `scripts/symbios-rename-defaults.json`: `asciilower`,
+`a-zA-Z0-9._`, `nospecial`, `the`, `document_`, `music_`, `series_`, `movie_`
+and a minimal `videos` helper. A stored config wins, including an intentionally
+empty rules array. `set --json-stdin` takes
+`{"rules":[{"name":"...","kind":"...","code":"..."}]}`; the CLI validates
+names, uniqueness and purposes before writing. Legacy documents with the old
+`audio`/`video`/`articles` string keys are read as one named list per purpose
+until they are saved again.
+
+#### Media audit lists (`symbios-settings-media-audit.sh`)
+
+Audit ignore lists live in `<config_dir>/media-audit.yml` and are edited on
+`/settings/media-audit/`. Any number of named lists can be defined; each has
+a purpose (`tracks`, `duplicates` or `custom`) and a block of grep patterns.
+All lists of one purpose are combined into the pattern file used by
+`symbios-media-audit.sh`. No lists are shipped by default. `set --json-stdin`
+takes `{"lists":[{"name":"...","kind":"...","patterns":"..."}]}`; the CLI
+validates names, uniqueness and purposes before writing.
 
 ### 3.15 `symbios-settings-mailserver.sh`
 
@@ -537,13 +555,17 @@ Paths, view names, prefixes, link counts and compression switches are inventory
 keys, editable in **Settings -> Media**. The schema carries
 `group`/`help` metadata for collapsible sections with short descriptions;
 missing keys use the English defaults from `symbios-settings-media.sh`.
-Rename and ignore rules are no longer versioned files: they live in
-`<config_dir>/rename-rules.yml`, are backed up with the config directory and
-are editable in **Settings -> Rename**. `symbios-settings-rename.sh` supplies
-the shipped defaults; `symbios-rename-rules.sh` materialises one named set to a
-temporary file for the helpers. The five sets are `audio`, `video`, `articles`,
-`track_ignore` and `duplicate_ignore`: the first three are Perl substitutions
-for `symbios-file-rename.pl`, the last two are grep patterns for the audit.
+Rename rules and audit ignore lists are no longer versioned files: they live
+in the config directory and are editable in **Settings -> Rename** and
+**Settings -> Media Audit**. `symbios-settings-rename.sh` manages any number
+of named Perl rule lists in `rename-rules.yml`; `symbios-file-rename.pl -R`
+resolves names and purposes through `symbios-rename-rules.sh` into a temporary
+rule file for its legacy engine. The media helpers request `music_`, `videos`
+and `the` by name; purposes remain selectable as well. A fresh host starts with
+the standard lists from `scripts/symbios-rename-defaults.json`.
+`symbios-settings-media-audit.sh` manages any number of named
+grep-pattern lists in `media-audit.yml`; all lists with purpose `tracks` or
+`duplicates` are combined for the corresponding audit check.
 
 Imports move uploads from `media_inbox/<audio|audiobooks|video>` into `_work`,
 normalise names, compress there, then hard-link into the sorted libraries.
@@ -589,6 +611,7 @@ texts opportunistically).
 | `symbios-settings-security.sh` | `/settings/security/` |
 | `symbios-settings-media.sh` | `/settings/media/` |
 | `symbios-settings-rename.sh` | `/settings/rename/` |
+| `symbios-settings-media-audit.sh` | `/settings/media-audit/` |
 | `symbios-settings-mailserver.sh` | `/settings/mailserver/` |
 | `symbios-settings-matrix.sh` | `/settings/matrix/` |
 | `symbios-settings-notifications.sh` | `/settings/notifications/` |
@@ -737,7 +760,8 @@ texts opportunistically).
 | `symbios-media-clear-video.sh` | Import videos into the inventory-driven views (hardlinks to `Uploaddatum`) | no args |
 | `symbios-media-compress.sh` | Compress one staged file via the gaboshlib ffmpeg helpers | `<audio\|video> <file>` |
 | `symbios-media-audit.sh` | Read-only hard-link, extension, cover and typo audit | no args |
-| `symbios-rename-rules.sh` | Read WebUI-managed rename/ignore rules or write one to a temporary file | `list\|get <name>\|file <name> <path>` |
+| `symbios-rename-rules.sh` | Read WebUI-managed rename rules, combine one purpose into a file, or resolve selectors for `symbios-file-rename.pl -R` | `list\|get <name>\|file <kind> <path>\|resolve <selector>...` |
+| `symbios-settings-media-audit.sh` | Manage named audit ignore lists and materialise patterns per purpose | `get\|set --json-stdin\|list\|file <kind> <path>` |
 | `symbios-seed-known-hosts.sh` | Pinned SSH known_hosts for the WebUI exec gateway (symbios-ui.yml) | `[config_dir]` |
 | `symbios-reactivate-swap.sh` | Reactivate encrypted swap without reboot (hardening.yml) | no args |
 | `symbios-home-assistant-http.sh` | HA .storage/http reverse-proxy settings (home-assistant.yml) | `<traefik_ip>` |
@@ -771,7 +795,7 @@ texts opportunistically).
 | `symbios-fetch-log.sh` | System log slice + line count in one SSH round-trip | `<path> [offset] [limit]` |
 | `symbios-fetch-docker-log.sh` | Container log slice + total count in one round-trip | `<container_id> [offset] [limit]` |
 | `symbios-file-manager.sh` | Web file manager host ops (list/stat/read/write/...) | verb subcommands |
-| `symbios-file-rename.pl` | Apply Perl substitution rules to files and dirs, with undo log | `-p <path> -r <regex-file> [-v] [-s]` / `-u <undo-file>` / `--help` |
+| `symbios-file-rename.pl` | Apply Perl substitution rules to files and dirs, with undo log | `-p <path> -r <regex-file> [-v] [-s]` / `-p <path> -R <name[,name...]> [-v] [-s]` / `-u <undo-file>` / `--help` |
 | `symbios-file-sort-az.sh` | Sort directory entries into a-z/0-9 buckets, preserving hardlinked directory contents | `<directory> [-i]` / `--help` |
 | `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe | `[-s subject] [-m mail] ...`, stdin |
 | `symbios-auth-report.sh` | Central auth-failure reporter for fail2ban and auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
@@ -787,7 +811,7 @@ texts opportunistically).
 | `symbios-lib.sh` | Central config: `g_*` paths from `inventory.yml`, `f_symbios_var` (read), `f_symbios_var_set` (write via `symbios-inventory.py`), `f_no_args` (reject stray arguments, exit 2), JSON/LDAP/Traefik helpers. `f_write_secret_file` writes a transient 0600 secret file (no trailing newline) and registers it for shredding on exit; `f_symbios_ldap_init` uses it for host-side `ldap* -y` binds. Call `f_write_secret_file` directly, never inside `$(...)`. |
 | `symbios-settings-lib.sh` | Shared settings plumbing: `f_ss_fail_*` (exit 0/2/1), `f_ss_parse_bool`, `f_ss_require_url/single_line`, `f_ss_merge_add`, `f_ss_merge`, `f_ss_result` (merge + state token), `f_ss_playbooks_for_vars` / `f_ss_apply` / `f_ss_apply_cmd` (`apply` subcommand from `f_managed_vars`). Sourced by every `symbios-settings-*.sh` after `symbios-lib.sh` |
 | `symbios-backup-lib.sh` | Shared backup/restore helpers (sourced by `backup.sh`, `restore.sh`, ...) |
-| `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers, exposes `f_media_rules_file` | sourced by `symbios-media-*.sh` |
+| `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers | sourced by `symbios-media-*.sh` |
 | `symbios-wol-common.sh` | Shared WoL watcher helpers |
 
 ---
