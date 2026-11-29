@@ -369,15 +369,22 @@ case "$ACTION" in
     # Detect router type
     DETECT=$(symbios-router-detect.sh 2>/dev/null)
     AVAILABLE=$(f_json_bool "$DETECT" "available")
+    ROUTER_TYPE=$(f_json_get "$DETECT" "router_type")
 
+    # FRITZ!Box data.lua API works even when the UPnP IGD description is
+    # disabled. Fall back to a direct login probe so this dispatcher keeps
+    # working on boxes that do not expose igddesc.xml.
     if [[ "$AVAILABLE" != "true" ]]
     then
-      ERR=$(f_json_get "$DETECT" "error")
-      echo "{\"ok\":false,\"error\":\"Router not available: ${ERR}\",\"gateway\":\"${GATEWAY}\"}"
-      exit 1
+      if curl -s --max-time 5 "http://${GATEWAY}/login_sid.lua?version=2" 2>/dev/null | grep -q '<SessionInfo>'
+      then
+        ROUTER_TYPE=fritzbox
+      else
+        ERR=$(f_json_get "$DETECT" "error")
+        echo "{\"ok\":false,\"error\":\"Router not available: ${ERR}\",\"gateway\":\"${GATEWAY}\"}"
+        exit 1
+      fi
     fi
-
-    ROUTER_TYPE=$(f_json_get "$DETECT" "router_type")
 
     # FRITZ!Box → Python backend
     if [[ "$ROUTER_TYPE" == "fritzbox" ]]
