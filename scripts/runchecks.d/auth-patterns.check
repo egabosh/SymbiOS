@@ -1,7 +1,7 @@
 CHECK_CATEGORY="services"
 CHECK_TITLE="Auth Request Patterns"
 CHECK_DESC="Detects 401/403 bursts and authenticated-user spread in the Traefik access log."
-CHECK_DETAIL="Counts 401/403 responses per client IP in the last 15 minutes.|Counts distinct source IPs per authenticated user in the same window.|Reports the busiest host, router, service, path and user agent for each burst.|Real credential attacks are reported by the fail2ban authelia-auth jail; these 401/403 bursts are often scanners."
+CHECK_DETAIL="Counts 401/403 responses per client IP in the last 15 minutes.|Counts distinct source IPs per authenticated user in the same window.|Reports the busiest host, router, service, path and user agent for each burst.|Bursts are warnings; the traefik-scan fail2ban jail bans non-LAN sources for one hour.|Real credential attacks are reported by the fail2ban authelia-auth jail; these 401/403 bursts are often scanners."
 
 # Both thresholds are per 15-minute window. The Traefik JSON access log keeps
 # Remote-User (deployed by base-services/traefik.yml) as request_Remote-User.
@@ -74,13 +74,14 @@ then
 
   # Both branches only audit here; the flap-protected check notification is
   # owned by runchecks.sh, so there is no duplicate mail or Matrix post.
+  # Blocking is owned by the traefik-scan fail2ban jail, not by this check.
   while IFS=$'\t' read -r f_auth_kind f_auth_a f_auth_b f_auth_c f_auth_d \
     f_auth_e f_auth_f f_auth_g f_auth_h f_auth_i f_auth_j
   do
     case "${f_auth_kind}" in
       fail)
         symbios-auth-report.sh --audit-only traefik-auth "${f_auth_a}" "${f_auth_b}" >/dev/null 2>&1 || true
-        g_echo_error "Traefik 401/403 burst: ${f_auth_b} responses from ${f_auth_a} (${f_auth_c:-0} on bypass paths) in ${f_auth_window}s; host=${f_auth_d:- -} router=${f_auth_e:- -} service=${f_auth_f:- -} path=${f_auth_g:- -} ua=${f_auth_h:- -} first=${f_auth_i:- -} last=${f_auth_j:- -}"
+        g_echo_warn "Traefik 401/403 burst: ${f_auth_b} responses from ${f_auth_a} (${f_auth_c:-0} on bypass paths) in ${f_auth_window}s; host=${f_auth_d:- -} router=${f_auth_e:- -} service=${f_auth_f:- -} path=${f_auth_g:- -} ua=${f_auth_h:- -} first=${f_auth_i:- -} last=${f_auth_j:- -}"
         ;;
       spread)
         symbios-auth-report.sh --audit-only traefik-user "-" "${f_auth_b}" "${f_auth_a}" >/dev/null 2>&1 || true

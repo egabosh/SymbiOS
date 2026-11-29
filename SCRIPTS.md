@@ -724,6 +724,7 @@ texts opportunistically).
 | `symbios-top-procs.sh` | Top processes by CPU/mem/IO as JSON (delta-based I/O) | `[top_n]` |
 | `symbios-docker-stats.sh` | `docker stats` snapshot JSON (normalized units) | `[timeout]` |
 | `symbios-dashboard-snapshot.sh` | Minutely dashboard snapshot + 7-day history (cron) | no args |
+| `symbios-fail2ban-stats.sh` | Seven-day fail2ban ban overview as JSON for the dashboard; report-only jails are marked | no args |
 | `symbios-traefik-stats.sh` | Build hourly GoAccess reports and WebUI summaries per installed host from the Traefik access log | no args |
 | `traefik-qualys-ssl-labs-check.sh` | Writes daily Qualys TLS grades to `<log>/ssl-labs.json` via API v3 | no args |
 | `symbios-hsts-preload.sh` | Preflight, opt-in submission and daily status snapshot for hstspreload.org | `status\|preflight\|submit\|configure\|run` |

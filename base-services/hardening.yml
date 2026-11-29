@@ -41,6 +41,10 @@
 ---
 - name: Basic Debian Linux Hardening
   hosts: all
+  vars:
+    # Shared by every blocking jail: private, ULA, link-local, loopback and
+    # the host's own addresses must never be locked out.
+    fail2ban_ignoreip: "127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10 {{ ansible_all_ipv4_addresses | default([]) | join(' ') }} {{ (ansible_all_ipv6_addresses | default([]) | reject('search', '^fe80:') | list) | join(' ') }}"
   tasks:
 
     - name: check if we are in an container env by existing systemd
@@ -158,6 +162,28 @@
       - Restart fail2ban
       when: nocontainer.stat.exists == true
 
+    - name: Deploy Traefik scanner burst filter
+      ansible.builtin.copy:
+        src: "{{ git_root }}/base-services/fail2ban/filter.d/traefik-scan.conf"
+        dest: /etc/fail2ban/filter.d/traefik-scan.conf
+        mode: "0444"
+        owner: root
+        group: root
+      notify:
+      - Restart fail2ban
+      when: nocontainer.stat.exists == true
+
+    - name: Deploy Docker-aware blocking fail2ban action
+      ansible.builtin.copy:
+        src: "{{ git_root }}/base-services/fail2ban/action.d/symbios-docker-block.conf"
+        dest: /etc/fail2ban/action.d/symbios-docker-block.conf
+        mode: "0444"
+        owner: root
+        group: root
+      notify:
+      - Restart fail2ban
+      when: nocontainer.stat.exists == true
+
     - name: Deploy context-aware report-only fail2ban action
       ansible.builtin.copy:
         src: "{{ git_root }}/base-services/fail2ban/action.d/symbios-report-auth.conf"
@@ -179,24 +205,30 @@
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           [DEFAULT]
-          # Report-only: banaction overrides the Debian default (nftables).
-          # No jail creates a firewall rule, including sshd.
+          # Report-only remains the fallback for jails without an explicit
+          # action: banaction overrides the Debian nftables default.
           banaction = symbios-report
           banaction_allports = symbios-report
           bantime = 1m
           findtime = 10m
           maxretry = 5
           backend = systemd
-          # bantime is only a report cooldown: fail2ban fires the action once
-          # per "ban". Nothing is blocked, so loopback is the only exception;
-          # brute force from the LAN is reported as well.
+          # Blocking jails override this with fail2ban_ignoreip and their own
+          # bantime. Loopback-only here keeps LAN brute force reportable for
+          # any future report-only jail.
           ignoreip = 127.0.0.1/8 ::1
+
           [sshd]
           enabled = true
-          port = 22,33
+          port = 33
           # Match the whole ssh unit: OpenSSH >= 9.8 logs as sshd-session,
           # a _COMM=sshd constraint would blind the jail.
           journalmatch = _SYSTEMD_UNIT=ssh.service
+          maxretry = 5
+          findtime = 10m
+          bantime = 1h
+          action = symbios-docker-block[port=33]
+          ignoreip = {{ fail2ban_ignoreip }}
 
           [authelia-auth]
           enabled = true
@@ -206,8 +238,28 @@
           usedns = no
           maxretry = 5
           findtime = 10m
-          bantime = 1m
+          bantime = 1h
+          port = 443
           action = symbios-report-auth[domain=auth.{{ base_domain }}]
+                   symbios-docker-block[port=443]
+          ignoreip = {{ fail2ban_ignoreip }}
+
+          # Scanner bursts are not credential attacks: no report, but a real
+          # one-hour block on the configured access port only. All blocking
+          # jails share fail2ban_ignoreip for private, ULA, link-local and the
+          # host's own addresses.
+          [traefik-scan]
+          enabled = true
+          filter = traefik-scan
+          logpath = {{ base_services_root }}/traefik/log/access.log
+          backend = polling
+          usedns = no
+          maxretry = 10
+          findtime = 15m
+          bantime = 1h
+          port = 443
+          action = symbios-docker-block[port=443]
+          ignoreip = {{ fail2ban_ignoreip }}
         backup: yes
       notify:
       - Restart fail2ban

@@ -10,6 +10,7 @@
 #   <log>/dashboard-network.json   -> output of symbios-network-scan.sh
 #   <log>/dashboard-top.json       -> output of symbios-top-procs.sh
 #   <log>/dashboard-docker.json    -> output of symbios-docker-stats.sh
+#   <log>/dashboard-fail2ban.json  -> output of symbios-fail2ban-stats.sh
 #   <log>/dashboard-history-YYYYMMDD.jsonl
 #                                -> per-minute load/process/docker history line
 #                                  (combined stats + top + docker, JSON Lines format);
@@ -32,6 +33,7 @@ Writes:
   <log>/dashboard-network.json     LAN scan (symbios-network-scan.sh)
   <log>/dashboard-top.json         top processes (symbios-top-procs.sh)
   <log>/dashboard-docker.json      docker stats (symbios-docker-stats.sh)
+  <log>/dashboard-fail2ban.json    fail2ban bans of the last 7 days
   <log>/dashboard-history-YYYYMMDD.jsonl   per-minute combined history
                                  (files older than 7 days are pruned)
 
@@ -113,6 +115,7 @@ f_refresh "${g_log_dir}/dashboard-stats.json"   "${g_symbios_dir}/symbios-system
 f_refresh "${g_log_dir}/dashboard-network.json" "${g_symbios_dir}/symbios-network-scan.sh"
 f_refresh "${g_log_dir}/dashboard-top.json"     "${g_symbios_dir}/symbios-top-procs.sh"
 f_refresh "${g_log_dir}/dashboard-docker.json"  "${g_symbios_dir}/symbios-docker-stats.sh"
+f_refresh "${g_log_dir}/dashboard-fail2ban.json" "${g_symbios_dir}/symbios-fail2ban-stats.sh"
 f_append_history
 f_prune_history "${g_log_dir}"
 

@@ -198,19 +198,36 @@ token, cookie or raw log line.
 
 ---
 
-## Auth Attack Reporting (report only)
+## Auth Attack Handling (port-scoped blocks with reporting)
 
-fail2ban is used purely as a detector. `banaction = symbios-report` replaces
-the Debian nftables default for **every** jail: the action only calls
-`symbios-auth-report.sh`, creates no firewall rule, and `bantime = 1m` is a
-report cooldown rather than a lockout. No address is blocked by SymbiOS,
-including the host `sshd` jail on ports 22/33. Only loopback is ignored, so
-brute force from the LAN is reported too.
+fail2ban detects credential attacks and scanner bursts. `banaction =
+symbios-report` remains the DEFAULT for jails without an explicit action: it
+calls `symbios-auth-report.sh`, creates no firewall rule, and `bantime = 1m` is
+a report cooldown. The DEFAULT ignores only loopback, so a future report-only
+jail still reports LAN sources.
 
-The report-only jails use two actions: `symbios-report` for plain SSH failures
-and `symbios-report-auth` for Authelia credential attacks. The latter passes
-account, portal and authentication endpoint to the reporter, but never a
-password, token, cookie or complete log line.
+Three jails opt into a real one-hour block through `symbios-docker-block`:
+
+- `sshd`: host SSH on port 33, 5 failures in 10 minutes
+- `authelia-auth`: Authelia 1FA/TOTP failures and unknown-user probes on port
+  443, 5 failures in 10 minutes; it keeps `symbios-report-auth` as a second
+  action, so the context-aware report survives
+- `traefik-scan`: 10 401/403 responses in 15 minutes on port 443
+
+All three share one `ignoreip` list: loopback, RFC1918, ULA, link-local and the
+host's own addresses are never banned. The action matches the original
+destination port with conntrack before Docker DNAT in `DOCKER-USER` and adds
+the same port-scoped UFW deny for host listeners, so other ports stay reachable.
+
+The matching `auth-patterns` healthcheck reports bursts as a warning instead
+of an error, because these bursts are scanner traffic and not credential
+attacks. The WebUI dashboard lists all ban events from the last seven days and
+marks which ones only reported.
+
+The DEFAULT still offers `symbios-report` for report-only jails.
+`symbios-report-auth` is kept for Authelia and passes account, portal and
+authentication endpoint to the reporter, but never a password, token, cookie
+or complete log line.
 
 The reporter writes one `security/auth-failure` audit event and, unless called
 with `--audit-only`, one notification per source and address per 15 minutes.
@@ -220,16 +237,18 @@ one event never produces two alerts.
 
 Coverage is deliberately narrow and stated openly:
 
-- host sshd (22/33): fail2ban jail on the systemd journal
-- Authelia: report-only `authelia-auth` jail on the host-visible auth log for
-  failed `1FA`/`TOTP` attempts and unknown-user probes. The log lives on the
-  rootfs so the boot-enabled fail2ban can read it before `/symbios` is mounted
+- host sshd (33, the only open SSH port): fail2ban jail on the systemd journal
+  with a port-scoped one-hour block
+- Authelia: `authelia-auth` jail on the host-visible auth log for failed
+  `1FA`/`TOTP` attempts and unknown-user probes, with report plus port-scoped
+  block. The log lives on the rootfs so the boot-enabled fail2ban can read it
+  before `/symbios` is mounted
 - SFTP (28): healthcheck on the container's authentication log
 - Traefik: JSON access log, 401/403 bursts per client IP and distinct source
   IPs per `Remote-User`. This is a request pattern, not proof of a credential
   attack: the configured bypasses (Paperless `^/api/`, Forgejo `\.git(/|$)`)
   are counted separately and the mail names the busiest host, router, service,
-  path and user agent
+  path and user agent. Bursts also feed the `traefik-scan` jail described above
 - other services: no usable authentication failure log source today; they are
   not silently claimed as covered
 

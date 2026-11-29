@@ -32,6 +32,7 @@ from .utils.ssh_exec import run_command
 # host commands (see /log/runchecks-results.json for the same pattern).
 _STATS_SNAPSHOT = 'dashboard-stats.json'
 _NETWORK_SNAPSHOT = 'dashboard-network.json'
+_FAIL2BAN_SNAPSHOT = 'dashboard-fail2ban.json'
 
 # Full scale of the Disk I/O gauge in the dashboard (MB/s).
 _IO_MAX_MB = 20
@@ -178,6 +179,19 @@ def _ip_key(device):
     return numeric + [str(device.get('ip', ''))]
 
 
+def _get_fail2ban_overview():
+    """Load the seven-day fail2ban overview snapshot.
+
+    Fail2ban log timestamps are already in the host's local timezone, so only
+    the snapshot's UTC generation time is localized here.
+    """
+    data = dict(_read_snapshot(_FAIL2BAN_SNAPSHOT))
+    if not data:
+        return {}
+    data['generated_local'] = _localize_time(data.get('generated_at'))
+    return data
+
+
 def _get_failing_healthchecks():
     """Read runchecks-results.json and return only checks with status != 'ok'."""
     results_file = '/log/runchecks-results.json'
@@ -241,6 +255,7 @@ def home(request):
         'setup_incomplete': not is_setup_complete(vars_, ldap_users=ldap_users),
         'setup_pending': len(pending),
         'failing_checks': failing_checks,
+        'fail2ban': _get_fail2ban_overview(),
         'news_items': news_items,
         'news_status': news_snapshot.get('status', ''),
         'news_unread': news_snapshot.get('unread', 0),

@@ -59,6 +59,65 @@
 </div>
 {% endif %}
 
+{# --- Fail2ban blocks of the last seven days --- #}
+<div class="mb-4">
+  <div class="d-flex align-items-center gap-2 mb-2">
+    <i class="bi bi-shield-lock text-primary"></i>
+    <h5 class="mb-0">Fail2ban Blocks (7 days)</h5>
+    {% if fail2ban.generated_local %}
+    <span class="ms-auto small text-muted">updated {{ fail2ban.generated_local }}</span>
+    {% endif %}
+  </div>
+  <div class="svc-base-card">
+    <div class="card-body py-2 px-3">
+      {% if fail2ban.available %}
+      <div class="d-flex flex-wrap gap-3 small">
+        <span><span class="text-muted">Bans</span> <span class="fw-semibold">{{ fail2ban.summary.total }}</span></span>
+        <span><span class="text-muted">Blocked</span> <span class="fw-semibold text-danger">{{ fail2ban.summary.blocked }}</span></span>
+        <span><span class="text-muted">Report only</span> <span class="fw-semibold text-warning">{{ fail2ban.summary.reported }}</span></span>
+        <span><span class="text-muted">Unique IPs</span> <span class="fw-semibold">{{ fail2ban.summary.unique_ips }}</span></span>
+        <span><span class="text-muted">Still active</span> <span class="fw-semibold">{{ fail2ban.summary.open }}</span></span>
+      </div>
+      {% if fail2ban.events %}
+      <div class="table-responsive mt-2">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Time</th>
+              <th>IP</th>
+              <th>Jail</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in fail2ban.events %}
+            <tr>
+              <td class="text-nowrap small"><code>{{ event.timestamp }}</code></td>
+              <td class="text-nowrap"><code>{{ event.ip }}</code></td>
+              <td>{{ event.jail }}</td>
+              <td>
+                {% if event.blocking %}
+                <span class="badge text-bg-danger">blocked</span>
+                {% else %}
+                <span class="badge text-bg-warning">report only</span>
+                {% endif %}
+                {% if event.released_at %}<span class="ms-1 small text-muted">released {{ event.released_at }}</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="small text-muted py-2">No fail2ban bans in the last 7 days.</div>
+      {% endif %}
+      {% else %}
+      <div class="small text-muted py-2">Fail2ban overview unavailable.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
 {# --- SymbiOS News --- #}
 {% if news_items or news_status %}
 <div class="mb-4">
