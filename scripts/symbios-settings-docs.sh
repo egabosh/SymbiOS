@@ -62,6 +62,9 @@ done
 
 g_symbios_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")" )" && pwd)"
 
+# Keep generated ordering stable across host locales.
+export LC_ALL=C
+
 f_failures=0
 f_out=""
 
@@ -72,6 +75,7 @@ f_out+=$'\n'
 f_out+='Field schemas of every `symbios-settings-*.sh` script (`schema`'
 f_out+=' subcommand). The slug maps to `/settings/<slug>/` for settings'
 f_out+=' pages; companion scripts (filemanager, setup) serve other endpoints.'
+f_out+=' Optional `group` and `help` metadata drives collapsible WebUI sections.'
 f_out+=$'\n\n'
 
 for f_script in "${g_symbios_dir}"/symbios-settings-*.sh
@@ -107,18 +111,21 @@ except Exception as e:
 fields = schema.get("fields", schema) if isinstance(schema, dict) else schema
 if not isinstance(fields, list):
     sys.exit("invalid schema shape")
-print("| Name | Type | Label | Required | Default | Secret |")
-print("|------|------|-------|----------|---------|--------|")
+print("| Name | Type | Label | Group | Help | Required | Default | Secret |")
+print("|------|------|-------|-------|------|----------|---------|--------|")
 for raw in fields:
     if not isinstance(raw, dict) or not raw.get("name"):
         continue
     name = str(raw["name"])
     ftype = str(raw.get("type") or "text")
     label = str(raw.get("label") or name).replace("|", "/")
+    group = str(raw.get("group") or "").replace("|", "/")
+    help_text = str(raw.get("help") or "").replace("|", "/")
     req = "yes" if raw.get("required") else ""
     default = fmt_default(raw.get("default")).replace("|", "/")
     secret = "yes" if raw.get("secret") else ""
-    print("| `%s` | %s | %s | %s | %s | %s |" % (name, ftype, label, req, default, secret))
+    print("| `%s` | %s | %s | %s | %s | %s | %s | %s |" % (
+        name, ftype, label, group, help_text, req, default, secret))
 ' 2>&1)" || {
     echo "Cannot parse schema from ${f_base}: ${f_table}" >&2
     f_failures=$((f_failures + 1))

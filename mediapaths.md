@@ -48,12 +48,13 @@ WebUI, consumed by services instead of per-service vars.
 | Variable | Purpose | Default |
 |----------|---------|---------|
 | `media_root` | Base dir for all media below | `/symbios/media` |
-| `media_audio` | Read-only audio library (music, podcasts, audiobooks) | `/symbios/media/audio` |
+| `media_audio` | Read-only audio library (music, podcasts) | `/symbios/media/audio` |
 | `media_images` | Photo/image library | `/symbios/media/images` |
 | `media_videos` | Video library (other consumers, downloads) | `/symbios/media/videos` |
 | `media_movies` | Jellyfin movie library (group-writable) | `/symbios/media/videos/movies` |
 | `media_series` | Jellyfin series library (group-writable) | `/symbios/media/videos/tvshows` |
-| `media_books` | E-books, audiobooks | `/symbios/media/books` |
+| `media_books` | E-books | `/symbios/media/books` |
+| `media_audiobooks` | Audiobooks and spoken word (own quota, not indexed by music players) | `/symbios/media/audiobooks` |
 | `media_documents` | Document library / archive (e.g. Paperless) | `/symbios/media/documents` |
 | `media_inbox` | Shared writable ingest | `/symbios/media/inbox` |
 | `media_shared` | Group shares base (`shared/<name>`, one LDAP group each) | `/symbios/media/shared` |
@@ -64,7 +65,9 @@ including external volumes - which only exist after the volume is mounted,
 so validate (or offer creation) before pointing a library at them. Custom
 `media_movies`/`media_series` paths inherit the `media_videos` project quota
 only while they stay below that tree; locations elsewhere are not covered by
-the current fixed quota IDs.
+the current fixed quota IDs. `media_audiobooks` has its own fixed quota ID
+(`media_quota_audiobooks`) and is independent of both `media_audio` and
+`media_books`.
 
 ## Media volume (optional second disk)
 

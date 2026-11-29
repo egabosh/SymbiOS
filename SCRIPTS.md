@@ -303,12 +303,25 @@ Settings -> Access. The flag stays as the WebUI-router fallback for upgrades.
 
 ### 3.14 `symbios-settings-media.sh`
 
-The 10 standard media paths (all required, all absolute). Flags mirror the
-keys (`--media-root`, `--audio`, `--images`, `--videos`, `--movies`, `--series`,
-`--books`, `--documents`, `--inbox`, `--shared`); omitted options keep their
+The standard media paths (all required, all absolute) plus compression,
+view-name, prefix and link-count settings. Schema entries carry
+optional `group`/`help` metadata, so the generic WebUI renders the page in
+collapsible sections with short descriptions. Flags mirror the keys
+(`--media-root`, `--audio`, `--images`, `--videos`, `--movies`, `--series`,
+`--books`, `--audiobooks`, `--documents`, `--inbox`, `--shared`); omitted options keep their
 values.
 Values are stored with `printf -v`/indirect expansion, never `eval`
 (form values may hold quotes or `$()`).
+
+#### Rename rules (`symbios-settings-rename.sh`)
+
+Audio, video and article rename rules plus the track/duplicate audit ignore
+lists live in `<config_dir>/rename-rules.yml`, not in the git checkout.
+`/settings/rename/` edits them through `set --json-stdin`; omitted fields keep
+their stored value and missing keys fall back to the shipped defaults. Rule
+text is Perl code (or grep patterns for the ignore lists), so review changes
+before saving. `symbios-rename-rules.sh` renders one named set for the media
+scripts.
 
 ### 3.15 `symbios-settings-mailserver.sh`
 
@@ -507,6 +520,49 @@ Generated env files remain plaintext because Docker Compose `env_file:` needs
 it - they are derived artifacts, not the source of truth. See `SECURITY.md`
 ("Central Secret Store") for the threat model and residual risks.
 
+### 3.21 Media import tools
+
+The generic media importers preserve the legacy `clear*.sh` hard-link and
+sorting structure but read every base path from `inventory.yml` through
+`symbios-lib.sh`. Entry points live in `scripts/` and are on PATH:
+
+- `symbios-media-clear.sh` - manual audio + video import
+- `symbios-media-clear-audio.sh` - music and audiobook import
+- `symbios-media-clear-video.sh` - video import
+- `symbios-media-compress.sh` - compress one staged file
+- `symbios-media-audit.sh` - read-only, cron-safe compliance report
+- `symbios-media-env.sh` - shared library, sourced by the scripts above
+
+Paths, view names, prefixes, link counts and compression switches are inventory
+keys, editable in **Settings -> Media**. The schema carries
+`group`/`help` metadata for collapsible sections with short descriptions;
+missing keys use the English defaults from `symbios-settings-media.sh`.
+Rename and ignore rules are no longer versioned files: they live in
+`<config_dir>/rename-rules.yml`, are backed up with the config directory and
+are editable in **Settings -> Rename**. `symbios-settings-rename.sh` supplies
+the shipped defaults; `symbios-rename-rules.sh` materialises one named set to a
+temporary file for the helpers. The five sets are `audio`, `video`, `articles`,
+`track_ignore` and `duplicate_ignore`: the first three are Perl substitutions
+for `symbios-file-rename.pl`, the last two are grep patterns for the audit.
+
+Imports move uploads from `media_inbox/<audio|audiobooks|video>` into `_work`,
+normalise names, compress there, then hard-link into the sorted libraries.
+Video compression runs remotely via the gaboshlib helper and SSH; audio
+compression is optional. Prefixes are stored as single words because the
+inventory reader trims trailing spaces; the importer adds the separator at
+runtime. Imports stay manual until trial approval; only the audit script is
+scheduled from cron.
+
+The legacy helpers are standalone scripts now: `symbios-file-rename.pl`
+(rule-based renaming with undo log) and `symbios-file-sort-az.sh` (a-z/0-9
+sorting), both with `--help`. The `g_*` helpers come from the host's gaboshlib
+and are not copied into the repo. Compatibility symlinks in `/usr/local/bin`
+(`clear.sh`, `clearaudio.sh`, `clearvideo.sh`) point at the new entry points;
+the archived originals under `/symbios/media/_preshare/` are untouched.
+
+TMP cleanup, Nextcloud backup cleanup, games, Docker and Jellyfin blocks from
+the old `clear.sh` are deliberately out of scope.
+
 ---
 
 ## 4. Script catalog
@@ -532,6 +588,7 @@ texts opportunistically).
 | `symbios-settings-dns.sh` | `/settings/dns/` |
 | `symbios-settings-security.sh` | `/settings/security/` |
 | `symbios-settings-media.sh` | `/settings/media/` |
+| `symbios-settings-rename.sh` | `/settings/rename/` |
 | `symbios-settings-mailserver.sh` | `/settings/mailserver/` |
 | `symbios-settings-matrix.sh` | `/settings/matrix/` |
 | `symbios-settings-notifications.sh` | `/settings/notifications/` |
@@ -675,6 +732,12 @@ texts opportunistically).
 | `symbios-traefik-proxy-apply.sh` | Validate/apply reverse-proxy forwards (Traefik provider) | `[--apply\|--list\|--import <dir>]` |
 | `symbios-swapfile.sh` | 8G swapfile on the data disk (basics.yml) | `create\|activate\|cleanup-legacy [data_root]` |
 | `symbios-media-quota.sh` | Project quotas on media libraries/homes/shares (media.yml) | no args |
+| `symbios-media-clear.sh` | Manual audio + video import from the single media inbox | no args |
+| `symbios-media-clear-audio.sh` | Import music and audiobooks into the inventory-driven views | no args |
+| `symbios-media-clear-video.sh` | Import videos into the inventory-driven views (hardlinks to `Uploaddatum`) | no args |
+| `symbios-media-compress.sh` | Compress one staged file via the gaboshlib ffmpeg helpers | `<audio\|video> <file>` |
+| `symbios-media-audit.sh` | Read-only hard-link, extension, cover and typo audit | no args |
+| `symbios-rename-rules.sh` | Read WebUI-managed rename/ignore rules or write one to a temporary file | `list\|get <name>\|file <name> <path>` |
 | `symbios-seed-known-hosts.sh` | Pinned SSH known_hosts for the WebUI exec gateway (symbios-ui.yml) | `[config_dir]` |
 | `symbios-reactivate-swap.sh` | Reactivate encrypted swap without reboot (hardening.yml) | no args |
 | `symbios-home-assistant-http.sh` | HA .storage/http reverse-proxy settings (home-assistant.yml) | `<traefik_ip>` |
@@ -708,6 +771,8 @@ texts opportunistically).
 | `symbios-fetch-log.sh` | System log slice + line count in one SSH round-trip | `<path> [offset] [limit]` |
 | `symbios-fetch-docker-log.sh` | Container log slice + total count in one round-trip | `<container_id> [offset] [limit]` |
 | `symbios-file-manager.sh` | Web file manager host ops (list/stat/read/write/...) | verb subcommands |
+| `symbios-file-rename.pl` | Apply Perl substitution rules to files and dirs, with undo log | `-p <path> -r <regex-file> [-v] [-s]` / `-u <undo-file>` / `--help` |
+| `symbios-file-sort-az.sh` | Sort directory entries into a-z/0-9 buckets, preserving hardlinked directory contents | `<directory> [-i]` / `--help` |
 | `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe | `[-s subject] [-m mail] ...`, stdin |
 | `symbios-auth-report.sh` | Central auth-failure reporter for fail2ban and auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
 | `symbios-feature-apply.sh` | Feature executor (plugin.yml params -> playbook) | `<service> <feature>` |
@@ -722,6 +787,7 @@ texts opportunistically).
 | `symbios-lib.sh` | Central config: `g_*` paths from `inventory.yml`, `f_symbios_var` (read), `f_symbios_var_set` (write via `symbios-inventory.py`), `f_no_args` (reject stray arguments, exit 2), JSON/LDAP/Traefik helpers. `f_write_secret_file` writes a transient 0600 secret file (no trailing newline) and registers it for shredding on exit; `f_symbios_ldap_init` uses it for host-side `ldap* -y` binds. Call `f_write_secret_file` directly, never inside `$(...)`. |
 | `symbios-settings-lib.sh` | Shared settings plumbing: `f_ss_fail_*` (exit 0/2/1), `f_ss_parse_bool`, `f_ss_require_url/single_line`, `f_ss_merge_add`, `f_ss_merge`, `f_ss_result` (merge + state token), `f_ss_playbooks_for_vars` / `f_ss_apply` / `f_ss_apply_cmd` (`apply` subcommand from `f_managed_vars`). Sourced by every `symbios-settings-*.sh` after `symbios-lib.sh` |
 | `symbios-backup-lib.sh` | Shared backup/restore helpers (sourced by `backup.sh`, `restore.sh`, ...) |
+| `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers, exposes `f_media_rules_file` | sourced by `symbios-media-*.sh` |
 | `symbios-wol-common.sh` | Shared WoL watcher helpers |
 
 ---

@@ -82,9 +82,12 @@ def _load_schema(entry):
             'placeholder': raw.get('placeholder') or '',
             'pattern': raw.get('pattern') or '',
             'secret': bool(raw.get('secret')),
+            'default': raw.get('default'),
             'options': _normalize_options(raw.get('options') or []),
             'detect': raw.get('detect') or '',
             'note': raw.get('note') or '',
+            'group': str(raw.get('group') or ''),
+            'help': str(raw.get('help') or ''),
         })
     _SCHEMA_CACHE[entry['script']] = [dict(f) for f in fields]
     return fields, None
@@ -100,6 +103,20 @@ def _normalize_options(options):
         else:
             out.append({'value': str(opt), 'label': str(opt)})
     return out
+
+
+def _build_groups(fields):
+    """Group schema fields in declaration order, keeping required ones open."""
+    groups = {}
+    for field in fields:
+        name = field['group'] or 'General'
+        group = groups.setdefault(name, {
+            'name': name, 'fields': [], 'open': False,
+        })
+        group['fields'].append(field)
+        if field['required']:
+            group['open'] = True
+    return list(groups.values())
 
 
 def _load_values(entry):
@@ -172,6 +189,8 @@ def _render_generic(request, slug, entry, script):
             elif not isinstance(value, (str, bool)):
                 value = json.dumps(value)
             field['value'] = value
+    grouped = any(field['group'] for field in fields)
+    groups = _build_groups(fields) if grouped else []
     badge = get_page_badge(entry.get('explain') or slug, vars_)
     tests = entry.get('tests') or []
     if isinstance(entry.get('test'), dict):
@@ -180,6 +199,8 @@ def _render_generic(request, slug, entry, script):
     return render(request, 'main/settings_generic.html', {
         'slug': slug,
         'fields': fields,
+        'grouped': grouped,
+        'groups': groups,
         'tests': [{'endpoint': t.get('endpoint', ''),
                    'label': t.get('label') or 'Test connection'}
                   for t in tests if isinstance(t, dict)],
@@ -234,6 +255,12 @@ def _save_generic(request, slug, entry, script):
         name = field['name']
         if field['type'] == 'bool':
             payload[name] = request.POST.get(name) in ('true', '1', 'on', 'yes')
+        elif field['type'] == 'number':
+            # HTML posts numbers as strings; cast them so the comparison with
+            # typed `get --json` values stays idempotent. Invalid input is
+            # kept as-is and left to the settings CLI validation.
+            f_raw = request.POST.get(name, '')
+            payload[name] = int(f_raw) if f_raw.lstrip('-').isdigit() else f_raw
         else:
             payload[name] = request.POST.get(name, '')
         if field['secret'] and not payload[name]:

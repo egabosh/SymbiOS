@@ -32,6 +32,9 @@ no chains live here. Conventions (see views_settings_generic):
   option per line, e.g. "timezones").
 - Secret current values never come back (`get --json` reports
   <name>_set); the form renders them empty with a "configured" hint.
+- Optional field metadata `group` and `help` groups fields into
+  collapsible sections and shows a short description under each label.
+  Pages whose schema has no `group` stay unchanged (flat form).
 """
 
 SETTINGS = {
@@ -112,6 +115,13 @@ SETTINGS = {
         'icon': 'bi-collection-play',
         'explain': 'media',
         'message': 'Media settings saved.',
+    },
+    'rename': {
+        'script': 'symbios-settings-rename.sh',
+        'title': 'Rename Rules',
+        'icon': 'bi-input-cursor-text',
+        'explain': 'rename',
+        'message': 'Rename rules saved.',
     },
     'notifications': {
         'script': 'symbios-settings-notifications.sh',

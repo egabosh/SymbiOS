@@ -24,6 +24,7 @@
 #   uses_vars:
 #     - media_audio
 #     - media_books
+#     - media_audiobooks
 #     - media_documents
 #     - media_gid
 #     - media_images
@@ -31,6 +32,7 @@
 #     - media_movies
 #     - media_quota_audio
 #     - media_quota_books
+#     - media_quota_audiobooks
 #     - media_quota_documents
 #     - media_quota_home
 #     - media_quota_images
@@ -66,6 +68,7 @@
       - "{{ media_images | default('/symbios/media/images') }}"
       - "{{ media_videos | default('/symbios/media/videos') }}"
       - "{{ media_books | default('/symbios/media/books') }}"
+      - "{{ media_audiobooks | default('/symbios/media/audiobooks') }}"
       - "{{ media_documents | default('/symbios/media/documents') }}"
     media_dirs_rw:
       - "{{ media_inbox | default('/symbios/media/inbox') }}"

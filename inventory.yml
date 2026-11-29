@@ -182,14 +182,17 @@ all:
     # Defaults live under data_root; per-host overrides may point anywhere
     # (incl. external volumes). All paths are literal (no Jinja).
     media_root: "/symbios/media"
-    media_audio: "/symbios/media/audio"
+    media_audio: "/symbios/media/Upload Date"
     media_images: "/symbios/media/images"
     media_videos: "/symbios/media/videos"
     # Jellyfin movie/series libraries. They default to subdirs of media_videos
     # but may point anywhere (e.g. separate disks or legacy directories).
-    media_movies: "/symbios/media/videos/movies"
-    media_series: "/symbios/media/videos/tvshows"
+    media_movies: "/symbios/media/videos/Movies"
+    media_series: "/symbios/media/videos/Series"
     media_books: "/symbios/media/books"
+    # Audiobook library. Separate from music so players that scan media_audio
+    # do not pick up spoken-word content; still below the shared media tree.
+    media_audiobooks: "/symbios/media/audiobooks"
     media_documents: "/symbios/media/documents"
     media_inbox: "/symbios/media/inbox"
     # Nextcloud external-storage scan scope (mount display names, one per
@@ -199,6 +202,49 @@ all:
     nextcloud_media_scan_mounts:
       - Media Documents
     media_shared: "/symbios/media/shared"
+    # Manual media importer options (runtime reads, no playbook bakes them
+    # into state). Editable in Settings -> Media; values here are defaults.
+    media_compress_enabled: true
+    media_compress_host: ""
+    media_compress_ssh_port: ""
+    media_compress_video: true
+    media_compress_audio: false
+    media_compress_threads: 0
+    media_compress_wol_target: ""
+    media_compress_min_width: 1280
+    media_compress_min_height: 720
+    media_audiobooks_flatten_titel: false
+    # Import view names and link rules (runtime reads, WebUI-editable). The
+    # defaults are English; existing hosts keep their legacy names via
+    # host-specific overrides.
+    media_inbox_audio: "audio"
+    media_inbox_audiobooks: "audiobooks"
+    media_inbox_video: "video"
+    media_view_upload_date: "Upload Date"
+    media_view_music_artist: "Artists"
+    media_view_music_artist_albums: "Artists [Albums Only]"
+    media_view_music_genre: "Genre"
+    media_view_sampler: "Compilations"
+    media_view_year: "Release Year"
+    media_view_audiobook_author: "Author"
+    media_view_audiobook_author_only: ".Author-Only"
+    media_view_audiobook_genre: "Genre"
+    media_view_audiobook_title: "Titles"
+    media_view_video_ingress: "Incoming"
+    media_view_video_musicvideos: "Music Videos"
+    media_view_video_documentaries: "Documentaries"
+    media_view_video_3d: "3D"
+    media_prefix_movie: "Movie"
+    media_prefix_series: "Series"
+    media_prefix_musicvideo: "Music"
+    media_prefix_documentary: "Doc"
+    media_pattern_3d: "*3D SBS"
+    media_links_audio: 5
+    media_links_movie: 2
+    media_links_series: 3
+    media_links_musicvideo: 2
+    media_links_documentary: 2
+    media_links_3d: 3
     # Legacy compat bind target for the media volume (empty = none).
     # When set, the boot mount bind-mounts the media volume there as well
     # (e.g. /data-crypt/share on migrated hosts with old client paths).
@@ -211,6 +257,7 @@ all:
     media_quota_audio: 10
     media_quota_images: 5
     media_quota_books: 2
+    media_quota_audiobooks: 2
     media_quota_documents: 5
     media_quota_home: 2
     media_quota_share: 5

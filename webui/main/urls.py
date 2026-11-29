@@ -181,6 +181,8 @@ urlpatterns = [
     path('settings/ai-search/test/', views_settings_ai.settings_ai_search_test, name='settings_ai_search_test'),
     path('settings/media/', views_settings_generic.settings_generic,
          {'slug': 'media'}, name='settings_media'),
+    path('settings/rename/', views_settings_generic.settings_generic,
+         {'slug': 'rename'}, name='settings_rename'),
     path('settings/local-ip/', views_settings.settings_local_ip, name='settings_local_ip'),
     path('settings/port-forwarding/', views_port_forwarding.settings_port_forwarding, name='settings_port_forwarding'),
     path('settings/port-forwarding/detect/', views_port_forwarding.settings_port_forwarding_detect, name='settings_port_forwarding_detect'),

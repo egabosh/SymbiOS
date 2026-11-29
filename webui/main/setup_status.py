@@ -164,6 +164,11 @@ PAGE_EXPLAIN = {
         'and the shared inbox. Services mount these instead of inventing '
         'their own paths; missing directories are created on apply.'
     ),
+    'rename': (
+        'Perl-based rename rules and audit ignore lists used by the media '
+        'import tools. They are stored in the config directory, so they are '
+        'backed up and can be edited here instead of in versioned files.'
+    ),
     'openvpn': (
         'OpenVPN client tunnels connect the server to remote networks '
         '(e.g. an IoT network behind another router). Each tunnel is '

@@ -55,13 +55,14 @@ function f_media_quota {
     return 0
   fi
 
-  # Fixed library dirs (projid 31010-31015)
+  # Fixed library dirs (projid 31010-31016)
   f_quota_one 31010 "$(f_symbios_var media_inbox "/symbios/media/inbox")" "$(f_symbios_var media_quota_inbox 0)" "${f_root}"
   f_quota_one 31011 "$(f_symbios_var media_videos "/symbios/media/videos")" "$(f_symbios_var media_quota_videos 0)" "${f_root}"
   f_quota_one 31012 "$(f_symbios_var media_audio "/symbios/media/audio")" "$(f_symbios_var media_quota_audio 0)" "${f_root}"
   f_quota_one 31013 "$(f_symbios_var media_images "/symbios/media/images")" "$(f_symbios_var media_quota_images 0)" "${f_root}"
   f_quota_one 31014 "$(f_symbios_var media_books "/symbios/media/books")" "$(f_symbios_var media_quota_books 0)" "${f_root}"
   f_quota_one 31015 "$(f_symbios_var media_documents "/symbios/media/documents")" "$(f_symbios_var media_quota_documents 0)" "${f_root}"
+  f_quota_one 31016 "$(f_symbios_var media_audiobooks "/symbios/media/audiobooks")" "$(f_symbios_var media_quota_audiobooks 0)" "${f_root}"
 
   # Homes (projid = owner uid) and shares (projid = owner gid)
   for f_dir in "${f_root}/home/"*/ "${f_root}/shared/"*/

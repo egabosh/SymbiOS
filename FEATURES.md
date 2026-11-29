@@ -254,7 +254,7 @@ mount these instead of inventing their own paths; missing directories are
 created on apply. Details: `mediapaths.md`.
 - Playbook: `base-services/media.yml`
 - Vars: `media_root`, `media_audio`, `media_images`, `media_videos`,
-  `media_movies`, `media_series`, `media_books`, `media_documents`,
+  `media_movies`, `media_series`, `media_books`, `media_audiobooks`, `media_documents`,
   `media_inbox`, `media_shared`, `media_gid` (fixed `31000`), `media_quota_*`
 
 ### Shares (`/settings/shares/`)

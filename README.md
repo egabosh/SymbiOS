@@ -239,7 +239,7 @@ variables, editable as usual; see `mediapaths.md` for the full design):
 | Variable | Default | Use |
 |----------|---------|-----|
 | `media_root` | `/symbios/media` | Base dir; SFTP chroot root |
-| `media_audio` / `media_images` / `media_videos` / `media_books` | `…/audio` … | Read-only libraries (mounted `:ro`, e.g. Navidrome, Jellyfin) |
+| `media_audio` / `media_images` / `media_videos` / `media_books` / `media_audiobooks` | `…/audio` … | Read-only libraries (mounted `:ro`, e.g. Navidrome, Jellyfin) |
 | `media_movies` / `media_series` | `…/videos/movies` / `…/videos/tvshows` | Jellyfin movie/series libraries (group-writable for Mediathek downloads) |
 | `media_documents` | `…/documents` | Document archive (e.g. Paperless) |
 | `media_inbox` | `…/inbox` | The only general shared writable ingest (SFTP uploads, downloads) |
