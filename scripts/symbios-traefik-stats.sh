@@ -130,9 +130,10 @@ mkdir -p "$f_staging/hosts" "$f_staging/reports" "$f_staging/summaries" \
 
 # Old records have no header fields; add empty placeholders so one format
 # string parses the whole rotation. The key order here must match f_log_format.
-# Query strings are stripped here as well: the Debian build uses a 4 KiB line
-# buffer and Nextcloud uploads produce URLs far larger than that.
-f_jq_filter='{ClientHost: (.ClientHost // "-"), ClientUsername: (.ClientUsername // "-"), DownstreamContentSize: (.DownstreamContentSize // 0), DownstreamStatus: (.DownstreamStatus // 0), Duration: (.Duration // 0), RequestHost: (.RequestHost // "-"), RequestMethod: (.RequestMethod // "-"), RequestPath: ((.RequestPath // "-") | split("?")[0] | .[0:2048]), RequestProtocol: (.RequestProtocol // "-"), request_Referer: (.["request_Referer"] // "-"), "request_User-Agent": (.["request_User-Agent"] // "-"), time: (.time // "")}'
+# The Debian build uses a 4 KiB line buffer, so all variable fields are capped:
+# query strings and long Nextcloud upload URLs in RequestPath, oversized
+# Referer and User-Agent values from scanners and bots in the header fields.
+f_jq_filter='{ClientHost: (.ClientHost // "-"), ClientUsername: (.ClientUsername // "-"), DownstreamContentSize: (.DownstreamContentSize // 0), DownstreamStatus: (.DownstreamStatus // 0), Duration: (.Duration // 0), RequestHost: (.RequestHost // "-"), RequestMethod: (.RequestMethod // "-"), RequestPath: ((.RequestPath // "-") | split("?")[0] | .[0:2048]), RequestProtocol: (.RequestProtocol // "-"), request_Referer: ((.["request_Referer"] // "-") | .[0:512]), "request_User-Agent": ((.["request_User-Agent"] // "-") | .[0:512]), time: (.time // "")}'
 
 # GoAccess matches JSON logs by literal field order. --no-global-config keeps
 # the panel set deterministic regardless of /etc/goaccess/goaccess.conf.
