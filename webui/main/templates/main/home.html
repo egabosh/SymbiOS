@@ -76,8 +76,45 @@
         <span><span class="text-muted">Blocked</span> <span class="fw-semibold text-danger">{{ fail2ban.summary.blocked }}</span></span>
         <span><span class="text-muted">Report only</span> <span class="fw-semibold text-warning">{{ fail2ban.summary.reported }}</span></span>
         <span><span class="text-muted">Unique IPs</span> <span class="fw-semibold">{{ fail2ban.summary.unique_ips }}</span></span>
-        <span><span class="text-muted">Still active</span> <span class="fw-semibold">{{ fail2ban.summary.open }}</span></span>
+        <span><span class="text-muted">Active bans</span> <span class="fw-semibold">{{ fail2ban.summary.active }}</span></span>
       </div>
+      <h6 class="mt-3 mb-2">Currently banned IPs</h6>
+      {% if fail2ban.active %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>IP</th>
+              <th>Jail</th>
+              <th>Port</th>
+              <th>Since</th>
+              <th>Until</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ban in fail2ban.active %}
+            <tr>
+              <td class="text-nowrap"><code>{{ ban.ip }}</code></td>
+              <td>{{ ban.jail }}</td>
+              <td>{{ ban.port }}</td>
+              <td class="text-nowrap small">{{ ban.banned_at|default:'-' }}</td>
+              <td class="text-nowrap small">{{ ban.until|default:'-' }}</td>
+              <td>
+                {% if ban.blocking %}
+                <span class="badge text-bg-danger">blocked</span>
+                {% else %}
+                <span class="badge text-bg-warning">report only</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="small text-muted py-2">No currently banned IPs.</div>
+      {% endif %}
       {% if fail2ban.events %}
       <div class="table-responsive mt-2">
         <table class="table table-sm align-middle mb-0">

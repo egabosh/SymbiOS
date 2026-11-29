@@ -221,8 +221,8 @@ the same port-scoped UFW deny for host listeners, so other ports stay reachable.
 
 The matching `auth-patterns` healthcheck reports bursts as a warning instead
 of an error, because these bursts are scanner traffic and not credential
-attacks. The WebUI dashboard lists all ban events from the last seven days and
-marks which ones only reported.
+attacks. The WebUI dashboard lists all ban events from the last seven days,
+shows the IPs currently banned by fail2ban and marks which ones only reported.
 
 The DEFAULT still offers `symbios-report` for report-only jails.
 `symbios-report-auth` is kept for Authelia and passes account, portal and
