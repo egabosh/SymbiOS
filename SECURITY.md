@@ -229,10 +229,11 @@ the original destination port with conntrack before Docker DNAT in
 `DOCKER-USER` and adds
 the same port-scoped UFW deny for host listeners, so other ports stay reachable.
 
-The matching `auth-patterns` healthcheck reports bursts as a warning instead
-of an error, because these bursts are scanner traffic and not credential
-attacks. The WebUI dashboard lists all ban events from the last seven days,
-shows the IPs currently banned by fail2ban and marks which ones only reported.
+The `auth-patterns` healthcheck no longer warns about 401/403 bursts: the
+`traefik-scan` jail already blocks them, so the ban event is the single alert.
+Its remaining job is the account-spread pattern below. The WebUI dashboard
+lists all ban events from the last seven days, shows the IPs currently banned
+by fail2ban and marks which ones only reported.
 
 The DEFAULT still offers `symbios-report` for report-only jails.
 `symbios-report-auth` is kept for Authelia and passes account, portal and
@@ -241,9 +242,10 @@ or complete log line.
 
 The reporter writes one `security/auth-failure` audit event and, unless called
 with `--audit-only`, one notification per source and address per 15 minutes.
-The auth healthchecks (`sftp-auth`, `auth-patterns`) use `--audit-only`: they
-share the audit trail but keep their existing flap-protected notification, so
-one event never produces two alerts.
+The auth healthchecks that still call it (`sftp-auth`, `mailcow-auth` and the
+account-spread branch of `auth-patterns`) use `--audit-only`: they share the
+audit trail but keep their existing flap-protected notification, so one event
+never produces two alerts.
 
 Coverage is deliberately narrow and stated openly:
 
@@ -257,10 +259,11 @@ Coverage is deliberately narrow and stated openly:
   plus a report-only `sftp-scan` jail for preauth scanner noise. The existing
   healthcheck still watches the mirrored auth lines for louder bursts
 - Traefik: JSON access log, 401/403 bursts per client IP and distinct source
-  IPs per `Remote-User`. This is a request pattern, not proof of a credential
-  attack: the configured bypasses (Paperless `^/api/`, Forgejo `\.git(/|$)`)
-  are counted separately and the mail names the busiest host, router, service,
-  path and user agent. Bursts also feed the `traefik-scan` jail described above
+  IPs per `Remote-User`. Bursts feed only the `traefik-scan` jail described
+  above and no longer produce a healthcheck warning; the remaining
+  `auth-patterns` check watches distinct source IPs per `Remote-User` and
+  reports account spread. This is a request pattern, not proof of a credential
+  attack.
 - mailcow: its own netfilter/Watchdog blocks SMTP/IMAP credential attacks;
   ban notices are enabled and the `mailcow-auth` healthcheck adds the failure
   to the central audit trail. No second host jail duplicates the blocking

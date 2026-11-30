@@ -1,12 +1,13 @@
 CHECK_CATEGORY="services"
 CHECK_TITLE="Auth Request Patterns"
-CHECK_DESC="Detects 401/403 bursts and authenticated-user spread in the Traefik access log."
-CHECK_DETAIL="Counts 401/403 responses per client IP in the last 15 minutes.|Counts distinct source IPs per authenticated user in the same window.|Reports the busiest host, router, service, path and user agent for each burst.|Bursts are warnings; the traefik-scan fail2ban jail bans non-LAN sources for one hour.|Real credential attacks are reported by the fail2ban authelia-auth jail; these 401/403 bursts are often scanners."
+CHECK_DESC="Detects authenticated-user spread in the Traefik access log."
+CHECK_DETAIL="Counts distinct source IPs per authenticated user in the last 15 minutes.|Reports users seen from too many IPs.|401/403 bursts are banned by the traefik-scan fail2ban jail and no longer produce a healthcheck warning.|Real credential attacks are reported by the fail2ban authelia-auth jail."
 
-# Both thresholds are per 15-minute window. The Traefik JSON access log keeps
-# Remote-User (deployed by base-services/traefik.yml) as request_Remote-User.
+# The check only watches authenticated-user spread. 401/403 bursts are
+# handled by the traefik-scan fail2ban jail, so reporting them here would
+# duplicate the ban event. Remote-User is deployed by base-services/traefik.yml
+# and appears in the JSON access log as request_Remote-User.
 f_auth_window=900
-f_auth_max_fail=10
 f_auth_max_ips=5
 f_auth_log="${g_base_services_root}/traefik/log/access.log"
 
@@ -19,51 +20,14 @@ then
     def safe: tostring | gsub("[^A-Za-z0-9._~/%?&+=@:;,() -]"; "_");
     select((.StartUTC // "") | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | . >= $cutoff)
     | [ (.ClientHost // "-" | safe),
-        ((.DownstreamStatus // 0) | tostring),
-        (.["request_Remote-User"] // "-" | safe),
-        (.RequestPath // "-" | safe),
-        (.RequestHost // "-" | safe),
-        (.RouterName // "-" | safe),
-        (.ServiceName // "-" | safe),
-        (.["request_User-Agent"] // "-" | safe),
-        (.StartUTC // "-" | safe) ]
+        (.["request_Remote-User"] // "-" | safe) ]
     | @tsv
   ' "${f_auth_log}" 2>/dev/null)
 
   f_auth_alerts=$(printf '%s\n' "${f_auth_rows}" | awk -F '\t' \
-    -v max_fail="${f_auth_max_fail}" -v max_ips="${f_auth_max_ips}" '
-    function f_top(f_ip, f_arr,    f_key, f_part, f_count, f_best, f_best_count) {
-      f_best = "-"
-      f_best_count = 0
-      for (f_key in f_arr) {
-        split(f_key, f_part, SUBSEP)
-        if (f_part[1] != f_ip) continue
-        f_count = f_arr[f_key]
-        if (f_count > f_best_count) {
-          f_best = f_part[2]
-          f_best_count = f_count
-        }
-      }
-      return f_best
-    }
-    ($2 == "401" || $2 == "403") {
-      if ($4 ~ /^\/api\// || $4 ~ /\.git(\/|$)/) { bypass[$1]++; next }
-      fail[$1]++
-      if (!(($1) in first)) first[$1] = $9
-      last[$1] = $9
-      hosts[$1 SUBSEP $5]++
-      routers[$1 SUBSEP $6]++
-      services[$1 SUBSEP $7]++
-      paths[$1 SUBSEP $4]++
-      agents[$1 SUBSEP $8]++
-    }
-    $3 != "-" && $3 != "" { users[$3 SUBSEP $1] = 1; seen[$3] = 1 }
+    -v max_ips="${f_auth_max_ips}" '
+    $2 != "-" && $2 != "" { users[$2 SUBSEP $1] = 1; seen[$2] = 1 }
     END {
-      for (ip in fail)
-        if (fail[ip] >= max_fail)
-          printf "fail\t%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", ip, fail[ip], bypass[ip] + 0,
-            f_top(ip, hosts), f_top(ip, routers), f_top(ip, services),
-            f_top(ip, paths), f_top(ip, agents), first[ip], last[ip]
       for (u in seen) {
         n = 0
         for (k in users) { split(k, a, SUBSEP); if (a[1] == u) n++ }
@@ -72,17 +36,11 @@ then
     }
   ')
 
-  # Both branches only audit here; the flap-protected check notification is
-  # owned by runchecks.sh, so there is no duplicate mail or Matrix post.
-  # Blocking is owned by the traefik-scan fail2ban jail, not by this check.
-  while IFS=$'\t' read -r f_auth_kind f_auth_a f_auth_b f_auth_c f_auth_d \
-    f_auth_e f_auth_f f_auth_g f_auth_h f_auth_i f_auth_j
+  # Only audit here; the flap-protected check notification is owned by
+  # runchecks.sh, so one event never produces two alerts.
+  while IFS=$'\t' read -r f_auth_kind f_auth_a f_auth_b
   do
     case "${f_auth_kind}" in
-      fail)
-        symbios-auth-report.sh --audit-only traefik-auth "${f_auth_a}" "${f_auth_b}" >/dev/null 2>&1 || true
-        g_echo_warn "Traefik 401/403 burst: ${f_auth_b} responses from ${f_auth_a} (${f_auth_c:-0} on bypass paths) in ${f_auth_window}s; host=${f_auth_d:- -} router=${f_auth_e:- -} service=${f_auth_f:- -} path=${f_auth_g:- -} ua=${f_auth_h:- -} first=${f_auth_i:- -} last=${f_auth_j:- -}"
-        ;;
       spread)
         symbios-auth-report.sh --audit-only traefik-user "-" "${f_auth_b}" "${f_auth_a}" >/dev/null 2>&1 || true
         g_echo_error "Traefik account spread: user ${f_auth_a} seen from ${f_auth_b} IPs in ${f_auth_window}s"
