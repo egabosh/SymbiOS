@@ -188,11 +188,25 @@ do
     # /usr/local/bin/notify.sh, deployed by base-services/notifications.yml):
     # error on failed checks, warning on warnings (only when
     # notify_level=warn), recovery note on ok after a notified failure.
+    # An unchanged state is re-sent every six hours: without the reminder a
+    # long-running issue would vanish from the inbox after the first mail.
+    # The state file's mtime is the timestamp of the last notification.
     if [[ "$g_notify_active" -eq 1 && -x /usr/local/bin/notify.sh ]]
     then
       g_notify_state_file="${g_notify_state_dir}/${g_check_name}"
       g_notify_last=""
-      [[ -f "$g_notify_state_file" ]] && g_notify_last="$(cat "$g_notify_state_file" 2>/dev/null)"
+      g_notify_last_ts=0
+      if [[ -f "$g_notify_state_file" ]]
+      then
+        g_notify_last="$(cat "$g_notify_state_file" 2>/dev/null)"
+        g_notify_last_ts="$(stat -c %Y "$g_notify_state_file" 2>/dev/null || echo 0)"
+        [[ "${g_notify_last_ts}" =~ ^[0-9]+$ ]] || g_notify_last_ts=0
+      fi
+      # The 5-minute loop delivers the reminder on the first cycle after
+      # six hours, so a persistent problem stays visible without spam.
+      g_notify_now_ts="$(date +%s)"
+      g_notify_remind=0
+      (( g_notify_now_ts - g_notify_last_ts >= 6 * 60 * 60 )) && g_notify_remind=1
       if [[ "$g_current_check_failed" -eq 1 ]]
       then
         if [[ "$g_notify_last" != "error" ]]
@@ -200,6 +214,11 @@ do
           printf '%s' "Healthcheck ${g_check_name} FAILED: ${g_current_check_error}" \
             | /usr/local/bin/notify.sh -s "Healthcheck ${g_check_name} FAILED" 2>/dev/null || true
           echo "error" > "$g_notify_state_file"
+        elif [[ "$g_notify_remind" -eq 1 ]]
+        then
+          printf '%s' "Healthcheck ${g_check_name} still FAILED: ${g_current_check_error}" \
+            | /usr/local/bin/notify.sh -s "Healthcheck ${g_check_name} still FAILED" 2>/dev/null || true
+          touch "$g_notify_state_file"
         fi
       elif [[ -n "$g_current_check_warn" && "$g_notify_level" == "warn" ]]
       then
@@ -208,6 +227,11 @@ do
           printf '%s' "Healthcheck ${g_check_name} WARNING: ${g_current_check_warn}" \
             | /usr/local/bin/notify.sh -s "Healthcheck ${g_check_name} WARNING" 2>/dev/null || true
           echo "warn" > "$g_notify_state_file"
+        elif [[ "$g_notify_remind" -eq 1 ]]
+        then
+          printf '%s' "Healthcheck ${g_check_name} still WARNING: ${g_current_check_warn}" \
+            | /usr/local/bin/notify.sh -s "Healthcheck ${g_check_name} still WARNING" 2>/dev/null || true
+          touch "$g_notify_state_file"
         fi
       elif [[ -n "$g_notify_last" ]]
       then

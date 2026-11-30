@@ -815,7 +815,8 @@ without a playbook:
   `update-notifier-common`, additionally compares the running kernel
   (`uname -r`) with the installed `linux-image-*` packages of the same
   flavour. This check only reports; any reboot comes from the opt-in policy
-  below or an explicit WebUI action.
+  below or an explicit WebUI action. The notification is repeated every six
+  hours while the error persists, like any other unchanged check state.
 - `reboot-uptime.check` - warns as soon as a reboot is pending, even below the
   configured `reboot_max_days`; the message states when the automatic reboot
   would happen. It uses the same detector as `reboot-required.check` (Debian

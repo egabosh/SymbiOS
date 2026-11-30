@@ -712,7 +712,7 @@ texts opportunistically).
 
 | Script | Purpose | Usage |
 |--------|---------|-------|
-| `runchecks.sh` | Health daemon: `runchecks.d/*.check` every 5 min -> JSON | no args |
+| `runchecks.sh` | Health daemon: `runchecks.d/*.check` every 5 min -> JSON; repeats unchanged alerts every 6 h | no args |
 | `runchecks.d/` | 46 check scripts (basic + per-service healthchecks) | via `runchecks.sh` |
 | `runchecks.d/symbios-healthcheck-ssl-labs.check` | Reports daily Qualys TLS grades from the snapshot | via `runchecks.sh` |
 | `runchecks.d/symbios-healthcheck-hsts-preload.check` | Reports the opted-in domain's HSTS preload status from the snapshot | via `runchecks.sh` |

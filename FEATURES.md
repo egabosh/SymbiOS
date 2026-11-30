@@ -41,6 +41,8 @@ provider auto-discovery and a test-mail button.
 ### Notifications (`/settings/notifications/`)
 Health-check alerts and system mails to `root`, delivered by mail and/or
 into an E2EE-encrypted Matrix room. At least one channel must work.
+A healthcheck that stays in the same error or warning state is repeated every
+six hours, so a persistent problem does not disappear after the first mail.
 - Playbooks: `base-services/notifications.yml`, `base-services/matrix-client.yml`
 - Vars: `notify_mail_enabled`, `notify_mail_to`, `notify_level`,
   `notify_matrix_enabled`
