@@ -435,6 +435,10 @@ function f_do_rollback {
 
   rm -rf /symbios.new 2>/dev/null || true
   rm -f /config/.luks-name 2>/dev/null || true
+  # Drop the boot wait entry: a rolled-back host must not hang on a label
+  # that was just retired with the migrated disk.
+  [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+    /usr/local/sbin/symbios-boot-mount.sh unregister data >/dev/null 2>&1 || true
   f_clear_state
 
   f_log_step "Rollback complete!"
@@ -1013,6 +1017,10 @@ EOF
     f_save_state "$f_old_home_device" "$f_old_home_fstype" "$f_device" \
       "$f_encrypt" ${g_mapper_name}
     f_log_ok "Rollback state re-saved on new disk"
+    # Register the new outer label so rc.local waits for a slow USB disk
+    # (or the user power-cycling its enclosure) before booting further.
+    [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+      /usr/local/sbin/symbios-boot-mount.sh register data "${f_device}" >/dev/null 2>&1 || true
 
     # Retire our labels on the previous device so the label-based boot
     # mount can never pick the old disk while both are attached. Rootfs
@@ -1297,6 +1305,8 @@ EOF
     f_save_state "${f_old_home_device}" "${f_old_home_fstype}" "${f_device}" \
       "no" ""
     f_log_ok "State saved (can rollback later)"
+    [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+      /usr/local/sbin/symbios-boot-mount.sh register data "${f_device}" >/dev/null 2>&1 || true
     if [[ "${f_copy}" == "yes" ]]
     then
       f_log_step "Copying current ${g_mountpoint} onto adopted device"

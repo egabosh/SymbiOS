@@ -651,7 +651,8 @@ texts opportunistically).
 | `symbios-data-partition.sh` | `/symbios` data partition incl. LUKS setup/mount/rollback and `wipe` (erase a disk for reuse; `--unmount` releases leftover mounts). Label-based explicit mounts (no fstab), exact label match only | `list\|status\|setup\|wipe\|rollback` |
 | `symbios-media-partition.sh` | Optional `SYMBIOS_MEDIA` volume (labels `SYMBIOS_MEDIA` / `CRYPT_LUKS_SYMBIOS_MEDIA`) incl. setup/adopt/rollback, no reboot; `prepare-member` turns a replacement disk into an encrypted member (LUKS + boot keyfile, opened) for a btrfs replace (`--force` overwrites foreign signatures, `--unmount` releases leftover mounts) | `status\|setup\|adopt\|prepare-member\|rollback` |
 | `symbios-media-mount.sh` | Boot mount of the media volume (keyfile on `/symbios`, compat bind, never boot-blocking) | no args |
-| `symbios-after-mount.sh` | Post-mount dispatcher (rootfs): starts all `/symbios`-dependent units in order (boot policy, AGENTS.md) | `[-h\|--help]`, no args |
+| `symbios-boot-mount.sh` | Pre-mount boot helper (rootfs): waits without timeout for every label in `/etc/symbios/mount`, unlocks/mounts the SymbiOS data and media volumes; empty manifest falls back to the legacy one-shot mounts | `[-h\|--help]`, `boot`, `register <data\|media> <device>`, `unregister <data\|media>` |
+| `symbios-after-mount.sh` | Post-mount dispatcher (rootfs): fixes stale media bind mounts, then starts all `/symbios`-dependent units in order (boot policy, AGENTS.md) | `[-h\|--help]`, no args |
 | `symbios-hd-idle.sh` | Start hd-idle only for udev-detected rotating disks (skips SSDs/USB bridges and the root disk), 900s idle time; transient systemd unit via the after-mount dispatcher | `[-h\|--help\|--dry-run]`, no args |
 | `symbios-detect-network-type.sh` | Connection type (`home`/`root`/`airgapped`) as JSON | no args |
 | `symbios-get-local-ip.sh` | Local RFC1918 IPv4 (`.host-ip` file, `hostname -I` fallback) | no args |

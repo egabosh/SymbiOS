@@ -25,11 +25,11 @@ Start all /symbios-dependent host systemd units after the data volume was
 mounted (LUKS boot-unlock). Called from /etc/rc.local, not by hand.
 
 Order: optional media volume (retry before containers) -> container runtime
-(docker/containerd) -> network bridge assignments -> libvirt default storage
-pool -> WoL watcher instances -> arpwatch reconcile -> nslcd -> RustDesk
-service -> hd-idle (only for real rotating disks) -> runchecks daemon and
-watchdog timer (delayed, backgrounded) -> generic units registered by
-playbooks in /etc/symbios/after-mount-units.
+(docker/containerd) -> stale media bind repair -> network bridge assignments
+-> libvirt default storage pool -> WoL watcher instances -> arpwatch reconcile
+-> nslcd -> RustDesk service -> hd-idle (only for real rotating disks) ->
+runchecks daemon and watchdog timer (delayed, backgrounded) -> generic units
+registered by playbooks in /etc/symbios/after-mount-units.
 
 Exit code is always 0. Single failures only print a warning.
 EOF
@@ -134,6 +134,51 @@ then
       g_echo_warn "base container start failed: ${f_c}"
     fi
   done
+fi
+
+# 1c. Media bind mounts can be stale: if a container was created before the
+# media volume was overmounted, it keeps serving the underlying directory
+# (seen on valiant: sftp-share hid the restic repository). Recreate only
+# containers whose bind device differs from the host media device.
+if command -v docker >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && [[ -d "${g_media_root}" ]]
+then
+  f_media_dev="$(stat -c %d "${g_media_root}" 2>/dev/null || true)"
+  if [[ -n "${f_media_dev}" ]]
+  then
+    for f_c in $(docker ps --format '{{.Names}}' 2>/dev/null)
+    do
+      f_dests="$(docker inspect --format '{{json .Mounts}}' "${f_c}" 2>/dev/null | \
+        jq -r --arg root "${g_media_root}" \
+          '.[] | select(.Source == $root or (.Source | startswith($root + "/"))) | .Destination' 2>/dev/null || true)"
+      [[ -z "${f_dests}" ]] && continue
+      f_stale="no"
+      while IFS= read -r f_dest
+      do
+        [[ -z "${f_dest}" ]] && continue
+        f_cdev="$(docker exec "${f_c}" stat -c %d "${f_dest}" 2>/dev/null || true)"
+        if [[ -n "${f_cdev}" && "${f_cdev}" != "${f_media_dev}" ]]
+        then
+          f_stale="yes"
+        fi
+      done <<< "${f_dests}"
+      [[ "${f_stale}" != "yes" ]] && continue
+      f_wd="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "${f_c}" 2>/dev/null || true)"
+      f_svc="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "${f_c}" 2>/dev/null || true)"
+      [[ "${f_wd}" == "<no value>" ]] && f_wd=""
+      [[ "${f_svc}" == "<no value>" ]] && f_svc=""
+      if [[ -n "${f_wd}" && -n "${f_svc}" && -d "${f_wd}" ]]
+      then
+        if (cd "${f_wd}" && docker compose up -d --force-recreate --no-deps "${f_svc}" >/dev/null 2>&1)
+        then
+          g_echo_note "media bind fixed: recreated ${f_c}"
+        else
+          g_echo_warn "media bind stale on ${f_c}, recreate failed"
+        fi
+      else
+        g_echo_warn "media bind stale on ${f_c}, no compose metadata - recreate manually"
+      fi
+    done
+  fi
 fi
 
 # 2. Network bridge assignments. The unit ExecStart lives below /symbios

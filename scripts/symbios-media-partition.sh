@@ -354,6 +354,9 @@ function f_do_rollback {
     f_log_ok "${g_mountpoint} returns to host directory"
   fi
 
+  # A rolled-back host must not wait at boot for a label we just retired.
+  [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+    /usr/local/sbin/symbios-boot-mount.sh unregister media >/dev/null 2>&1 || true
   f_clear_state
 
   f_log_step "Rollback complete!"
@@ -642,6 +645,11 @@ EOF
       fi
     fi
 
+    # Keep the boot manifest in sync so a slow USB enclosure is waited for
+    # on the next boot instead of leaving consumers on an empty directory.
+    [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+      /usr/local/sbin/symbios-boot-mount.sh register media "${f_device}" >/dev/null 2>&1 || true
+
     f_log_step "Migration complete (no reboot needed)"
     f_log_ok "${g_mountpoint} is now on $f_device"
     f_log "Recreate the media consumers so they pick up the new mount (re-run their playbooks or docker compose up -d)."
@@ -777,6 +785,8 @@ EOF
       fi
     fi
     f_log "Recreate the media consumers so they pick up the new mount (re-run their playbooks or docker compose up -d)."
+    [[ -x /usr/local/sbin/symbios-boot-mount.sh ]] && \
+      /usr/local/sbin/symbios-boot-mount.sh register media "${f_device}" >/dev/null 2>&1 || true
     f_json_ok '"message":"Adopted existing filesystem as media volume without formatting.","can_rollback":true'
     ;;
 

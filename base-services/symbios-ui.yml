@@ -313,6 +313,76 @@
         mode: "0755"
         validate: /bin/bash -n %s
 
+    - name: Create /etc/symbios boot config directory
+      ansible.builtin.file:
+        path: /etc/symbios
+        owner: root
+        group: root
+        mode: '0755'
+        state: directory
+
+    - name: Install boot mount helper (rootfs, runs before /symbios is mounted)
+      ansible.builtin.copy:
+        src: "{{ git_root }}/scripts/symbios-boot-mount.sh"
+        dest: /usr/local/sbin/symbios-boot-mount.sh
+        owner: root
+        group: root
+        mode: "0755"
+        validate: /bin/bash -n %s
+
+    # Seed the manifest for existing installs. The disk setup scripts own it
+    # from then on; a host without a labeled volume stays without an entry.
+    - name: Seed boot manifest for the data volume
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          f_helper=/usr/local/sbin/symbios-boot-mount.sh
+          [[ -x "${f_helper}" ]] || { echo mount-manifest-unchanged; exit 0; }
+          f_label=""
+          if grep -q '^encrypt=yes' /symbios/.symbios-data-migration.state 2>/dev/null
+          then
+            f_label="CRYPT_LUKS_SYMBIOS_DATA"
+          elif blkid -L CRYPT_LUKS_SYMBIOS_DATA >/dev/null 2>&1
+          then
+            f_label="CRYPT_LUKS_SYMBIOS_DATA"
+          elif blkid -L SYMBIOS_DATA >/dev/null 2>&1
+          then
+            f_label="SYMBIOS_DATA"
+          fi
+          [[ -n "${f_label}" ]] || { echo mount-manifest-unchanged; exit 0; }
+          f_dev="$(blkid -L "${f_label}" 2>/dev/null | head -1)"
+          [[ -n "${f_dev}" ]] || { echo mount-manifest-unchanged; exit 0; }
+          "${f_helper}" register data "${f_dev}"
+      register: boot_manifest_data
+      changed_when: "'mount-manifest-changed' in boot_manifest_data.stdout"
+
+    - name: Seed boot manifest for the media volume
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          f_helper=/usr/local/sbin/symbios-boot-mount.sh
+          [[ -x "${f_helper}" ]] || { echo mount-manifest-unchanged; exit 0; }
+          f_label=""
+          if blkid -L CRYPT_LUKS_SYMBIOS_MEDIA >/dev/null 2>&1
+          then
+            f_label="CRYPT_LUKS_SYMBIOS_MEDIA"
+          elif blkid -L SYMBIOS_MEDIA >/dev/null 2>&1
+          then
+            f_label="SYMBIOS_MEDIA"
+          elif grep -q '^encrypt=yes' /symbios/.symbios-media-migration.state 2>/dev/null
+          then
+            f_label="CRYPT_LUKS_SYMBIOS_MEDIA"
+          elif [[ -f /symbios/.symbios-media-migration.state ]]
+          then
+            f_label="SYMBIOS_MEDIA"
+          fi
+          [[ -n "${f_label}" ]] || { echo mount-manifest-unchanged; exit 0; }
+          f_dev="$(blkid -L "${f_label}" 2>/dev/null | head -1)"
+          [[ -z "${f_dev}" ]] && f_dev="label:${f_label}"
+          "${f_helper}" register media "${f_dev}"
+      register: boot_manifest_media
+      changed_when: "'mount-manifest-changed' in boot_manifest_media.stdout"
+
     - name: Get current default target
       ansible.builtin.command:
         cmd: systemctl get-default
@@ -358,24 +428,13 @@
         insertbefore: 'exit 0'
         marker: "# {mark} SymbiOS boot sequence"
         block: |
-          # Mount the data volume by label (no fstab entry - explicit mounts
-          # so a locked or missing volume never stalls the boot). Encrypted
-          # volumes are opened via the boot-unlock page or console prompt.
-          if blkid -s LABEL -o value 2>/dev/null | grep -qx 'CRYPT_LUKS_SYMBIOS_DATA'
+          # Wait for the volumes listed in /etc/symbios/mount (no timeout),
+          # unlock LUKS when configured and mount data before media. A host
+          # without that file keeps the legacy one-shot mounts. Slow USB
+          # enclosures can therefore be powered on after the boot started.
+          if [[ -x /usr/local/sbin/symbios-boot-mount.sh ]]
           then
-            /usr/local/sbin/symbios-boot-unlock/unlock.py
-            mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-              mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || true
-          else
-            # Unencrypted data volume (labeled filesystem) or rootfs data
-            mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-              mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || true
-          fi
-          # Optional media volume (label-triggered, keyfile lives on /symbios -
-          # see scripts/symbios-media-mount.sh). Missing volume: no-op.
-          if [[ -x {{ git_root }}/scripts/symbios-media-mount.sh ]]
-          then
-            {{ git_root }}/scripts/symbios-media-mount.sh || echo "ERROR symbios-media-mount.sh FAILED!!!"
+            /usr/local/sbin/symbios-boot-mount.sh || echo "ERROR symbios-boot-mount.sh FAILED!!!"
           fi
           # Start all /symbios-dependent host services in order (boot policy: AGENTS.md)
           if [[ -x /usr/local/sbin/symbios-after-mount.sh ]]
