@@ -103,8 +103,10 @@ then
 fi
 
 # 1. Container runtime. Mounts below /symbios are its data-root, so the
-# daemon must not autostart at boot (disabled, see symbios-ui.yml).
-if systemctl start containerd docker 2>/dev/null
+# daemon must not autostart at boot (disabled, see symbios-ui.yml). The
+# socket is started here too: while it is enabled pre-mount, any `docker`
+# call would activate the daemon before the volume is mounted.
+if systemctl start containerd docker.socket docker 2>/dev/null
 then
   g_echo_note "container runtime started"
 else

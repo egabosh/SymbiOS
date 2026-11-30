@@ -394,12 +394,15 @@
         cmd: systemctl set-default multi-user.target
       when: current_default_target.stdout != 'multi-user.target'
 
-    - name: Disable docker and containerd auto-start (handled by symbios-after-mount.sh)
+    # The socket must stay disabled too: any pre-mount `docker` call would
+    # activate the daemon (socket activation) before /symbios is mounted.
+    - name: Disable docker and containerd boot start incl. socket activation (handled by symbios-after-mount.sh)
       ansible.builtin.systemd:
         name: "{{ item }}"
         enabled: no
       loop:
         - docker.service
+        - docker.socket
         - containerd.service
 
     - name: Ensure rc.local has shebang
