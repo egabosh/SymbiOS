@@ -288,8 +288,11 @@ function f_run_restic_backup {
   [[ -d /root/.ssh ]] && f_srcs+=(/root/.ssh)
   f_bk_write_excludes "${g_tmp}/restic-excludes"
   g_echo "Creating restic snapshot in $f_repo"
+  # Ignore ctime: a bulk metadata change (chmod/chown/setfacl on a media
+  # volume) only touches ctime, but makes restic re-read and hash every file.
+  # Content changes are still detected via mtime and size.
   if ! f_bk_restic_retry "$f_repo" "$f_ssh" backup \
-      "${f_srcs[@]}" --exclude-file "${g_tmp}/restic-excludes"
+      "${f_srcs[@]}" --ignore-ctime --exclude-file "${g_tmp}/restic-excludes"
   then
     g_echo_error "Restic snapshot on $f_name failed"
     f_collect_errors "$f_name"
