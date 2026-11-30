@@ -1,0 +1,342 @@
+# SymbiOS - Debian-based server management platform
+# Copyright (c) 2026, Oliver Bohlen
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# docs:
+#   uses_vars:
+#     - acme_resolver
+#     - base_domain
+#     - traefik_default_access
+#     - traefik_service_access
+#   name: CrowdSec
+#   short_description: Local CrowdSec engine with SSO-protected web UI
+#   description: >-
+#     Opt-in CrowdSec evaluation stack. Runs the Security Engine and a community
+#     web UI in containers, with Authelia OIDC login and LDAP group based roles.
+#     Detection only: no CAPI enrollment, no community blocklists and no bouncer.
+#     fail2ban stays active and unchanged.
+#   url: "https://crowdsec.{{ base_domain }}"
+#   author: Oliver Bohlen
+#   version: '1.0'
+#   license: GPLv3
+#   copyright: Copyright (c) 2026, Oliver Bohlen
+#   min_ansible_version: '2.11'
+#   platforms:
+#   - name: Debian
+#     versions:
+#     - '13'
+#   category: Security
+#   icon: bi-shield-lock
+#   install_mode: optional
+#   access:
+#     admin_group: crowdsec-admins
+#     user_group: crowdsec-users
+#   service_control:
+#     services:
+#     - name: crowdsec
+#       type: docker
+#       compose_file: /symbios/base-services/crowdsec/docker-compose.yml
+#       status: test -d /symbios/base-services/crowdsec || exit 2; docker inspect -f '{{.State.Running}}' symbios-base-crowdsec 2>/dev/null | grep -q true
+#     - name: crowdsec-web-ui
+#       type: docker
+#       compose_file: /symbios/base-services/crowdsec/docker-compose.yml
+#       status: test -d /symbios/base-services/crowdsec || exit 2; docker inspect -f '{{.State.Running}}' symbios-base-crowdsec-ui 2>/dev/null | grep -q true
+#     logs:
+#     - name: crowdsec
+#       command: docker logs symbios-base-crowdsec -f --tail=100
+#     - name: crowdsec-web-ui
+#       command: docker logs symbios-base-crowdsec-ui -f --tail=100
+#   uninstall:
+#     stop: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml down
+#     program_paths:
+#       - /symbios/base-services/crowdsec/
+#       - /symbios/base-services/traefik/providers/crowdsec.yml
+#       - /symbios/runchecks.d/symbios-healthcheck-crowdsec.check
+#     ldap_groups:
+#       - crowdsec-users
+#       - crowdsec-admins
+#     authelia_blocks:
+#       - "OIDC crowdsec"
+#   actions:
+#     start: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml up -d
+#     stop: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml down
+#     restart: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml restart
+#     reload: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml up -d --force-recreate
+#
+---
+- name: crowdsec
+  hosts: all
+
+  vars:
+    service_name: crowdsec
+    service_domain: "crowdsec.{{ base_domain }}"
+    crowdsec_dir: "{{ base_services_root }}/crowdsec"
+    crowdsec_engine_image: crowdsecurity/crowdsec:v1.8.2
+    crowdsec_ui_image: ghcr.io/theduffman85/crowdsec-web-ui:2026.11.13
+    oidc_secret_file: "{{ crowdsec_dir }}/oidc_digest"
+    oidc_claims_policy: id_token
+    oidc_redirect_uris:
+      - "https://crowdsec.{{ base_domain }}/api/auth/oidc/callback"
+    # The application performs OIDC login itself. Forward-auth in front of the
+    # router would intercept the OIDC callback and create a redirect loop.
+    traefik_middlewares:
+      - secHeaders@file
+    traefik_backend_url: http://symbios-base-crowdsec-ui:3000
+    healthcheck_url: "https://crowdsec.{{ base_domain }}/api/health"
+
+  pre_tasks:
+    - name: Fail if base_domain is not configured
+      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
+
+    - name: Check OIDC secret generator
+      ansible.builtin.stat:
+        path: "{{ base_services_root }}/authelia/gen-oidc-client-secret.sh"
+      register: crowdsec_oidc_generator
+
+    - name: Require configured Authelia installation
+      ansible.builtin.assert:
+        that:
+          - crowdsec_oidc_generator.stat.exists
+        fail_msg: >-
+          Authelia is not deployed yet. Run base-services/authelia.yml first.
+
+  tasks:
+    # --- Stack layout ---
+    - name: Create CrowdSec directories
+      ansible.builtin.file:
+        path: "{{ crowdsec_dir }}/{{ item.path }}"
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+        state: directory
+      loop:
+        - { path: "", owner: root, group: root, mode: "0755" }
+        - { path: "secrets", owner: root, group: root, mode: "0700" }
+        - { path: "machine", owner: root, group: root, mode: "0700" }
+        - { path: "webui-data", owner: "1000", group: "1000", mode: "0770" }
+
+    # --- Engine and web UI configuration ---
+    - name: Deploy CrowdSec acquisition configuration
+      ansible.builtin.blockinfile:
+        path: "{{ crowdsec_dir }}/acquis.yaml"
+        create: yes
+        mode: "0444"
+        owner: root
+        group: root
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        backup: yes
+        validate: /usr/local/bin/yq e '.' %s
+        block: |
+          filenames:
+            - /logs/auth.log
+          labels:
+            type: syslog
+      notify: Restart CrowdSec stack
+
+    - name: Deploy CrowdSec docker-compose.yml
+      ansible.builtin.blockinfile:
+        path: "{{ crowdsec_dir }}/docker-compose.yml"
+        create: yes
+        mode: "0644"
+        owner: root
+        group: root
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        backup: yes
+        validate: /usr/local/bin/yq e '.' %s
+        block: |
+          name: ""
+
+          services:
+            crowdsec:
+              image: {{ crowdsec_engine_image }}
+              container_name: symbios-base-crowdsec
+              restart: unless-stopped
+              environment:
+                COLLECTIONS: "crowdsecurity/linux"
+                PARSERS: "crowdsecurity/whitelists"
+                DISABLE_ONLINE_API: "true"
+                NO_HUB_UPGRADE: "true"
+                USE_WAL: "true"
+              volumes:
+                - /etc/localtime:/etc/localtime:ro
+                - /var/log:/logs:ro
+                - ./acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+                - crowdsec_config:/etc/crowdsec
+                - crowdsec_data:/var/lib/crowdsec/data
+              networks:
+                symbios_base_services:
+                  aliases:
+                    - crowdsec
+
+            crowdsec-web-ui:
+              image: {{ crowdsec_ui_image }}
+              container_name: symbios-base-crowdsec-ui
+              restart: unless-stopped
+              depends_on:
+                - crowdsec
+              environment:
+                CONFIG_INSTANCES_0_ID: crowdsec
+                CONFIG_INSTANCES_0_NAME: CrowdSec
+                CONFIG_INSTANCES_0_LAPI_URL: http://crowdsec:8080
+                CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME: crowdsec-web-ui
+                CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD_FILE: /run/secrets/crowdsec_lapi_password
+                CONFIG_AUTH_ENABLED: "true"
+                CONFIG_AUTH_PASSWORD_LOGIN_ENABLED: "false"
+                CONFIG_AUTH_OIDC_ISSUER_URL: https://auth.{{ base_domain }}
+                CONFIG_AUTH_OIDC_CLIENT_ID: crowdsec
+                CONFIG_AUTH_OIDC_CLIENT_SECRET_FILE: /run/secrets/crowdsec_oidc_client_secret
+                CONFIG_AUTH_OIDC_SCOPE: "openid profile email groups"
+                CONFIG_AUTH_OIDC_GROUPS_CLAIM: groups
+                CONFIG_AUTH_OIDC_ADMIN_GROUPS: '[crowdsec-admins]'
+                CONFIG_AUTH_OIDC_READ_ONLY_GROUPS: '[crowdsec-users]'
+                CONFIG_AUTH_OIDC_UNMATCHED_ROLE: deny
+                CONFIG_CROWDSEC_ALERT_FILTERS_INCLUDE_CAPI: "false"
+                CONFIG_UPDATES_ENABLED: "false"
+              # The image drops from root to uid 1000 in its entrypoint. The
+              # host files are owned by that uid, so the bind mounts stay
+              # readable (Compose ignores uid/gid on local secrets).
+              secrets:
+                - crowdsec_lapi_password
+                - crowdsec_oidc_client_secret
+              volumes:
+                - /etc/localtime:/etc/localtime:ro
+                - ./webui-data:/app/data
+              networks:
+                symbios_base_services: {}
+
+          secrets:
+            crowdsec_lapi_password:
+              file: ./secrets/lapi_password
+            crowdsec_oidc_client_secret:
+              file: ./oidc_password
+
+          networks:
+            symbios_base_services:
+              external: true
+
+          volumes:
+            crowdsec_config:
+            crowdsec_data:
+      notify: Restart CrowdSec stack
+
+    # The placeholder stays only until the engine can issue real watcher
+    # credentials; it is never a valid password.
+    - name: Ensure LAPI password placeholder exists
+      ansible.builtin.copy:
+        dest: "{{ crowdsec_dir }}/secrets/lapi_password"
+        content: "placeholder"
+        force: false
+        mode: "0600"
+        owner: root
+        group: root
+      no_log: true
+
+    - name: Generate OIDC client secret and Authelia digest
+      ansible.builtin.shell: |
+        if [[ -s "{{ crowdsec_dir }}/oidc_password" && -s "{{ crowdsec_dir }}/oidc_digest" ]]
+        then
+          echo unchanged
+        else
+          rm -f "{{ crowdsec_dir }}/oidc_password" "{{ crowdsec_dir }}/oidc_digest"
+          "{{ base_services_root }}/authelia/gen-oidc-client-secret.sh" "{{ crowdsec_dir }}"
+          # Keep the encrypted store in sync with a regenerated client secret.
+          "{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null
+          "{{ git_root }}/scripts/symbios-secret.sh" put crowdsec/oidc_client_secret --file "{{ crowdsec_dir }}/oidc_password" >/dev/null
+          echo created
+        fi
+      args:
+        executable: /bin/bash
+      register: crowdsec_oidc_secret_result
+      changed_when: "'created' in crowdsec_oidc_secret_result.stdout"
+      no_log: true
+      notify: Restart CrowdSec stack
+
+    - name: Make OIDC client secret readable by the web UI user
+      ansible.builtin.file:
+        path: "{{ crowdsec_dir }}/oidc_password"
+        owner: "1000"
+        group: "1000"
+        mode: "0400"
+
+    # --- LDAP and Authelia ---
+    - name: Ensure LDAP groups for CrowdSec OIDC login
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+
+    # The shared task reads the generated digest with a lookup. A --check run
+    # never creates it, so defer this task to real runs only.
+    - name: Register OIDC client in Authelia
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
+      vars:
+        oidc_client_name: CrowdSec
+      when: not ansible_check_mode | bool
+
+    # --- Traefik routing ---
+    - name: Deploy CrowdSec Traefik provider
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
+
+    # --- Compose lifecycle ---
+    - name: Ensure platform Docker networks exist
+      ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
+
+    # Both lifecycle tasks need the real stack; --check cannot create it.
+    - name: Start CrowdSec stack with placeholder credentials
+      ansible.builtin.shell: docker compose up -d
+      args:
+        chdir: "{{ crowdsec_dir }}"
+      changed_when: false
+      when: not ansible_check_mode | bool
+
+    - name: Provision CrowdSec web UI watcher credentials
+      ansible.builtin.command:
+        argv:
+          - "{{ git_root }}/scripts/symbios-crowdsec-watcher.sh"
+          - provision
+          - "{{ crowdsec_dir }}"
+      register: crowdsec_watcher_result
+      # "unchanged" contains "changed", so match the token at the end of the line.
+      changed_when: "'unchanged' not in crowdsec_watcher_result.stdout"
+      no_log: true
+      notify: Restart CrowdSec stack
+      when: not ansible_check_mode | bool
+
+    - name: Make LAPI password readable by the web UI user
+      ansible.builtin.file:
+        path: "{{ crowdsec_dir }}/secrets/lapi_password"
+        owner: "1000"
+        group: "1000"
+        mode: "0400"
+
+    - name: Apply pending container and Authelia restarts
+      ansible.builtin.meta: flush_handlers
+
+    # --- Healthcheck and state ---
+    - name: Deploy CrowdSec healthcheck
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+
+    - name: Register playbook as installed
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      vars:
+        state_playbook: base-services/crowdsec.yml
+
+  handlers:
+    - name: Restart CrowdSec stack
+      ansible.builtin.shell: docker compose up -d --force-recreate
+      args:
+        chdir: "{{ crowdsec_dir }}"
+      changed_when: false
+      when: not ansible_check_mode | bool
+
+    - name: Restart authelia
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
