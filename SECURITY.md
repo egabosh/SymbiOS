@@ -130,7 +130,7 @@ either fixed in the owning playbook or added here with a rationale.
 | CIS ID | Control | SymbiOS decision | Rationale | Compensating control |
 |--------|---------|------------------|-----------|----------------------|
 | 3.2.1 | IP forwarding disabled | Not applied | Docker requires `net.ipv4.ip_forward=1` for bridge and NAT networking. | Containers run on an isolated bridge network; UFW default deny limits exposure. |
-| 5.1.10 | SSH root login disabled | Partially applied | Management needs direct root access; `PermitRootLogin prohibit-password` allows keys only. | SSH listens on ports 22 and 33, ed25519 keys are required and fail2ban reports auth failures without banning. Password auth for other local accounts is not centrally disabled. |
+| 5.1.10 | SSH root login disabled | Partially applied | Management needs direct root access; `PermitRootLogin prohibit-password` allows keys only. | SSH listens on ports 22 and 33, ed25519 keys are required and the `sshd` jail blocks brute force on port 33. Password auth for other local accounts is not centrally disabled. |
 | 6.1.1 | auditd enabled | Not applied | auditd adds little value for a single-admin appliance and would duplicate the existing audit trail. | All state-changing WebUI and CLI operations are recorded in `<data_root>/log/symbios-audit.log`; health checks and systemd logs cover host events. |
 | 7.2.1 | Password aging for local accounts | Not applicable | Users are managed in LDAP through the WebUI; local accounts are maintenance-only. | The configurable password policy under Settings -> Security applies to LDAP users; the forced first-login change applies only to the initial admin while the default password works (see C3). |
 
@@ -206,17 +206,22 @@ calls `symbios-auth-report.sh`, creates no firewall rule, and `bantime = 1m` is
 a report cooldown. The DEFAULT ignores only loopback, so a future report-only
 jail still reports LAN sources.
 
-Three jails opt into a real one-hour block through `symbios-docker-block`:
+Four jails opt into a real one-hour block through `symbios-docker-block`:
 
 - `sshd`: host SSH on port 33, 5 failures in 10 minutes
 - `authelia-auth`: Authelia 1FA/TOTP failures and unknown-user probes on port
   443, 5 failures in 10 minutes; it keeps `symbios-report-auth` as a second
   action, so the context-aware report survives
 - `traefik-scan`: 10 401/403 responses in 15 minutes on port 443
+- `sftp-auth`: SFTP password failures on port 28, 5 failures in 10 minutes.
+  Its service playbook writes a rootfs log and a jail snippet under
+  `/etc/fail2ban/jail.d/`; `sftp-scan` uses the same log as a report-only jail
+  for preauth scanner noise.
 
-All three share one `ignoreip` list: loopback, RFC1918, ULA, link-local and the
-host's own addresses are never banned. The action matches the original
-destination port with conntrack before Docker DNAT in `DOCKER-USER` and adds
+All blocking jails use the same `ignoreip` policy: loopback, RFC1918, ULA,
+link-local and the host's own addresses are never banned. The action matches
+the original destination port with conntrack before Docker DNAT in
+`DOCKER-USER` and adds
 the same port-scoped UFW deny for host listeners, so other ports stay reachable.
 
 The matching `auth-patterns` healthcheck reports bursts as a warning instead
@@ -243,14 +248,23 @@ Coverage is deliberately narrow and stated openly:
   `1FA`/`TOTP` attempts and unknown-user probes, with report plus port-scoped
   block. The log lives on the rootfs so the boot-enabled fail2ban can read it
   before `/symbios` is mounted
-- SFTP (28): healthcheck on the container's authentication log
+- SFTP (28): `sftp-auth` jail on a rootfs auth log written by the container,
+  plus a report-only `sftp-scan` jail for preauth scanner noise. The existing
+  healthcheck still watches the mirrored auth lines for louder bursts
 - Traefik: JSON access log, 401/403 bursts per client IP and distinct source
   IPs per `Remote-User`. This is a request pattern, not proof of a credential
   attack: the configured bypasses (Paperless `^/api/`, Forgejo `\.git(/|$)`)
   are counted separately and the mail names the busiest host, router, service,
   path and user agent. Bursts also feed the `traefik-scan` jail described above
+- mailcow: its own netfilter/Watchdog blocks SMTP/IMAP credential attacks;
+  ban notices are enabled and the `mailcow-auth` healthcheck adds the failure
+  to the central audit trail. No second host jail duplicates the blocking
 - other services: no usable authentication failure log source today; they are
   not silently claimed as covered
+
+Service-owned jails under `/etc/fail2ban/jail.d/` are included in the WebUI
+overview and the current-ban list; `symbios-fail2ban-stats.sh` reads those
+files with `jail.local` keeping precedence.
 
 Successful logins are reported separately by the `auth-logins` check. It reads
 new `successful = 1` rows from Authelia's local database and accepted logins

@@ -23,6 +23,14 @@ services:
       - ./nslcd.conf:/etc/nslcd.conf:ro
       - ./nsswitch.conf:/etc/nsswitch.conf:ro
       - ./sftp-ldap-keys:/usr/local/bin/sftp-ldap-keys:ro
+      # Rootfs log for the boot-enabled fail2ban jail. Mirrored to stdout by
+      # the entrypoint so the WebUI log view keeps showing auth messages.
+      - type: bind
+        source: /var/log/sftp-share
+        target: /var/log/sftp-share
+        read_only: false
+        bind:
+          create_host_path: false
       # Long syntax with create_host_path:false throughout: fail closed
       # when the volume is missing instead of serving an empty chroot.
       - type: bind

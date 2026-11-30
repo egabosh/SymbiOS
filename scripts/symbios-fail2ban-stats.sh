@@ -14,8 +14,8 @@ Usage: $(basename "$0")
 Print a JSON overview of fail2ban bans from the last seven days and the IPs
 currently banned by fail2ban. Reads /var/log/fail2ban.log and its rotations
 plus fail2ban-client on the host. Report-only jails are detected from
-/etc/fail2ban/jail.local and marked in the output. Called once per minute by
-symbios-dashboard-snapshot.sh (cron). No arguments.
+/etc/fail2ban/jail.local and /etc/fail2ban/jail.d and marked in the output.
+Called once per minute by symbios-dashboard-snapshot.sh (cron). No arguments.
 
 Output:
   JSON object with generated_at, window_days, available, events, active and
@@ -42,16 +42,29 @@ f_no_args "$@"
 # Map every jail to its effective action and access port. Jails without an
 # explicit action inherit [DEFAULT] banaction; the SymbiOS report actions do
 # not block. Ports come from the jail or from DEFAULT when present.
+# Service-owned jails live in jail.d, so read those first and let jail.local
+# keep precedence; jail.d/*.local is applied last, like fail2ban itself.
 function f_jail_meta {
-  local f_file=/etc/fail2ban/jail.local
+  local f_file
   local f_default=symbios-report
   local f_default_port=
-  if [[ ! -r "$f_file" ]]
+  local -a f_files=()
+  for f_file in /etc/fail2ban/jail.d/*.conf
+  do
+    [[ -r "$f_file" ]] && f_files+=("$f_file")
+  done
+  [[ -r /etc/fail2ban/jail.local ]] && f_files+=(/etc/fail2ban/jail.local)
+  for f_file in /etc/fail2ban/jail.d/*.local
+  do
+    [[ -r "$f_file" ]] && f_files+=("$f_file")
+  done
+  if [[ ${#f_files[@]} -eq 0 ]]
   then
     printf 'DEFAULT\t%s\t%s\n' "$f_default" "$f_default_port"
     return 0
   fi
   awk -v f_default="$f_default" '
+    FNR == 1 { f_in_action = 0 }
     /^[[:space:]]*\[/ {
       f_section = $0
       gsub(/^[[:space:]]*\[|\].*$/, "", f_section)
@@ -92,7 +105,7 @@ function f_jail_meta {
       for (f_jail in f_port)
         if (!(f_jail in f_action)) printf "%s\t%s\t%s\n", f_jail, f_default, f_port[f_jail]
     }
-  ' "$f_file"
+  ' "${f_files[@]}"
 }
 
 # Emit one TSV line per Ban/Unban inside the window: timestamp, jail, IP, action.

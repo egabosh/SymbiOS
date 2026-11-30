@@ -1,0 +1,26 @@
+CHECK_CATEGORY="services"
+CHECK_TITLE="Mailcow Auth Failures"
+CHECK_DESC="Reports credential attacks seen by mailcow's netfilter container."
+CHECK_DETAIL="Counts MAILCOWAUTH failures from the mailcow netfilter log in a 15-minute window.|mailcow blocks these IPs itself; SymbiOS only adds the audit event and warning.|Skipped silently when mailcow is not installed."
+
+# mailcow's netfilter already enforces the ban. This check only makes the
+# attempts visible in the central audit trail and the runcheck overview.
+f_max_failed=10
+f_window="15m"
+
+f_container="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -m1 'netfilter-mailcow' || true)"
+if [[ -n "${f_container}" ]]
+then
+  f_ips="$(docker logs --since "${f_window}" "${f_container}" 2>&1 \
+    | sed -n 's/.*WARN: \([0-9A-Fa-f:.]*\) matched rule id [0-9][0-9]* (MAILCOWAUTH:.*/\1/p')"
+  f_failed="$(printf '%s\n' "${f_ips}" | grep -c . || true)"
+  if [[ "${f_failed}" -ge "${f_max_failed}" ]]
+  then
+    f_top_ip="$(printf '%s\n' "${f_ips}" | sort | uniq -c | sort -rn | head -1 | awk '{print $2}')"
+    [[ -n "${f_top_ip}" ]] || f_top_ip="-"
+    # --audit-only keeps this check's flap-protected notification as the only
+    # alert; the reporter already deduplicates per source and address.
+    symbios-auth-report.sh --audit-only mailcow-auth "${f_top_ip}" "${f_failed}" >/dev/null 2>&1 || true
+    g_echo_warn "mailcow auth failures: ${f_failed} in ${f_window}, busiest source ${f_top_ip}; netfilter owns the block"
+  fi
+fi
