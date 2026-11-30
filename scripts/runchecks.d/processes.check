@@ -1,14 +1,14 @@
 CHECK_CATEGORY="system"
 CHECK_TITLE="Stuck Processes"
 CHECK_DESC="Detects processes stuck for more than 30 minutes."
-CHECK_DETAIL="Monitors processes in D (uninterruptible sleep),|Z (zombie), or R (running) state.|Tracks each PID over time in a temp directory.|Alerts if a process stays stuck for more than 30 minutes.|Excludes known long-running operations (USB storage, RAID, btrfs balance/replace/scrub)."
+CHECK_DETAIL="Monitors processes in D (uninterruptible sleep) or R (running) state.|Tracks each PID over time in a temp directory.|Alerts if a process stays stuck for more than 30 minutes.|Reports zombies only when at least 10 exist; single zombies are harmless.|Excludes known long-running operations (USB storage, RAID, btrfs balance/replace/scrub)."
 
-# Monitor processes in D (uninterruptible), Z (zombie) or R (running) state
+# Monitor processes in D (uninterruptible) or R (running) state
 mkdir -p ${g_tmp}/proc-check
 # Clean up processes that are no longer in a monitored state
 ls ${g_tmp}/proc-check | while read g_odzpid
 do
-  if ! grep -E -q "^State:.+D \(|State:.+Z \(|State:.+R \(" /proc/$g_odzpid/status 2>/dev/null
+  if ! grep -E -q "^State:.+D \(|State:.+R \(" /proc/$g_odzpid/status 2>/dev/null
   then
     rm ${g_tmp}/proc-check/$g_odzpid
   fi
@@ -20,14 +20,21 @@ while read g_dzpid
 do
   if [[ -f ${g_tmp}/proc-check/$g_dzpid ]]
   then
-    g_timestamp=$(ls --full-time ${g_tmp}/proc-check/$g_dzpid | sed 's/  */ /g' | cut -d" " -f6,7)
-    date >>${g_tmp}/proc-check/$g_dzpid
-    touch -d "$g_timestamp" ${g_tmp}/proc-check/$g_dzpid
-    if find ${g_tmp}/proc-check/$g_dzpid -mmin +30 | grep -q $g_dzpid
+    g_proc_file="${g_tmp}/proc-check/${g_dzpid}"
+    g_timestamp=$(ls --full-time "$g_proc_file" | sed 's/  */ /g' | cut -d" " -f6,7)
+    # Keep only the first and the latest sighting so long-lived processes do
+    # not produce a growing list of timestamps in the WebUI message.
+    g_proc_started=$(head -n 1 "$g_proc_file")
+    g_proc_last=$(date)
+    printf '%s\n%s\n' "$g_proc_started" "$g_proc_last" > "$g_proc_file"
+    # Restore the mtime: the 30-minute check still measures from the first sighting.
+    touch -d "$g_timestamp" "$g_proc_file"
+    if find "$g_proc_file" -mmin +30 | grep -q "$g_dzpid"
     then
-      ps aufx | grep $g_dzpid | grep -v grep >${g_tmp}/proc-check-$g_dzpid.notify
-      pstree $g_dzpid >>${g_tmp}/proc-check-$g_dzpid.notify
-      cat ${g_tmp}/proc-check/$g_dzpid >>${g_tmp}/proc-check-$g_dzpid.notify
+      ps aufx | grep "$g_dzpid" | grep -v grep >${g_tmp}/proc-check-$g_dzpid.notify
+      pstree "$g_dzpid" >>${g_tmp}/proc-check-$g_dzpid.notify
+      # Label both timestamps; runchecks.sh joins multiple PIDs with " | " later.
+      printf 'First seen: %s\nLast seen: %s\n' "$g_proc_started" "$g_proc_last" >>${g_tmp}/proc-check-$g_dzpid.notify
       # Known long-running operations legitimately sit in D state for hours:
       # USB storage I/O, mdadm resync kernel threads, and btrfs
       # balance/replace/scrub (a dev-replace rebuilds the whole mirror of a
@@ -37,4 +44,28 @@ do
   else
     date >${g_tmp}/proc-check/$g_dzpid
   fi
-done < <(grep -E "^State:.+D \(|State:.+Z \(|State:.+R \(" /proc/[0-9]*/status | cut -d/ -f3)
+done < <(grep -E "^State:.+D \(|State:.+R \(" /proc/[0-9]*/status | cut -d/ -f3)
+
+# A single zombie only occupies a PID slot; a pile-up means a parent never
+# reaps its children. Report count and PIDs once the threshold is reached.
+g_zombie_threshold=10
+g_zombie_count=0
+g_zombie_pids=""
+for g_proc_status in /proc/[0-9]*/status
+do
+  if grep -E -q "^State:.+Z \(" "$g_proc_status" 2>/dev/null
+  then
+    g_zombie_pid="${g_proc_status#/proc/}"
+    g_zombie_pid="${g_zombie_pid%/status}"
+    g_zombie_count=$((g_zombie_count + 1))
+    if [[ "$g_zombie_count" -le 20 ]]
+    then
+      g_zombie_pids="${g_zombie_pids} ${g_zombie_pid}"
+    fi
+  fi
+done
+if [[ "$g_zombie_count" -ge "$g_zombie_threshold" ]]
+then
+  [[ "$g_zombie_count" -gt 20 ]] && g_zombie_pids="${g_zombie_pids} ..."
+  g_echo_error "Zombie processes: ${g_zombie_count} (threshold ${g_zombie_threshold}):${g_zombie_pids}"
+fi
