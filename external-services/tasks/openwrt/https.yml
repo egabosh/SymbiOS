@@ -1,0 +1,300 @@
+# docs:
+#   name: "OpenWrt - HTTPS"
+#   short_description: "OpenWrt - HTTPS"
+#   description: "HTTPS access for LuCI and the router web UI via nginx and ACME DNS-01 (deSEC). Issues a Let's Encrypt certificate with acme.sh using dns_desec and serves it through nginx-ssl. The deSEC token is used only at runtime and must not be logged."
+#   category: "Network"
+#   type: OpenWrt
+#   icon: "bi-lock"
+#   params:
+#     - name: "https_domain"
+#       label: "HTTPS domain"
+#       type: "text"
+#       required: true
+#       placeholder: "openwrt.example.dedyn.io"
+#       help: "Public DNS name for this router. A certificate is requested for this name via ACME DNS-01."
+#     - name: "https_dedyn_token"
+#       label: "deSEC token"
+#       type: "password"
+#       required: true
+#       help: "deSEC API token with permission to create the ACME DNS-01 TXT record. Prefer a scoped token. Applied at runtime, never saved."
+#     - name: "https_email"
+#       label: "ACME account email"
+#       type: "text"
+#       required: false
+#       placeholder: "admin@example.invalid"
+#       help: "Optional email for the Let's Encrypt account registration."
+#   requires:
+#     - playbook: "openwrt_basics.yml"
+#       reason: "Base system setup and firewall zones"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: OpenWrt - HTTPS via ACME DNS-01 and nginx
+  hosts: all
+  gather_facts: no
+
+  vars:
+    # Defaults keep the playbook runnable standalone; the WebUI passes
+    # the same names as extra vars (which take precedence).
+    managed_id: "openwrt_https.yml"
+    managed_playbook: "openwrt_https.yml"
+    managed_ref: "domain={{ https_domain | default('') }}"
+    managed_resource_type: "https"
+
+    https_domain: ""
+    https_dedyn_token: ""
+    https_email: ""
+
+    openwrt_packages:
+      - acme
+      - acme-acmesh-dnsapi
+      - luci-app-acme
+      - luci-ssl-nginx
+
+    # Non-secret UCI values. Secret ACME credentials are written separately
+    # with no_log to avoid leaking the deSEC token into Ansible output.
+    uci_vars:
+      - { key: "acme.@acme[0]", value: "acme" }
+      - { key: "acme.@acme[0].account_email", value: "{{ https_email | default('') }}" }
+      - { key: "acme.@acme[0].debug", value: "0" }
+      - { key: "acme.main", value: "cert" }
+      - { key: "acme.main.enabled", value: "1" }
+      - { key: "acme.main.use_staging", value: "0" }
+      - { key: "acme.main.keylength", value: "2048" }
+      - { key: "acme.main.validation_method", value: "dns" }
+      - { key: "acme.main.dns", value: "dns_desec" }
+      - { key: "acme.main.update_uhttpd", value: "0" }
+      - { key: "acme.main.update_nginx", value: "1" }
+      - { key: "nginx.global.uci_enable", value: "true" }
+
+  pre_tasks:
+    - name: Check required parameters
+      ansible.builtin.assert:
+        that:
+          - https_domain is defined and (https_domain | string | length > 0)
+          - https_dedyn_token is defined and (https_dedyn_token | string | length > 0)
+          - https_domain is match('^[A-Za-z0-9.-]+$')
+          - https_email | default('') is match('^$|^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$')
+        fail_msg: "Missing or invalid parameter(s). https_domain and https_dedyn_token are required; https_email must be a valid email when set."
+        quiet: true
+
+  tasks:
+    - name: Install HTTPS packages
+      ansible.builtin.include_tasks: packages.yml
+
+    # Keep uhttpd as a local-only backend for nginx/luci on plain HTTP.
+    # nginx-ssl/luci-ssl-nginx serve HTTPS on 443; binding uhttpd to localhost
+    # avoids port conflicts while preserving a local fallback backend.
+    - name: Configure uhttpd for local backend use
+      ansible.builtin.raw: |
+        changed=0
+        set_uhttpd() {
+          k="$1"
+          v="$2"
+          cur=$(uci -q get "$k" 2>/dev/null || echo "__MISSING__")
+          if [ "$cur" != "$v" ]
+          then
+            uci set "$k=$v"
+            changed=1
+          fi
+        }
+        # Remove existing listen_http entries and add localhost only.
+        while uci -q delete uhttpd.main.listen_http 2>/dev/null; do changed=1; done
+        cur=$(uci -q get uhttpd.main.listen_http 2>/dev/null || true)
+        case "$cur" in
+          *127.0.0.1:8080*) ;;
+          *)
+            uci add_list uhttpd.main.listen_http='127.0.0.1:8080'
+            changed=1
+            ;;
+        esac
+        # Disable uhttpd HTTPS listener; nginx handles TLS.
+        while uci -q delete uhttpd.main.listen_https 2>/dev/null; do changed=1; done
+        set_uhttpd uhttpd.main.redirect_https 0
+        if [ "$changed" = 1 ]
+        then
+          uci commit uhttpd
+          echo changed
+        else
+          echo unchanged
+        fi
+      register: uhttpd_result
+      changed_when: "uhttpd_result.stdout | trim == 'changed'"
+
+    - name: Set ACME/nginx UCI values (shell-safe)
+      ansible.builtin.include_tasks: uci-set.yml
+
+    # The deSEC token is secret: never pass it via argv, never log it, and
+    # never store it in task output. acme.sh reads dns_desec credentials from
+    # the ACME UCI section as list credentials entries.
+    - name: Configure ACME domain and deSEC credentials
+      ansible.builtin.raw: |
+        changed=0
+        # Domains and credentials are list options in UCI.
+        for k in acme.main.domains acme.main.credentials
+        do
+          while uci -q delete "$k" 2>/dev/null; do changed=1; done
+        done
+        uci add_list acme.main.domains={{ https_domain | quote }}
+        uci add_list acme.main.credentials='DEDYN_TOKEN={{ https_dedyn_token }}'
+        changed=1
+        if [ "$changed" = 1 ]
+        then
+          uci commit acme
+          echo changed
+        else
+          echo unchanged
+        fi
+      register: acme_credentials_result
+      changed_when: "acme_credentials_result.stdout | trim == 'changed'"
+      no_log: true
+
+    - name: Ensure ACME certificate paths are configured for nginx
+      ansible.builtin.raw: |
+        domain={{ https_domain | quote }}
+        cert="/etc/acme/${domain}/fullchain.cer"
+        key="/etc/acme/${domain}/${domain}.key"
+        changed=0
+        set_opt() {
+          opt="$1"
+          val="$2"
+          cur=$(uci -q get "acme.main.$opt" 2>/dev/null || echo "__MISSING__")
+          if [ "$cur" != "$val" ]
+          then
+            uci set "acme.main.$opt=$val"
+            changed=1
+          fi
+        }
+        set_opt cert_file "$cert"
+        set_opt key_file "$key"
+        if [ "$changed" = 1 ]
+        then
+          uci commit acme
+          echo changed
+        else
+          echo unchanged
+        fi
+      register: acme_paths_result
+      changed_when: "acme_paths_result.stdout | trim == 'changed'"
+
+    - name: Ensure nginx LuCI server uses ACME certificate
+      ansible.builtin.raw: |
+        domain={{ https_domain | quote }}
+        cert="/etc/acme/${domain}/fullchain.cer"
+        key="/etc/acme/${domain}/${domain}.key"
+        changed=0
+        # luci-ssl-nginx/uci nginx manages servers; update the default _lan server
+        # when present, otherwise create a minimal managed server.
+        section=""
+        for s in $(uci -q show nginx | sed -n "s/^nginx\.\([^.=]*\)=server$/\1/p")
+        do
+          name=$(uci -q get "nginx.$s.server_name" 2>/dev/null || true)
+          case "$name" in
+            *_lan*|"$domain"|_) section="$s"; break ;;
+          esac
+        done
+        if [ -z "$section" ]
+        then
+          section="_lan"
+          cur=$(uci -q get "nginx.$section" 2>/dev/null || true)
+          if [ "$cur" != "server" ]
+          then
+            uci set "nginx.$section=server"
+            changed=1
+          fi
+        fi
+        set_opt() {
+          opt="$1"
+          val="$2"
+          cur=$(uci -q get "nginx.$section.$opt" 2>/dev/null || echo "__MISSING__")
+          if [ "$cur" != "$val" ]
+          then
+            uci set "nginx.$section.$opt=$val"
+            changed=1
+          fi
+        }
+        set_opt server_name "$domain"
+        set_opt ssl_certificate "$cert"
+        set_opt ssl_certificate_key "$key"
+        set_opt ssl_session_cache "shared:SSL:32k"
+        set_opt ssl_session_timeout "64m"
+        # Ensure listen 443 ssl is present.
+        has_ssl=0
+        for v in $(uci -q get "nginx.$section.listen" 2>/dev/null || true)
+        do
+          case "$v" in
+            *443*ssl*) has_ssl=1 ;;
+          esac
+        done
+        if [ "$has_ssl" != "1" ]
+        then
+          uci add_list "nginx.$section.listen=443 ssl"
+          uci add_list "nginx.$section.listen=[::]:443 ssl"
+          changed=1
+        fi
+        if [ "$changed" = 1 ]
+        then
+          uci commit nginx
+          echo changed
+        else
+          echo unchanged
+        fi
+      register: nginx_cert_result
+      changed_when: "nginx_cert_result.stdout | trim == 'changed'"
+
+    - name: Enable and restart HTTPS services
+      ansible.builtin.raw: |
+        /etc/init.d/uhttpd enable >/dev/null 2>&1 || true
+        /etc/init.d/nginx enable >/dev/null 2>&1 || true
+        /etc/init.d/acme enable >/dev/null 2>&1 || true
+        /etc/init.d/uhttpd restart >/dev/null 2>&1 || true
+        /etc/init.d/nginx restart >/dev/null 2>&1 || true
+        /etc/init.d/acme restart >/dev/null 2>&1 || true
+        echo ok
+      changed_when: >-
+        uhttpd_result.changed or uci_changed | default(false) | bool
+        or acme_credentials_result.changed or acme_paths_result.changed
+        or nginx_cert_result.changed
+
+    # Issue/renew certificate once now. Failure is reported clearly; DNS-01
+    # depends on external deSEC API reachability and correct token scope.
+    - name: Issue ACME certificate
+      ansible.builtin.raw: |
+        /etc/init.d/acme restart >/dev/null 2>&1 || true
+        # The init script runs acme.sh with configured credentials; force a run.
+        /usr/lib/acme/run-acme >/dev/null 2>&1 || true
+      register: acme_issue_result
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Show ACME issuance status
+      ansible.builtin.raw: |
+        d={{ https_domain | quote }}
+        if [ -s "/etc/acme/${d}/fullchain.cer" ] && [ -s "/etc/acme/${d}/${d}.key" ]
+        then
+          echo "cert-present:/etc/acme/${d}/fullchain.cer"
+        else
+          echo "cert-missing:/etc/acme/${d}/fullchain.cer"
+        fi
+      register: acme_cert_status
+      changed_when: false
+
+    - name: Fail when certificate was not issued
+      ansible.builtin.assert:
+        that:
+          - "'cert-present:' in acme_cert_status.stdout"
+        fail_msg: >-
+          ACME certificate for {{ https_domain }} was not issued. Check deSEC token scope,
+          DNS propagation, and /var/log/acme.log on the target. The playbook configured
+          nginx/acme but cannot mark HTTPS ready without a certificate.
+        quiet: true
+
+    - name: Reload nginx with issued certificate
+      ansible.builtin.raw: /etc/init.d/nginx reload >/dev/null 2>&1 || /etc/init.d/nginx restart >/dev/null 2>&1 || true
+      changed_when: false
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: Record managed state
+      ansible.builtin.include_tasks: ../../_managed-state.yml

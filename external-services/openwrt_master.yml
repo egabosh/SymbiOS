@@ -224,6 +224,18 @@
 #       label: "Telekom uplink: PPPoE password"
 #       type: "password"
 #       help: "Applied at run time, never saved."
+#     - name: "https_domain"
+#       label: "HTTPS: domain"
+#       type: "text"
+#       help: "Public DNS name for LuCI/nginx HTTPS. Only used when 'https' is selected."
+#     - name: "https_dedyn_token"
+#       label: "HTTPS: deSEC token"
+#       type: "password"
+#       help: "Scoped deSEC API token for ACME DNS-01. Applied at run time, never saved. Only used when 'https' is selected."
+#     - name: "https_email"
+#       label: "HTTPS: ACME account email"
+#       type: "text"
+#       help: "Optional Let's Encrypt account email. Only used when 'https' is selected."
 #   actions:
 #     __playbook__: Install/Update
 #
@@ -268,3 +280,5 @@
   when: "'uplink-vdsl' in (services | default('') | split(',') | map('trim') | list)"
 - ansible.builtin.import_playbook: tasks/openwrt/fritzbox-ipv6.yml
   when: "'fritzbox' in (services | default('') | split(',') | map('trim') | list)"
+- ansible.builtin.import_playbook: tasks/openwrt/https.yml
+  when: "'https' in (services | default('') | split(',') | map('trim') | list)"
