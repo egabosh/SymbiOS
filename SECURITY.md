@@ -276,8 +276,10 @@ files with `jail.local` keeping precedence.
 
 Successful logins are reported separately by the `auth-logins` check. It reads
 new `successful = 1` rows from Authelia's local database and accepted logins
-from the SSH journal, writes a `security/auth-success` audit event, and sends a
-warning notification with user, source address and service context. A state
+from the SSH journal and writes a `security/auth-success` audit event for each
+one. A warning notification with user, source address and service context is
+sent only when the source address is globally routable; private IPv4, ULA and
+link-local IPv6 addresses stay in the audit trail without an alert. A state
 file under the log directory ensures each new login is reported once. This is
 intentionally not a fail2ban jail: a successful login is not a failure and
 Authelia only logs it at debug level, while the database already has the

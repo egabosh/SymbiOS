@@ -1,7 +1,7 @@
 CHECK_CATEGORY="services"
 CHECK_TITLE="Successful Logins"
-CHECK_DESC="Reports successful Authelia and SSH logins as security warnings."
-CHECK_DETAIL="Reads new successful rows from Authelia's local database.|Reads accepted logins from the systemd SSH journal.|Reports each new login once and records it in the audit trail."
+CHECK_DESC="Reports successful Authelia and SSH logins from public addresses as security warnings."
+CHECK_DETAIL="Reads new successful rows from Authelia's local database.|Reads accepted logins from the systemd SSH journal.|Records each new login once in the audit trail.|Sends a warning notification only for globally routable source addresses."
 
 # A successful login is not a health failure, so this check never changes the
 # check status. It sends the same warning notification directly instead, which
@@ -14,6 +14,18 @@ function f_login_safe {
   local f_value="${1:--}"
   f_value="${f_value//[^A-Za-z0-9._~/%?&+=@:+-]/_}"
   printf '%s' "${f_value:0:200}"
+}
+
+# Only globally routable addresses are worth a warning. Python's ipaddress
+# covers RFC1918/CGNAT/loopback/link-local IPv4, ULA/link-local IPv6 and
+# IPv4-mapped IPv6 in one place; invalid addresses are treated as internal.
+function f_login_public_ip {
+  python3 -c 'import ipaddress, sys
+try:
+    address = ipaddress.ip_address(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if address.is_global else 1)' "${1:-}" 2>/dev/null
 }
 
 # First run must not replay the complete history. Store the current Authelia
@@ -47,7 +59,7 @@ f_auth_max="${f_auth_last}"
 f_ssh_max="${f_ssh_last}"
 
 function f_login_report {
-  local f_kind="$1" f_user="$2" f_ip="$3" f_detail="$4" f_more="$5"
+  local f_kind="$1" f_user="$2" f_ip="$3" f_detail="$4" f_more="$5" f_public=0
   f_user="$(f_login_safe "${f_user}")"
   f_ip="$(f_login_safe "${f_ip}")"
   [[ -n "${f_user}" ]] || f_user="-"
@@ -59,12 +71,21 @@ function f_login_report {
   then
     f_audit_event security auth-success "${f_full}"
   fi
-  if [[ -x /usr/local/bin/notify.sh ]]
+
+  # Internal logins stay in the audit trail but must not produce warnings.
+  if f_login_public_ip "${f_ip}"
+  then
+    f_public=1
+  fi
+  if (( f_public )) && [[ -x /usr/local/bin/notify.sh ]]
   then
     printf 'WARNING: Auth warning: successful login by %s from %s\n%s\n' "${f_user}" "${f_ip}" "${f_full}" \
       | /usr/local/bin/notify.sh -s "Auth warning: successful login ${f_user} from ${f_ip}" >/dev/null 2>&1 || true
   fi
-  g_echo_note "Successful login: ${f_user} from ${f_ip} (${f_kind})"
+  if (( f_public ))
+  then
+    g_echo_note "Successful login: ${f_user} from ${f_ip} (${f_kind})"
+  fi
 }
 
 if [[ -r "${f_login_db}" ]]
