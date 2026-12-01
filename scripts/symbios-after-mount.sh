@@ -27,9 +27,10 @@ mounted (LUKS boot-unlock). Called from /etc/rc.local, not by hand.
 Order: optional media volume (retry before containers) -> container runtime
 (docker/containerd) -> stale media bind repair -> network bridge assignments
 -> libvirt default storage pool -> WoL watcher instances -> arpwatch reconcile
--> nslcd -> RustDesk service -> hd-idle (only for real rotating disks) ->
-runchecks daemon and watchdog timer (delayed, backgrounded) -> generic units
-registered by playbooks in /etc/symbios/after-mount-units.
+-> nslcd -> LDAP-aware nsswitch activation -> RustDesk service -> hd-idle
+(only for real rotating disks) -> runchecks daemon and watchdog timer
+(delayed, backgrounded) -> generic units registered by playbooks in
+/etc/symbios/after-mount-units.
 
 Exit code is always 0. Single failures only print a warning.
 EOF
@@ -236,6 +237,18 @@ if systemctl cat nslcd.service >/dev/null 2>&1
 then
   systemd-run --unit=symbios-nslcd-wait --collect /bin/bash -c 'for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/389) 2>/dev/null && break; sleep 10; done; exec /bin/systemctl start nslcd.service' 2>/dev/null || \
     g_echo_warn "nslcd wait unit failed to schedule"
+fi
+
+# 6b. LDAP-aware nsswitch. The helper waits for nslcd to answer real lookups
+# before bind-mounting the source over the files-only boot default. It runs
+# detached for the same reason as nslcd above: gaboshlib kills background
+# jobs in its EXIT trap. Equality check inside the helper keeps re-runs safe.
+if [[ -x /usr/local/sbin/symbios-nsswitch-activate.sh ]] && \
+   ! mountpoint -q /etc/nsswitch.conf
+then
+  systemd-run --unit=symbios-nsswitch-activate --collect \
+    /usr/local/sbin/symbios-nsswitch-activate.sh 2>/dev/null || \
+    g_echo_warn "nsswitch activation failed to schedule"
 fi
 
 # 7. RustDesk remote access. Its central config lives in /root/.config/rustdesk

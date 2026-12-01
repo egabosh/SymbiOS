@@ -913,7 +913,16 @@
         mode: '0440'
         validate: 'visudo -cf %s'
 
-    - name: Ensure nsswitch.conf uses only files
+    # The boot default stays files-only, but once symbios-nsswitch-activate.sh
+    # bind-mounts the LDAP-aware source, writing /etc/nsswitch.conf would hit
+    # EBUSY (or write through to the source). Only manage the unmounted file.
+    - name: Check whether nsswitch.conf is bind-mounted
+      ansible.builtin.command: mountpoint -q /etc/nsswitch.conf
+      register: nsswitch_mountpoint
+      changed_when: false
+      failed_when: false
+
+    - name: Ensure boot nsswitch.conf uses only files
       ansible.builtin.lineinfile:
         path: /etc/nsswitch.conf
         regexp: '^{{ item.key }}:'
@@ -926,6 +935,7 @@
         - { key: 'gshadow' }
       loop_control:
         label: '{{ item.key }}'
+      when: nsswitch_mountpoint.rc != 0
 
     - name: check and add hostname und FQDN in /etc/hosts with system IP
       ansible.builtin.lineinfile:

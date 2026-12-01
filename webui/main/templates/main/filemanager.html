@@ -319,20 +319,34 @@
         <input type="hidden" name="action" value="chown">
         <input type="hidden" name="paths" id="ownerPaths">
         <input type="hidden" name="recursive" id="ownerRecursive" value="0">
+        <input type="hidden" name="owner" id="ownerValue">
+        <input type="hidden" name="group" id="groupValue">
         <div class="modal-body">
           <div class="row g-2 mb-2">
             <div class="col">
               <label class="form-label">Owner</label>
-              <select class="form-select form-select-sm font-monospace" name="owner" id="ownerSelect">
+              <select class="form-select form-select-sm font-monospace" id="ownerSelect">
                 <option value="">-- unchanged --</option>
               </select>
+              <input class="form-control form-control-sm font-monospace mt-1" id="ownerManual"
+                     placeholder="or UID / name" autocomplete="off">
             </div>
             <div class="col">
               <label class="form-label">Group</label>
-              <select class="form-select form-select-sm font-monospace" name="group" id="groupSelect">
+              <select class="form-select form-select-sm font-monospace" id="groupSelect">
                 <option value="">-- unchanged --</option>
               </select>
+              <input class="form-control form-control-sm font-monospace mt-1" id="groupManual"
+                     placeholder="or GID / name" autocomplete="off">
             </div>
+          </div>
+          <div class="form-check form-switch mb-1">
+            <input class="form-check-input" type="checkbox" id="ownerSystemSwitch">
+            <label class="form-check-label small" for="ownerSystemSwitch">
+              Show system IDs (&lt; 1000)</label>
+          </div>
+          <div class="text-muted small mb-1">
+            IDs above 60000 are not listed; enter one manually if needed.
           </div>
           <div class="form-check form-switch mb-1">
             <input class="form-check-input" type="checkbox" id="ownerRecursiveSwitch">
@@ -901,16 +915,49 @@
   }
 
   /* ---------------- chown ---------------- */
+  // Keep the current owner/group of the selection available even when system
+  // IDs are hidden, so an existing root:root owner can still be re-applied.
+  function currentIds(paths, kind) {
+    const ids = new Set();
+    paths.forEach(function (p) {
+      const e = state.entries.find(function (x) { return x.path === p; });
+      if (e) ids.add(String(kind === 'users' ? e.uid : e.gid));
+    });
+    return ids;
+  }
+
+  function idOptions(items, kind, paths) {
+    const showSystem = $('ownerSystemSwitch').checked;
+    const current = currentIds(paths, kind);
+    const seen = new Set();
+    const opts = [];
+    items.forEach(function (item) {
+      const id = String(item.id);
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (Number(item.id) > 60000) return;
+      if (!showSystem && Number(item.id) < 1000 && !current.has(id)) return;
+      const label = escapeHtml(item.name) + ' (' + escapeHtml(id) + ')' +
+        (item.source === 'ldap' ? ' [LDAP]' : '');
+      opts.push('<option value="' + escapeHtml(id) + '">' + label + '</option>');
+    });
+    return opts.join('');
+  }
+
+  function renderIdOptions() {
+    const paths = pendingPaths || selectedPaths();
+    $('ownerSelect').innerHTML = '<option value="">-- unchanged --</option>' +
+      idOptions(state.users, 'users', paths);
+    $('groupSelect').innerHTML = '<option value="">-- unchanged --</option>' +
+      idOptions(state.groups, 'groups', paths);
+  }
+
   function ensureIdList() {
     if (state.users.length) return Promise.resolve();
     return apiGet({ action: 'users' }).then(function (d) {
       if (!d.ok) throw new Error(d.error || 'failed');
       state.users = d.users || [];
       state.groups = d.groups || [];
-      $('ownerSelect').innerHTML = '<option value="">-- unchanged --</option>' +
-        state.users.map(function (u) { return '<option>' + escapeHtml(u) + '</option>'; }).join('');
-      $('groupSelect').innerHTML = '<option value="">-- unchanged --</option>' +
-        state.groups.map(function (g) { return '<option>' + escapeHtml(g) + '</option>'; }).join('');
     });
   }
 
@@ -920,10 +967,15 @@
     $('ownerTargets').textContent = paths.length + ' item(s)';
     $('ownerRecursive').value = '0';
     $('ownerRecursiveSwitch').checked = false;
+    $('ownerSystemSwitch').checked = false;
     $('ownerSelect').value = '';
     $('groupSelect').value = '';
-    ensureIdList().then(function () { modal('ownerModal').show(); })
-      .catch(function () { showError('Failed to load users and groups.'); });
+    $('ownerManual').value = '';
+    $('groupManual').value = '';
+    ensureIdList().then(function () {
+      renderIdOptions();
+      modal('ownerModal').show();
+    }).catch(function () { showError('Failed to load users and groups.'); });
   }
 
   /* ---------------- move / copy ---------------- */
@@ -1118,7 +1170,23 @@
     $('permsRecursive').value = $('permsRecursiveSwitch').checked ? '1' : '0';
     pendingPaths = null;
   });
+  $('ownerSystemSwitch').addEventListener('change', renderIdOptions);
+  /* Manual entry wins over the dropdown; keep the two in sync for clarity. */
+  $('ownerSelect').addEventListener('change', function () {
+    if (this.value) $('ownerManual').value = '';
+  });
+  $('groupSelect').addEventListener('change', function () {
+    if (this.value) $('groupManual').value = '';
+  });
+  $('ownerManual').addEventListener('input', function () {
+    if (this.value.trim()) $('ownerSelect').value = '';
+  });
+  $('groupManual').addEventListener('input', function () {
+    if (this.value.trim()) $('groupSelect').value = '';
+  });
   $('ownerForm').addEventListener('submit', function () {
+    $('ownerValue').value = $('ownerManual').value.trim() || $('ownerSelect').value;
+    $('groupValue').value = $('groupManual').value.trim() || $('groupSelect').value;
     $('ownerPaths').value = JSON.stringify(targetPaths());
     $('ownerRecursive').value = $('ownerRecursiveSwitch').checked ? '1' : '0';
     pendingPaths = null;

@@ -41,7 +41,7 @@
 #   copy <dest> <path>...       copy multiple paths into <dest> (dirs deep)
 #   chmod <mode> <recursive> <path>...
 #   chown <owner> <group> <recursive> <path>...
-#   users                       JSON {"users":[...],"groups":[...]}
+#   users                       JSON {"users":[{name,id,source},...],"groups":[...]}
 #   run-script '<template>' <path>...
 #
 # run-script placeholders (shell-quoted at substitution time):
@@ -133,8 +133,17 @@ function f_id_syntax {
 # Run a small python3 snippet that emits the listing/stat JSON. Python keeps
 # unicode filenames, quoting and mode bits sane (builds the JSON document).
 function f_python_list {
-  python3 - "$@" <<'PYEOF'
+  local f_ldap_users f_ldap_groups
+  # Host NSS gains LDAP only via the post-mount bind mount. Passing the ids in
+  # explicitly keeps LDAP-owned names readable during early boot and while
+  # LDAP is unavailable.
+  f_ldap_users="$(f_parse_ids passwd ldap || true)"
+  f_ldap_groups="$(f_parse_ids group ldap || true)"
+  python3 - "${f_ldap_users:-[]}" "${f_ldap_groups:-[]}" "$@" <<'PYEOF'
 import json, os, pwd, grp, stat as st, sys
+
+ldap_users = {str(u["id"]): u["name"] for u in json.loads(sys.argv[1])}
+ldap_groups = {str(g["id"]): g["name"] for g in json.loads(sys.argv[2])}
 
 def fmt(path):
     try:
@@ -158,11 +167,11 @@ def fmt(path):
     try:
         owner = pwd.getpwuid(s.st_uid).pw_name
     except KeyError:
-        owner = str(s.st_uid)
+        owner = ldap_users.get(str(s.st_uid), str(s.st_uid))
     try:
         group = grp.getgrgid(s.st_gid).gr_name
     except KeyError:
-        group = str(s.st_gid)
+        group = ldap_groups.get(str(s.st_gid), str(s.st_gid))
     return {
         "name": os.path.basename(path) or path,
         "type": "dir" if is_dir else ("link" if islink else "file"),
@@ -171,14 +180,16 @@ def fmt(path):
         "mode": st.S_IMODE(mode),
         "owner": owner,
         "group": group,
+        "uid": s.st_uid,
+        "gid": s.st_gid,
         "mtime": int(s.st_mtime),
         "link": link_target,
         "path": path,
     }
 
 def main():
-    mode = sys.argv[1]
-    path = sys.argv[2]
+    mode = sys.argv[3]
+    path = sys.argv[4]
     if mode == "list":
         try:
             names = sorted(os.listdir(path), key=str.lower)
@@ -268,7 +279,7 @@ Actions:
   copy <dest> <path>...       copy multiple paths into <dest> (dirs deep)
   chmod <mode> <recursive> <path>...
   chown <owner> <group> <recursive> <path>...
-  users                       JSON {"users":[...],"groups":[...]}
+  users                       JSON {"users":[{name,id,source},...],"groups":[...]}
   run-script '<template>' <path>...
 
 Options:
@@ -502,14 +513,31 @@ function f_chown {
   fi
 }
 
+# Parse one getent database into {name,id,source} objects. Querying both
+# sources explicitly keeps duplicate names distinguishable (local backup vs
+# LDAP backup) regardless of which nsswitch variant is active. A missing LDAP
+# source degrades to an empty list.
+function f_parse_ids {
+  local f_db="$1" f_source="$2" f_lines
+  f_lines="$(timeout 5 getent -s "$f_source" "$f_db" 2>/dev/null || true)"
+  printf '%s\n' "$f_lines" | jq -R -s --arg source "$f_source" \
+    'split("\n") | map(select(length > 0)) |
+     map(split(":") | {name: .[0], id: (.[2] | tonumber), source: $source})'
+}
+
+# Local and LDAP identities in one list. Names alone are ambiguous (the host
+# backup user and the LDAP backup user both exist), so the numeric id travels
+# with every entry and the WebUI submits that id on chown.
 function f_users {
-  python3 - <<'PYEOF'
-import grp, json, pwd
-print(json.dumps({
-    "users": [u.pw_name for u in pwd.getpwall()],
-    "groups": [g.gr_name for g in grp.getgrall()],
-}))
-PYEOF
+  local f_local_users f_ldap_users f_local_groups f_ldap_groups
+  f_local_users="$(f_parse_ids passwd files || true)"
+  f_ldap_users="$(f_parse_ids passwd ldap || true)"
+  f_local_groups="$(f_parse_ids group files || true)"
+  f_ldap_groups="$(f_parse_ids group ldap || true)"
+  jq -n --argjson lu "${f_local_users:-[]}" --argjson lu2 "${f_ldap_users:-[]}" \
+    --argjson lg "${f_local_groups:-[]}" --argjson lg2 "${f_ldap_groups:-[]}" \
+    '{users: ($lu + $lu2), groups: ($lg + $lg2)}' \
+    || f_json_error "Cannot build identity list"
 }
 
 function f_run_script {

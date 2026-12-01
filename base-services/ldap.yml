@@ -788,6 +788,48 @@
         daemon_reload: true
       failed_when: false
 
+    # LDAP-aware NSS is activated only after mount + nslcd readiness, so the
+    # boot default in basics.yml stays files-only and an LDAP outage can never
+    # stall early boot. The mount is non-persistent: every reboot starts clean.
+    - name: Create /etc/symbios boot config directory
+      ansible.builtin.file:
+        path: /etc/symbios
+        owner: root
+        group: root
+        mode: '0755'
+        state: directory
+
+    - name: LDAP-aware nsswitch source
+      ansible.builtin.copy:
+        dest: /etc/symbios/nsswitch.conf
+        owner: root
+        group: root
+        mode: '0644'
+        backup: yes
+        content: |
+          # /etc/nsswitch.conf - SymbiOS LDAP-aware variant
+          # Activated by symbios-nsswitch-activate.sh after mount + nslcd ready.
+          passwd: files ldap
+          group: files ldap
+          shadow: files ldap
+          gshadow: files ldap
+          hosts: files mdns4_minimal [NOTFOUND=return] dns
+          networks: files
+          protocols: db files
+          services: db files
+          ethers: db files
+          rpc: db files
+          netgroup: nis
+
+    - name: Install nsswitch activation helper (rootfs, boot policy)
+      ansible.builtin.copy:
+        src: "{{ git_root }}/scripts/symbios-nsswitch-activate.sh"
+        dest: /usr/local/sbin/symbios-nsswitch-activate.sh
+        owner: root
+        group: root
+        mode: '0755'
+        validate: /bin/bash -n %s
+
     - name: Register playbook as installed
       include_tasks: ../shared-tasks/state-register.yml
       vars:
