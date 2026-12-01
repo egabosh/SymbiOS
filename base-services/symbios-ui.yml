@@ -444,7 +444,16 @@
           then
             /usr/local/sbin/symbios-after-mount.sh || echo "ERROR symbios-after-mount.sh FAILED!!!"
           fi
-          [[ -x /usr/sbin/lightdm ]] && systemctl start lightdm
+          # The Kodi media center owns the console on its host: kodi-standalone
+          # is started by the after-mount dispatch above and conflicts with
+          # lightdm, so a desktop start here would only kill it again. Every
+          # boot must land in Kodi first; the switcher starts lightdm later
+          # when the user leaves Kodi. Uninstalling kodi removes its unit file
+          # and restores the plain desktop boot for the host.
+          if [[ -x /usr/sbin/lightdm && ! -f /etc/systemd/system/switch-kodi-desk.service ]]
+          then
+            systemctl start lightdm
+          fi
 
     - name: Deploy rc-local systemd unit with Install section
       ansible.builtin.copy:
