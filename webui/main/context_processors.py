@@ -16,7 +16,25 @@
 
 """Template context processors for the DB-free WebUI."""
 
+import os
+
+import yaml
+
+from .constants import CONFIG_PATH
 from .settings_menu import SETTINGS_MENU
+
+# (mtime, value) cache: inventory.yml is only re-parsed when it changed.
+_base_domain_cache = {'mtime': None, 'value': ''}
+
+
+def _read_base_domain():
+    """Read base_domain from inventory.yml ('' when unset or unreadable)."""
+    try:
+        with open(CONFIG_PATH) as fh:
+            cfg = yaml.safe_load(fh) or {}
+        return str(cfg.get('all', {}).get('vars', {}).get('base_domain') or '')
+    except Exception:
+        return ''
 
 
 def user(request):
@@ -28,3 +46,16 @@ def user(request):
 def settings_menu(request):
     # Static menu data for the settings sidebar (see settings_menu.py).
     return {'settings_menu': SETTINGS_MENU}
+
+
+def base_domain(request):
+    # Expose the configured base domain to templates (browser tab title);
+    # a changed inventory.yml is picked up without a container restart.
+    global _base_domain_cache
+    try:
+        mtime = os.stat(CONFIG_PATH).st_mtime
+    except OSError:
+        mtime = None
+    if mtime != _base_domain_cache['mtime']:
+        _base_domain_cache = {'mtime': mtime, 'value': _read_base_domain()}
+    return {'base_domain': _base_domain_cache['value']}

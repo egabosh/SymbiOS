@@ -61,6 +61,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'main.context_processors.user',
                 'main.context_processors.settings_menu',
+                'main.context_processors.base_domain',
                 'django.contrib.messages.context_processors.messages',
             ],
         },
