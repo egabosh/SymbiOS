@@ -139,7 +139,7 @@ then
     # (sender_canonical rewriting to smtp_from still applies).
     f_env_to="${f_recipients// /,}"
     {
-      printf 'From: root\nTo: %s\nSubject: SymbiOS notify: %s\nX-SymbiOS-Notify: 1\n\n' \
+      printf 'From: root\nTo: %s\nSubject: SymbiOS $(hostname) notify: %s\nX-SymbiOS-Notify: 1\n\n' \
         "${f_env_to}" "${f_safe_subj}"
       printf '%s\n' "${f_message}"
       # shellcheck disable=SC2086
