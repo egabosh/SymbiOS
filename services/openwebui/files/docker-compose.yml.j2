@@ -94,12 +94,12 @@ services:
       - DEFAULT_MODEL=llamacpp-default
       - ENABLE_MESSAGE_RATING=false
       - ENABLE_FOLLOW_UP_GENERATION=false
-      - DEFAULT_CONTEXT_LENGTH=262144
+      - DEFAULT_CONTEXT_LENGTH=128000
       - DEFAULT_MODEL_PARAMS={"function_calling":"native","max_tokens":32768}
       - DEFAULT_PROMPT_SUGGESTIONS=[]
       - OPENAI_API_REQUEST_TIMEOUT=180
       - ENABLE_CONTEXT_COMPACTION=true
-      - CONTEXT_COMPACTION_TOKEN_THRESHOLD=200000
+      - CONTEXT_COMPACTION_TOKEN_THRESHOLD=100000
       # Image Generation (ComfyUI server from Settings -> AI Image)
       - ENABLE_IMAGE_GENERATION=true
       - IMAGE_GENERATION_ENGINE=comfyui

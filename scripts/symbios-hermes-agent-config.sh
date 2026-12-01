@@ -15,8 +15,9 @@ Usage: $(basename "$0") <subcommand>
 
   llm    Sync the local-llm LLM provider in the hermes container from
          HERMES_LLM_BASE_URL (required), HERMES_LLM_API_KEY, optional
-         HERMES_LLM_PROVIDER (default local-llm) and HERMES_LLM_MODEL
-         (default llamacpp-default).
+         HERMES_LLM_PROVIDER (default local-llm), HERMES_LLM_MODEL
+         (default llamacpp-default) and HERMES_LLM_CONTEXT_LENGTH
+         (default 64000).
 
 Output: last line is a machine-readable token:
   hermes-agent-llm-changed    provider settings were updated
@@ -62,10 +63,15 @@ function f_apply_llm {
   # container is not ready yet (stage2 has not chowned /opt/data).
   local f_provider="${HERMES_LLM_PROVIDER:-local-llm}"
   local f_model="${HERMES_LLM_MODEL:-llamacpp-default}"
+  # Default are 64000 tokens
+  local f_context_length="${HERMES_LLM_CONTEXT_LENGTH:-64000}"
+
   f_hermes_config set "providers.${f_provider}.base_url" "${HERMES_LLM_BASE_URL}" || return 1
   f_hermes_config set "providers.${f_provider}.api_key" "${HERMES_LLM_API_KEY:-}" || return 1
   f_hermes_config set "model.provider" "${f_provider}" || return 1
   f_hermes_config set "model.default" "${f_provider}/${f_model}" || return 1
+  # limit context
+  f_hermes_config set "model.context_length" "${f_context_length}" || return 1
   # Clear a model-level base_url so the provider-level one applies.
   f_hermes_config set "model.base_url" "" || return 1
   # Give local LLMs (and WoL wake-ups) more headroom for the first response;
@@ -78,6 +84,8 @@ function f_sync_llm {
   local f_model="${HERMES_LLM_MODEL:-llamacpp-default}"
   local f_base_url="${HERMES_LLM_BASE_URL:-}"
   local f_api_key="${HERMES_LLM_API_KEY:-}"
+  # Variable for Drift
+  local f_context_length="${HERMES_LLM_CONTEXT_LENGTH:-64000}"
   local f_wait=0
   local f_cur f_key f_want f_changed=0
 
@@ -105,7 +113,8 @@ function f_sync_llm {
   for f_pair in "providers.${f_provider}.base_url|${f_base_url}" \
                 "providers.${f_provider}.api_key|${f_api_key}" \
                 "model.provider|${f_provider}" \
-                "model.default|${f_provider}/${f_model}"
+                "model.default|${f_provider}/${f_model}" \
+                "model.context_length|${f_context_length}"
   do
     f_key="${f_pair%%|*}"
     f_want="${f_pair#*|}"
@@ -155,3 +164,4 @@ case "${1:-}" in
     exit 1
     ;;
 esac
+
