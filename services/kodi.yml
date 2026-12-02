@@ -40,7 +40,9 @@
 #     connected through the Jellyfin for Kodi addon (plugin.video.jellyfin);
 #     the addon is installed and preconfigured with the configured server URL,
 #     and a password entered in Kodi Options is used once to seed the addon's
-#     device token, so no manual sign-in is needed in the Kodi UI. Jellyfin
+#     device token, so no manual sign-in is needed in the Kodi UI. The addon is
+#     pinned to stream mode: movies, series, music and music videos play over
+#     HTTP from Jellyfin, without an SFTP mount for any media type. Jellyfin
 #     library sync and the KodiDB/MySQL backend both write into the Kodi
 #     library and should not be combined without testing. Optional: a game ROM
 #     source (Kodi
@@ -403,8 +405,9 @@
     # with it and seeds addon_data/data.json; otherwise the first login still
     # happens once in the Kodi UI.
     kodi_jellyfin_addon: plugin.video.jellyfin
-    # Local sshfs root used by native mode. The addon's path replacements map
-    # Jellyfin's /media/* container paths into these read-only share mounts.
+    # Legacy path-replacement root handed to the library seed script. Jellyfin
+    # media is no longer mounted: stream mode plays every item over HTTP, so
+    # these paths are inert and only kept as a native-mode fallback in data.json.
     kodi_jellyfin_media_root: /symbios/services/kodi/media
     kodi_jellyfin_addon_version: "2.2.0+py3"
     kodi_jellyfin_addon_url: "https://repo.jellyfin.org/releases/client/kodi/py3/plugin.video.jellyfin/plugin.video.jellyfin-2.2.0+py3.zip"
@@ -1679,31 +1682,27 @@
       ansible.builtin.set_fact:
         kodi_jellyfin_login_configured: "{{ kodi_jellyfin_configured and (((kodi_options | default({})).jellyfin_password | default('') | trim | length) > 0) }}"
 
-    # Native mode needs the server's /media/* paths to exist locally. The SFTP
-    # paths are the Kodi Options values (the same paths the WebUI documents for
-    # the media sources); defaults match the SymbiOS standard media layout.
-    - name: Resolve Jellyfin native media mounts
+    # All media plays as a Jellyfin stream (addon stream mode): nothing below
+    # the media root is mounted anymore, so playback has no SFTP dependency.
+    # Earlier installs mounted movies, tvshows and audio for native playback;
+    # on those hosts the units are unmounted and removed here (idempotent).
+    - name: Resolve retired Jellyfin media mounts
       ansible.builtin.set_fact:
-        kodi_jellyfin_media_mounts:
+        kodi_jellyfin_media_mounts_retired:
           - name: movies
-            remote: "{{ (kodi_options | default({})).path_movies | default('/videos/movies') }}"
             local: "{{ kodi_jellyfin_media_root }}/movies"
             unit: symbios-services-kodi-media-movies.mount
           - name: tvshows
-            remote: "{{ (kodi_options | default({})).path_series | default('/videos/tvshows') }}"
             local: "{{ kodi_jellyfin_media_root }}/tvshows"
             unit: symbios-services-kodi-media-tvshows.mount
           - name: audio
-            remote: "{{ (kodi_options | default({})).path_music | default('/audio') }}"
             local: "{{ kodi_jellyfin_media_root }}/audio"
             unit: symbios-services-kodi-media-audio.mount
-        kodi_jellyfin_media_mounts_enabled: "{{ kodi_jellyfin_configured and ((kodi_options | default({})).sftp_server | default('') | length > 0) }}"
 
     - name: Collect local mount units required by Kodi
       ansible.builtin.set_fact:
         kodi_required_mount_units: >-
-          {{ ([kodi_roms_mount_unit] if kodi_roms_needs_local | default(false) else []) +
-             (kodi_jellyfin_media_mounts | map(attribute='unit') | list if kodi_jellyfin_media_mounts_enabled else []) }}
+          {{ [kodi_roms_mount_unit] if kodi_roms_needs_local | default(false) else [] }}
 
     - name: Install Jellyfin Kodi addon dependencies from mirrors.kodi.tv
       ansible.builtin.shell: |
@@ -1795,15 +1794,16 @@
               <setting id="ipaddress">{{ (kodi_options.jellyfin_server | default('')) | trim }}</setting>
               <setting id="server">{{ (kodi_options.jellyfin_server | default('')) | trim }}</setting>
               <setting id="sslverify">true</setting>
-              <setting id="useDirectPaths">1</setting>
+              <setting id="useDirectPaths">0</setting>
               <setting id="SyncInstallRunDone">true</setting>
               <setting id="kodiCompanion">true</setting>
               <setting id="limitIndex">100</setting>
+              <setting id="limitThreads">1</setting>
           </settings>
       when: kodi_jellyfin_configured
 
     # set_addon_mode() asks about native mode only while SyncInstallRunDone is
-    # false. Native mode itself is pinned by useDirectPaths=1; both values are
+    # false. Stream mode itself is pinned by useDirectPaths=0; both values are
     # written here so a fresh install and an existing profile converge.
     - name: Mark Jellyfin first-run setup complete
       ansible.builtin.replace:
@@ -1813,11 +1813,15 @@
       register: kodi_jellyfin_settings_prompt
       when: kodi_jellyfin_configured
 
-    - name: Keep Jellyfin addon in native mode
+    # Stream mode (useDirectPaths=0) plays every video item through a
+    # plugin:// URL and lets Jellyfin serve the file over HTTP: no local sshfs
+    # copy, no SFTP dependency for playback, and the library sync never
+    # validates files on disk, so a flaky share can no longer abort it.
+    - name: Keep the Jellyfin addon in stream mode
       ansible.builtin.replace:
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="useDirectPaths"[^>]*>)[^<]*(</setting>)'
-        replace: '\g<1>1\g<2>'
+        replace: '\g<1>0\g<2>'
       register: kodi_jellyfin_settings_direct
       when: kodi_jellyfin_configured
 
@@ -1831,6 +1835,18 @@
         regexp: '(<setting id="limitIndex"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>100\g<2>'
       register: kodi_jellyfin_settings_limit
+      when: kodi_jellyfin_configured
+
+    # Parallel deep-pagination workers pile up in Jellyfin's .NET thread pool
+    # and pin its CPU to 100% until the server stops answering mid-sync.
+    # Serialized page fetches keep every query in the fast single-request
+    # regime (a few seconds) instead of wedging the server.
+    - name: Serialize the Jellyfin addon page fetches
+      ansible.builtin.replace:
+        path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
+        regexp: '(<setting id="limitThreads"[^>]*>)[^<]*(</setting>)'
+        replace: '\g<1>1\g<2>'
+      register: kodi_jellyfin_settings_threads
       when: kodi_jellyfin_configured
 
     # The addon only runs its fast startup sync when kodiCompanion is enabled.
@@ -1877,6 +1893,18 @@
                                             except Exception as error:
                                                 LOG.exception(error)
       register: kodi_jellyfin_sync_hook
+      when: kodi_jellyfin_configured
+
+    # The addon clamps every page to 50 items regardless of limitIndex, which
+    # turns a 130k-song music library into roughly 2600 deep pagination
+    # queries. Lifting the clamp lets the configured 100 per page take effect
+    # and halves the total time Jellyfin spends sorting the same list.
+    - name: Lift the Jellyfin addon page fetch cap
+      ansible.builtin.replace:
+        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/downloader.py
+        regexp: '^(?P<indent>\s+)limit = min\(int\(settings\("limitIndex"\) or 50\), 50\)$'
+        replace: '\g<indent>limit = min(int(settings("limitIndex") or 100), 200)'
+      register: kodi_jellyfin_page_cap
       when: kodi_jellyfin_configured
 
     # A full music sync pages through 130k items. Jellyfin needs up to a minute
@@ -1962,98 +1990,6 @@
             state: absent
           no_log: true
 
-    # Native mode reads the media files through the Kodi SFTP account. One
-    # read-only sshfs mount per Jellyfin library makes /media/* paths from the
-    # server resolvable locally; the addon path replacements point at these
-    # directories. Mount units are pulled in by kodi-standalone.service (Wants=)
-    # and are not enabled at boot (the mount points live below /symbios).
-    - name: Install sshfs for the Jellyfin media mounts
-      ansible.builtin.apt:
-        name: sshfs
-        update_cache: no
-        install_recommends: no
-      when: kodi_jellyfin_media_mounts_enabled
-
-    - name: Allow other users on FUSE mounts (Jellyfin media shares)
-      ansible.builtin.lineinfile:
-        path: /etc/fuse.conf
-        regexp: '^#?\s*user_allow_other\s*$'
-        line: user_allow_other
-        create: true
-        mode: '0644'
-      when: kodi_jellyfin_media_mounts_enabled
-
-    - name: Create Jellyfin media mount points
-      ansible.builtin.file:
-        path: "{{ item.local }}"
-        owner: root
-        group: root
-        state: directory
-        mode: '0750'
-      loop: "{{ kodi_jellyfin_media_mounts }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when:
-        - kodi_jellyfin_media_mounts_enabled
-        - item.local not in ansible_mounts | map(attribute='mount') | list
-
-    - name: Grant kodi read access to Jellyfin media mount points
-      ansible.builtin.shell: setfacl -m u:kodi:rx "{{ item.local }}"
-      loop: "{{ kodi_jellyfin_media_mounts }}"
-      loop_control:
-        label: "{{ item.name }}"
-      changed_when: false
-      when:
-        - kodi_jellyfin_media_mounts_enabled
-        - item.local not in ansible_mounts | map(attribute='mount') | list
-
-    - name: Install systemd sshfs mount units for Jellyfin libraries
-      ansible.builtin.copy:
-        dest: "/etc/systemd/system/{{ item.unit }}"
-        owner: root
-        group: root
-        mode: '0644'
-        content: |
-          [Unit]
-          Description=Jellyfin {{ item.name }} library of the Kodi media center (sshfs)
-          After=network-online.target
-          Wants=network-online.target
-
-          [Mount]
-          What={{ kodi_options.sftp_user | default('kodi') }}@{{ kodi_options.sftp_server }}:/{{ item.remote | trim('/') }}
-          Where={{ item.local }}
-          Type=fuse.sshfs
-          Options=port={{ kodi_options.sftp_port | default(28) }},IdentityFile=/home/kodi/.ssh/id_ed25519,UserKnownHostsFile=/home/kodi/.ssh/known_hosts,StrictHostKeyChecking=yes,ConnectTimeout=10,ServerAliveInterval=15,ServerAliveCountMax=3,reconnect,ro,allow_other,uid=kodi,gid=kodi,AddressFamily=inet
-          TimeoutSec=30
-      loop: "{{ kodi_jellyfin_media_mounts }}"
-      loop_control:
-        label: "{{ item.name }}"
-      register: kodi_jellyfin_media_unit_files
-      when: kodi_jellyfin_media_mounts_enabled
-
-    - name: Reload systemd after Jellyfin media mount changes
-      ansible.builtin.systemd:
-        daemon_reload: yes
-      when: kodi_jellyfin_media_unit_files is changed
-
-    - name: Mount the Jellyfin media shares
-      ansible.builtin.systemd:
-        name: "{{ item.unit }}"
-        state: started
-      loop: "{{ kodi_jellyfin_media_mounts }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: kodi_jellyfin_media_mounts_enabled
-
-    - name: Remove Jellyfin media mount units (not configured)
-      ansible.builtin.file:
-        path: "/etc/systemd/system/{{ item.unit }}"
-        state: absent
-      loop: "{{ kodi_jellyfin_media_mounts }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: not kodi_jellyfin_media_mounts_enabled
-
     - name: Restart the Kodi session to register the Jellyfin addon
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-restart.sh"
       register: kodi_restart_jellyfin
@@ -2064,26 +2000,50 @@
         (kodi_jellyfin_settings_prompt is defined and kodi_jellyfin_settings_prompt is changed) or
         (kodi_jellyfin_settings_direct is defined and kodi_jellyfin_settings_direct is changed) or
         (kodi_jellyfin_settings_limit is defined and kodi_jellyfin_settings_limit is changed) or
+        (kodi_jellyfin_settings_threads is defined and kodi_jellyfin_settings_threads is changed) or
         (kodi_jellyfin_settings_companion is defined and kodi_jellyfin_settings_companion is changed) or
         (kodi_jellyfin_six is defined and kodi_jellyfin_six is changed) or
         (kodi_jellyfin_sync_hook is defined and kodi_jellyfin_sync_hook is changed) or
+        (kodi_jellyfin_page_cap is defined and kodi_jellyfin_page_cap is changed) or
         (kodi_jellyfin_http_timeout is defined and kodi_jellyfin_http_timeout is changed) or
         (kodi_jellyfin_http_500 is defined and kodi_jellyfin_http_500 is changed) or
         (kodi_jellyfin_stream_paths is defined and kodi_jellyfin_stream_paths is changed)
 
+    # All Jellyfin media plays over HTTP in stream mode. Earlier installs
+    # mounted movies, tvshows and audio for native playback; stop those shares
+    # and remove their units. Kodi was just restarted, so no player still holds
+    # an open file on them. The ROM sshfs mount has its own task above and stays.
+    - name: Unmount retired Jellyfin media shares
+      ansible.builtin.systemd:
+        name: "{{ item.unit }}"
+        state: stopped
+      loop: "{{ kodi_jellyfin_media_mounts_retired }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.local in ansible_mounts | map(attribute='mount') | list
+
+    - name: Remove retired Jellyfin media mount units
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item.unit }}"
+        state: absent
+      loop: "{{ kodi_jellyfin_media_mounts_retired }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: kodi_jellyfin_media_unit_removals
+
+    - name: Reload systemd after removing retired Jellyfin media mounts
+      ansible.builtin.systemd:
+        daemon_reload: yes
+      when: kodi_jellyfin_media_unit_removals is changed
+
     # Seed the addon's view database and queue a full sync without the GUI
     # library-selection dialog. The running (and freshly restarted) service
     # consumes sync-requests and writes the nodes into Kodi's video/music tree.
+    # Switching from native to stream mode rewrites existing item paths, so a
+    # mode change forces a full resync even when a whitelist already exists.
     - name: Seed and sync Jellyfin libraries in Kodi
       ansible.builtin.command:
-        argv:
-          - "{{ git_root }}/scripts/symbios-kodi-jellyfin-library.sh"
-          - "--data-dir"
-          - "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}"
-          - "--database"
-          - /home/kodi/.kodi/userdata/Database/jellyfin.db
-          - "--media-root"
-          - "{{ kodi_jellyfin_media_root }}"
+        argv: "{{ [git_root ~ '/scripts/symbios-kodi-jellyfin-library.sh', '--data-dir', '/home/kodi/.kodi/userdata/addon_data/' ~ kodi_jellyfin_addon, '--database', '/home/kodi/.kodi/userdata/Database/jellyfin.db', '--media-root', kodi_jellyfin_media_root] + (['--force'] if (kodi_jellyfin_settings_direct is defined and kodi_jellyfin_settings_direct is changed) else []) }}"
       register: kodi_jellyfin_library
       changed_when: "'kodi-jellyfin-library-triggered' in kodi_jellyfin_library.stdout"
       when: kodi_jellyfin_configured
