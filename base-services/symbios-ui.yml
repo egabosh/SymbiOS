@@ -609,14 +609,14 @@
 
     - name: symlink for SymbiOS -> SymbIOS to prevent typos
       ansible.builtin.file:
-        src: /data-crypt/share/github/SymbiOS
-        dest: /data-crypt/share/github/SymbIOS
+        src: /symbios/git/SymbiOS
+        dest: /symbios/git/SymbIOS
         state: link
 
     - name: symlink for SymbiOS -> symbios to prevent typos
       ansible.builtin.file:
-        src: /data-crypt/share/github/SymbiOS
-        dest: /data-crypt/share/github/symbios
+        src: /symbios/git/SymbiOS
+        dest: /symbios/git/symbios
         state: link
 
     - name: Register playbook as installed
