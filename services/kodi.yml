@@ -2390,6 +2390,19 @@
         - 192.168.0.0/16
         - fc00::/7
 
+    # JSON-RPC WebSocket on 9090 (the TCP API port): Home Assistant subscribes
+    # to player events over it; without it, media state changes never reach HA.
+    - name: Allow Kodi websocket port 9090 from all IPv4/IPv6 private networks
+      include_tasks: ../shared-tasks/ufw-allow.yml
+      vars:
+        ufw_port: '9090'
+        ufw_src: "{{ item }}"
+      loop:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - fc00::/7
+
     # Global access: kodi.<base_domain> -> host port 8081 (the backend is a
     # host service, so the traefik network gateway reaches it; containers on
     # this host cannot resolve host.containers.internal). Traefik watches the
