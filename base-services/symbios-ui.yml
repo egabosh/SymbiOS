@@ -607,6 +607,18 @@
         executable: /bin/bash
       changed_when: false
 
+    - name: symlink for SymbiOS -> SymbIOS to prevent typos
+      ansible.builtin.file:
+        src: /data-crypt/share/github/SymbiOS
+        dest: /data-crypt/share/github/SymbIOS
+        state: link
+
+    - name: symlink for SymbiOS -> symbios to prevent typos
+      ansible.builtin.file:
+        src: /data-crypt/share/github/SymbiOS
+        dest: /data-crypt/share/github/symbios
+        state: link
+
     - name: Register playbook as installed
       include_tasks: ../shared-tasks/state-register.yml
       vars:
