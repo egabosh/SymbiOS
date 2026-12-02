@@ -12,6 +12,10 @@
 # global default. Callers with a deliberately-local router can add
 # 'allowlocalipsonly@file' independently via traefik_access_force_local
 # where the router is rendered; this task only reflects the configured mode.
+#
+# Every task here carries tags: [traefik-route], which
+# symbios-settings-access.sh uses to re-render one service. A new task must
+# carry the same tag, otherwise the narrow run silently skips it.
 
 - name: Validate stored Traefik access modes for {{ service_name }}
   ansible.builtin.assert:
@@ -24,11 +28,14 @@
       traefik_service_access[{{ service_name }}]={{ (traefik_service_access | default({})).get(service_name, 'default') }}.
       Allowed values are default, internal, internet.
     quiet: true
+  tags: [traefik-route]
 
 - name: Resolve effective Traefik access mode for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_mode: "{{ (traefik_default_access | default('internet')) if ((traefik_service_access | default({})).get(service_name, 'default') == 'default') else ((traefik_service_access | default({})).get(service_name)) }}"
+  tags: [traefik-route]
 
 - name: Resolve Traefik access middlewares for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_middlewares: "{{ ['allowlocalipsonly@file'] if (traefik_access_mode == 'internal') else [] }}"
+  tags: [traefik-route]

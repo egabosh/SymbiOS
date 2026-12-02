@@ -285,6 +285,7 @@
     # Authentication is the htpasswd list of the rest-server itself.
     - name: Traefik provider snippet for s3
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://{{ service_name }}:8000"
         traefik_middlewares:

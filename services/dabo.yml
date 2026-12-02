@@ -188,6 +188,7 @@
     # Traefik routing via the shared single-router task
     - name: Traefik provider snippet for dabo
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://symbios-dabo-django:80"
 

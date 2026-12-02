@@ -420,6 +420,15 @@ from the global default or a service override. `default` (or a missing map
 entry) follows `traefik_default_access`, which defaults to `internet`. There are no secrets; the WebUI starts one `set`
 job and adds no explicit apply call.
 
+A changed global default re-runs the full consumer chain, because every
+router follows it. A changed per-service override only re-renders the owning
+playbook restricted to the `traefik-route` tag (seconds instead of minutes).
+Provider playbooks therefore tag their render path with `traefik-route`: the
+`traefik-provider.yml` / `traefik-access.yml` include, inline
+`blockinfile`/`template` renders, and every task that computes an input for
+them (instance list loads, auth facts). A playbook without the tag is run
+completely as a fallback.
+
 ## 3b. Config-file engine (Phase 4: beyond settings)
 
 `scripts/symbios-config.py` is the sibling of `symbios-inventory.py` for
@@ -628,7 +637,7 @@ texts opportunistically).
 | Script | Purpose | Usage |
 |--------|---------|-------|
 | `symbios-exec.sh` | SSH exec gateway: audit-logs and runs WebUI host commands | `<command>` |
-| `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` |
+| `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` (`--tags <tags>` narrows to tagged tasks) |
 | `symbios-external-params-validate.sh` | Reject shell-unsafe parameter values (JSON on stdin) before saving or running external playbooks | `--json-stdin` |
 | `symbios-reapply.sh` | Re-run installed playbooks in background (from state file) | `[--only [--force] <playbook> ...]` |
 | `symbios-run-detached.sh` | Detached host jobs pollable by the WebUI | `start\|poll\|... <job-id> <command>` |

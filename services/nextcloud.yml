@@ -567,12 +567,15 @@
 
     - name: Resolve Traefik host access for nextcloud
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     - name: Render Traefik access middlewares for nextcloud
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         nextcloud_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: /symbios/base-services/traefik/providers/nextcloud.yml Routing Configuration
+      tags: [traefik-route]
       blockinfile:
         path: /symbios/base-services/traefik/providers/nextcloud.yml
         create: yes

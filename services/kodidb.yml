@@ -254,8 +254,10 @@
     # every mode so external MariaDB clients keep working.
     - name: Resolve Traefik host access for kodidb
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     - name: /symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider
+      tags: [traefik-route]
       blockinfile:
         path: /symbios/base-services/traefik/providers/kodidb.yml
         create: yes

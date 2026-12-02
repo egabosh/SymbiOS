@@ -183,17 +183,20 @@
 
     # ── Prerequisites ──────────────────────────────────────────────────
     - name: Check system architecture
+      tags: [traefik-route]
       ansible.builtin.command: uname -m
       register: host_arch
       changed_when: false
 
     - name: Check for hardware virtualization support
+      tags: [traefik-route]
       ansible.builtin.command: grep -Ec '(vmx|svm)' /proc/cpuinfo
       register: cpu_virt_check
       changed_when: false
       failed_when: false
 
     - name: Set architecture facts
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         is_arm64: "{{ host_arch.stdout == 'aarch64' }}"
         is_x86_64: "{{ host_arch.stdout == 'x86_64' }}"
@@ -1023,12 +1026,15 @@
 
     - name: Resolve Traefik host access for openwrt-vm
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     - name: Render Traefik access middlewares for openwrt-vm
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         openwrt_vm_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: /symbios/base-services/traefik/providers/openwrt-vm.yml Traefik routing
+      tags: [traefik-route]
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/openwrt-vm.yml
         create: yes

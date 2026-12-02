@@ -156,12 +156,14 @@
     # does not exist yet (service not configured), wordpress_instances stays an
     # empty list and the loops simply render no WordPress containers.
     - name: Read instance config file
+      tags: [traefik-route]
       ansible.builtin.slurp:
         src: "{{ wp_instances_file }}"
       register: wp_instances_slurp
       failed_when: false
 
     - name: Set wordpress_instances from config file
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         wordpress_instances: "{{ (wp_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: wp_instances_slurp.content | default('') | length > 0
@@ -378,6 +380,7 @@
     # non-public instance is protected by the plugin (enforce_privacy), a
     # public one only guards the admin area.
     - name: Determine the phpMyAdmin domain and the auth protection of every instance
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         wordpress_phpmyadmin_domains: "{{ wordpress_phpmyadmin_domains | default({}) | combine({item.name: _wp_phpmyadmin_domain}) }}"
         wordpress_phpmyadmin_auth: "{{ wordpress_phpmyadmin_auth | default({}) | combine({item.name: _wp_phpmyadmin_auth}) }}"
@@ -408,10 +411,12 @@
 
     - name: Resolve Traefik host access for wordpress
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     # Render the single Traefik file-provider snippet for all instances.
     # Traefik watches the providers directory, so no reload is required.
     - name: /symbios/base-services/traefik/providers/wordpress.yml
+      tags: [traefik-route]
       ansible.builtin.template:
         src: wordpress/templates/traefik-wordpress.yml.j2
         dest: /symbios/base-services/traefik/providers/wordpress.yml

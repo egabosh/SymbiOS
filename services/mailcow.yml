@@ -475,12 +475,15 @@
     # own users and runs its own login; there is no Authelia forward-auth.
     - name: Resolve Traefik host access for mailcow
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     - name: Render Traefik access middlewares for mailcow
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         mailcow_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: "/symbios/base-services/traefik/providers/mailcow.yml Routing Configuration"
+      tags: [traefik-route]
       blockinfile:
         path: /symbios/base-services/traefik/providers/mailcow.yml
         create: yes

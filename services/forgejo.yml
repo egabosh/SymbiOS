@@ -223,6 +223,7 @@
 
     - name: "/symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://forgejo:3000"
 

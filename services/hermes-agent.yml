@@ -190,6 +190,7 @@
     # second password entry.
     - name: Traefik provider snippet for hermes-agent
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://symbios-hermes-agent:9119"
 

@@ -1033,6 +1033,31 @@ Any playbook that renders a Traefik provider snippet must declare both
 Settings -> Access will not re-run the playbook and its router snippet keeps
 the old middleware set.
 
+### The `traefik-route` tag
+
+Settings -> Access re-renders a single service in seconds instead of running
+the whole consumer chain (the kodi playbook alone takes minutes). That is
+only safe when every task needed to render the router carries
+`tags: [traefik-route]`:
+
+- the include of `traefik-provider.yml` / `traefik-access.yml`,
+- an inline `blockinfile`/`template` that writes the provider snippet,
+- every task that computes an input for it and is not a play var (instance
+  list loads, phpMyAdmin/auth facts, architecture facts).
+
+`ansible-playbook --tags` runs nothing else, so the tagged subset must be
+self-sufficient. Handlers still fire (they are not filtered by tags). The
+tasks inside the two shared task files carry the tag themselves, because a
+tag on `include_tasks` does not propagate into the included tasks.
+
+```yaml
+    - name: Traefik provider snippet for example
+      include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
+      vars:
+        traefik_backend_url: "http://example:8080"
+```
+
 ### `shared-tasks/base-domain-guard.yml` - fail without base_domain
 
 Fail early when no public domain is configured. No vars required.

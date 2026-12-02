@@ -284,6 +284,7 @@
 
     - name: Traefik provider snippet for paperless
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://paperless:8000"
 

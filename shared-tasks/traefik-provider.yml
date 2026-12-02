@@ -9,13 +9,19 @@
 # Optional vars:  traefik_access_force_local (bool; default: false) always adds
 #   allowlocalipsonly@file, e.g. for a deliberately LAN-only extra router.
 #   Rendered via a single-line map/join expression (no {% for %} in block:).
+#
+# Every task here carries tags: [traefik-route], which
+# symbios-settings-access.sh uses to re-render one service. A new task must
+# carry the same tag, otherwise the narrow run silently skips it.
 
 - name: Resolve Traefik host access for {{ service_name }}
   ansible.builtin.include_tasks: traefik-access.yml
+  tags: [traefik-route]
 
 - name: Render Traefik middlewares block
   ansible.builtin.set_fact:
     traefik_middlewares_block: "{{ ((traefik_middlewares | default(['secHeaders@file', 'authelia@file'])) + traefik_access_middlewares + (['allowlocalipsonly@file'] if (traefik_access_force_local | default(false) | bool) else [])) | unique | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
+  tags: [traefik-route]
 
 - name: "/symbios/base-services/traefik/providers/{{ service_name }}.yml Routing Configuration"
   ansible.builtin.blockinfile:
@@ -43,3 +49,4 @@
               servers:
                 - url: "{{ traefik_backend_url }}"
     backup: yes
+  tags: [traefik-route]

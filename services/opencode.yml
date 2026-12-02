@@ -150,8 +150,10 @@
 
     - name: Resolve Traefik host access for opencode
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     - name: Render Traefik access middlewares for opencode
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         opencode_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
@@ -159,6 +161,7 @@
     # basic auth in v2. Inject the same generated password here so the browser
     # does not get a second login prompt. Username is the server default.
     - name: Traefik provider snippet for opencode
+      tags: [traefik-route]
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/opencode.yml
         create: yes

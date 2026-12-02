@@ -56,7 +56,10 @@ sourcing order). Provided functions:
                              caller's f_managed_vars (space-separated keys)
   f_ss_finish                finish the set subcommand: apply consuming
                              playbooks once when inventory really changed;
-                             callers set f_managed_vars before invoking it
+                             callers set f_managed_vars before invoking it.
+                             With --tag <tag> <playbook>... it runs exactly
+                             those playbooks restricted to the tag instead
+                             (narrow but targeted re-render).
 
 Options:
   -h, --help  Show this help and exit
@@ -328,7 +331,28 @@ function f_ss_result {
 # inventory writes, using the caller's f_managed_vars. Check mode, an
 # unchanged write and --no-apply all return 0 without applying. The last
 # command propagates the apply exit code (0 ok / 1 technical error).
+#
+# Usage: f_ss_finish
+#        f_ss_finish --tag <tag> <playbook>...
+#
+# The second form skips consumer resolution and runs exactly the given
+# playbooks (repo-relative), each restricted to the Ansible tag. Callers use
+# it when a change provably affects only those playbooks (e.g. one service's
+# Traefik router) and the full consumer chain would be pure overhead. The
+# tagged tasks must be self-sufficient: ansible --tags runs nothing else.
 function f_ss_finish {
+  local f_tag=""
+  local f_targets=()
+  if [[ "${1:-}" == "--tag" ]]
+  then
+    if [[ $# -lt 2 ]]
+    then
+      f_ss_fail_technical "f_ss_finish --tag needs a tag value"
+    fi
+    f_tag="$2"
+    shift 2
+    f_targets=("$@")
+  fi
   if [[ "${g_ss_no_apply}" == "yes" ]]
   then
     g_echo "Nothing to apply (--no-apply)."
@@ -337,6 +361,27 @@ function f_ss_finish {
   if [[ "${g_ss_changed}" != "yes" ]]
   then
     g_echo "Nothing to apply (unchanged)."
+    return 0
+  fi
+  if [[ -n "${f_tag}" ]]
+  then
+    local f_pb f_any="no"
+    for f_pb in ${f_targets[@]+"${f_targets[@]}"}
+    do
+      [[ -n "${f_pb}" ]] || continue
+      f_any="yes"
+      # A playbook that does not carry the tag would silently do nothing
+      # under --tags (host updated only partially, new service without
+      # tags). Run it completely in that case instead of skipping the work.
+      if grep -Eq "tags:[[:space:]]*\\[[^]]*${f_tag}" "${g_ss_dir}/../${f_pb}" 2>/dev/null
+      then
+        "$g_ss_dir/symbios-run-playbook.sh" --tags "${f_tag}" "${f_pb}" || return 1
+      else
+        g_echo_note "${f_pb} carries no ${f_tag} tag - running it completely"
+        "$g_ss_dir/symbios-run-playbook.sh" "${f_pb}" || return 1
+      fi
+    done
+    [[ "${f_any}" == "yes" ]] || g_echo "Nothing to apply."
     return 0
   fi
   # shellcheck disable=SC2086

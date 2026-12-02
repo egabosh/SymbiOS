@@ -582,6 +582,7 @@
 
     - name: Traefik provider snippet for jellyfin
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://jellyfin:8096"
         traefik_middlewares:

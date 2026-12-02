@@ -2396,6 +2396,7 @@
     # providers directory, so no reload is required.
     - name: /symbios/base-services/traefik/providers/kodi.yml Routing Configuration
       include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
       vars:
         traefik_backend_url: "http://{{ traefik_network_gateway }}:8081"
 

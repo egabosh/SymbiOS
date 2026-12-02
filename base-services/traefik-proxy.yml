@@ -54,52 +54,61 @@
   tasks:
 
     - name: Read forwards data file
+      tags: [traefik-route]
       ansible.builtin.slurp:
         src: "{{ traefik_proxy_data }}"
       register: traefik_proxy_slurp
       failed_when: false
 
     - name: Set forwards list from data file
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         traefik_proxy_forwards: "{{ (traefik_proxy_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: traefik_proxy_slurp.content | default('') | length > 0
 
     - name: Default to empty forwards list
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         traefik_proxy_forwards: []
       when: traefik_proxy_forwards is not defined
 
     - name: Validate forward names
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Invalid forward name '{{ item.name | default('?') }}': must start with a letter or digit, then letters, digits or hyphens."
       when: item.name is not defined or item.name is not regex('^[a-z0-9][a-z0-9-]*$')
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: Validate forward names are not reserved
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Forward name '{{ item.name }}' is reserved for SymbiOS internals."
       when: item.name in traefik_proxy_reserved
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: Validate forward hosts
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Invalid host '{{ item.host | default('?') }}' in forward '{{ item.name }}': must be a lowercase FQDN."
       when: item.host is not defined or item.host is not regex('^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$')
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: Validate forward targets
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Invalid target in forward '{{ item.name }}': scheme must be http/https, target a hostname or IP, port 1-65535."
       when: item.scheme | default('http') not in ['http', 'https'] or item.target is not defined or item.target is not regex('^[A-Za-z0-9.-]+$') or item.port | default(0) | int < 1 or item.port | default(0) | int > 65535
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: Validate forward access mode
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Invalid access '{{ item.access | default('?') }}' in forward '{{ item.name }}': must be open, local or authelia."
       when: item.access | default('open') not in ['open', 'local', 'authelia']
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: Validate no duplicate hosts
+      tags: [traefik-route]
       ansible.builtin.fail:
         msg: "Duplicate host: each hostname may only be forwarded once."
       vars:
@@ -107,21 +116,25 @@
       when: traefik_proxy_hosts | unique | length != traefik_proxy_hosts | length
 
     - name: Collect names of active forwards
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         traefik_proxy_active: "{{ traefik_proxy_forwards | selectattr('enabled', 'defined') | selectattr('enabled') | map(attribute='name') | list + traefik_proxy_forwards | rejectattr('enabled', 'defined') | map(attribute='name') | list }}"
 
     # Network exposure follows the global access default; the forward's own
     # access choice stays about authentication (open/local/authelia).
     - name: Resolve Traefik host access for proxy forwards
+      tags: [traefik-route]
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       vars:
         service_name: "traefik-proxy"
 
     - name: Render access middlewares for forwards without explicit local-only access
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         traefik_proxy_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '- \"\\1\"') | join('\n        ') }}"
 
     - name: Render provider snippet per active forward
+      tags: [traefik-route]
       ansible.builtin.copy:
         dest: "{{ traefik_providers_dir }}/proxy-{{ item.name }}.yml"
         mode: '0644'
@@ -154,12 +167,14 @@
       when: item.name in traefik_proxy_active
 
     - name: List rendered proxy snippets
+      tags: [traefik-route]
       ansible.builtin.find:
         paths: "{{ traefik_providers_dir }}"
         patterns: "proxy-*.yml"
       register: traefik_proxy_files
 
     - name: Remove snippets of inactive or deleted forwards
+      tags: [traefik-route]
       ansible.builtin.file:
         path: "{{ item.path }}"
         state: absent

@@ -23,6 +23,10 @@ Commands:
   set --default internal|internet  Set the global default.
   set --service NAME --mode default|internal|internet
                                    Set or clear (mode=default) one override.
+                                   Only that service's Traefik snippet is
+                                   re-rendered (one playbook, tag
+                                   traefik-route); a global --default change
+                                   re-renders every router.
       Both set forms accept --check (dry run) and --no-apply.
   set --json-stdin                 Read {"traefik_default_access": ..,
                                    "traefik_service_access": {..}} from stdin.
@@ -87,6 +91,34 @@ function f_current_map {
   fi
 }
 
+# Print the service keys whose effective override differs between the stored
+# map and the requested one ("default" and a missing key mean the same).
+function f_changed_services {
+  jq -r -n --argjson old "${f_old_map}" --argjson new "${f_eff_map}" '
+    (($old | keys) + ($new | keys)) | unique[]
+    | . as $k
+    | select(($old[$k] // "default") != ($new[$k] // "default"))
+    | $k'
+}
+
+# Print the playbook that renders the router of one service key. Consumers
+# come from the docs uses_vars (single source of truth, resolved once into
+# f_consumers): the resolver skips uninstalled services and non-matching
+# platforms, so an unknown or not installed key prints nothing.
+function f_playbook_for_service {
+  local f_service="$1"
+  case "${f_service}" in
+    symbios-ui|traefik-dashboard)
+      # WebUI and dashboard routers live in the base playbook and are keyed
+      # by name, not by the playbook file name.
+      echo "base-services/traefik.yml"
+      ;;
+    *)
+      grep -Ex "(base-services|services)/${f_service}\.yml" <<< "${f_consumers}"
+      ;;
+  esac
+}
+
 f_command="${1:-}"
 case "${f_command}" in
   -h|--help|"")
@@ -127,6 +159,9 @@ fi
 
 f_default="$(f_current_default)"
 f_map="$(f_current_map)"
+# Keep the stored map for the change detection below (--json-stdin replaces
+# f_map with the requested map later).
+f_old_map="${f_map}"
 
 if [[ "${f_command}" == "get" ]]
 then
@@ -196,6 +231,7 @@ f_new_default=""
 f_given_default="no"
 f_new_service=""
 f_new_mode=""
+f_json_given="no"
 f_check="no"
 
 while [[ $# -gt 0 ]]
@@ -231,6 +267,7 @@ do
       shift
       ;;
     --json-stdin)
+      f_json_given="yes"
       f_json="$(cat)"
       if jq -e 'has("traefik_default_access")' <<< "${f_json}" >/dev/null 2>&1
       then
@@ -273,7 +310,8 @@ do
   esac
 done
 
-if [[ "${f_given_default}" == "no" && -z "${f_new_service}" ]]
+if [[ "${f_given_default}" == "no" && -z "${f_new_service}" \
+  && "${f_json_given}" != "yes" ]]
 then
   f_ss_fail_validation "Nothing to set - pass --default, --service/--mode or --json-stdin"
 fi
@@ -315,5 +353,52 @@ fi
 f_ss_merge "$(printf '{"traefik_default_access": %s, "traefik_service_access": %s}' \
   "$(printf '%s' "${f_eff_default}" | f_json_escape)" "${f_eff_map}")" \
   "access" "${f_check}" "default=${f_eff_default}"
-f_ss_finish
+
+# --- apply --------------------------------------------------------------------
+# Nothing written (--check, unchanged) or --no-apply: finish without touching
+# the consumer resolver, which costs about half a second per installed service.
+if [[ "${g_ss_no_apply}" == "yes" || "${g_ss_changed}" != "yes" ]]
+then
+  f_ss_finish --tag traefik-route
+  exit $?
+fi
+
+# A changed global default affects every router, so it keeps the full consumer
+# chain. A changed per-service override only re-renders that service's
+# snippet: one playbook run restricted to the traefik-route tag, whose tasks
+# are self-sufficient by construction (ansible --tags runs nothing else).
+if [[ "${f_given_default}" == "yes" && "${f_eff_default}" != "${f_default}" ]]
+then
+  f_ss_finish
+  exit $?
+fi
+
+f_targets=()
+# Resolve the consumer list once; skip notes of unrelated services stay quiet.
+# A resolver failure must not silently leave the snippet unrendered.
+# shellcheck disable=SC2086
+if ! f_consumers="$("$g_ss_dir/symbios-playbooks-for-vars.sh" ${f_managed_vars} 2>/dev/null)"
+then
+  f_ss_fail_technical "cannot resolve the playbooks consuming ${f_managed_vars}"
+fi
+while read -r f_key
+do
+  [[ -n "${f_key}" ]] || continue
+  f_pb="$(f_playbook_for_service "${f_key}")"
+  if [[ -z "${f_pb}" ]]
+  then
+    echo "skip: ${f_key} (no installed playbook renders this router)" >&2
+    continue
+  fi
+  # symbios-ui and traefik-dashboard share base-services/traefik.yml.
+  case " ${f_targets[*]-} " in
+    *" ${f_pb} "*)
+      ;;
+    *)
+      f_targets+=("${f_pb}")
+      ;;
+  esac
+done < <(f_changed_services)
+
+f_ss_finish --tag traefik-route ${f_targets[@]+"${f_targets[@]}"}
 exit $?

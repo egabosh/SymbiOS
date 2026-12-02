@@ -132,12 +132,14 @@
     # file does not exist yet (service not configured), static_web_instances
     # stays an empty list and the loops render no container.
     - name: Read instance config file
+      tags: [traefik-route]
       ansible.builtin.slurp:
         src: "{{ static_web_instances_file }}"
       register: static_web_instances_slurp
       failed_when: false
 
     - name: Set static_web_instances from config file
+      tags: [traefik-route]
       ansible.builtin.set_fact:
         static_web_instances: "{{ (static_web_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: static_web_instances_slurp.content | default('') | length > 0
@@ -281,9 +283,11 @@
 
     - name: Resolve Traefik host access for static-web
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      tags: [traefik-route]
 
     # /symbios/base-services/traefik/providers/static-web.yml Traefik File Provider
     - name: /symbios/base-services/traefik/providers/static-web.yml Traefik File Provider
+      tags: [traefik-route]
       ansible.builtin.template:
         src: static-web/templates/traefik-static-web.yml.j2
         dest: "/symbios/base-services/traefik/providers/{{ service_name }}.yml"
