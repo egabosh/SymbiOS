@@ -159,9 +159,10 @@ SFTP side: chroot is `media_root` (`2751`: group lists, everyone
 traverses), `AllowGroups media shared-*`, default landing is the chroot
 root, `Match Group media` lands in `/inbox` instead. `%u` is NOT expanded
 in `internal-sftp -d` args, so per-user start dirs are impossible; Match
-blocks must stay last in `sftp-share.conf`. Port 28 is covered by the
-`sftp-auth` fail2ban jail; the daemon still rate-limits early
-(`MaxAuthTries 3`, `LoginGraceTime 60`, `MaxStartups 3:50:10`).
+blocks must stay last in `sftp-share.conf`. Port 28 is covered by CrowdSec
+(syslog pipeline on the container auth log, ban via the decision bouncer);
+the daemon still rate-limits early (`MaxAuthTries 3`, `LoginGraceTime 60`,
+`MaxStartups 3:50:10`).
 
 ## Consumers
 

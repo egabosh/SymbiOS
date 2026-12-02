@@ -86,6 +86,16 @@
         state: directory
         mode: '0550'
 
+    # Host-visible Authelia log on the encrypted data volume. The container
+    # runs as root, so a root-owned directory is writable by Authelia.
+    - name: "Create {{ service_path }}/log dir"
+      ansible.builtin.file:
+        path: "{{ service_path }}/log"
+        owner: root
+        group: root
+        state: directory
+        mode: '0755'
+
     - name: Check if Authelia secrets exists
       stat:
         path: "{{ service_path }}/env"
@@ -237,10 +247,10 @@
               port: 6379
               password: "{{ redis_password.stdout }}"
 
-          # Stable host-visible log for the report-only fail2ban jail. INFO is
-          # enough: credential failures are logged at error level. DEBUG is
-          # deliberately not enabled because successful logins are reported
-          # from the local database instead.
+          # Stable host-visible log for CrowdSec (base-services/crowdsec.yml).
+          # INFO is enough: credential failures are logged at error level.
+          # DEBUG is deliberately not enabled because successful logins are
+          # reported from the local database instead.
           log:
             level: info
             format: text
@@ -377,9 +387,16 @@
         backup: yes
       notify: Restart authelia
 
+    # The log lives on the encrypted data volume now; the old /var/log
+    # directory is auth history on the rootfs and gets removed.
+    - name: Remove legacy Authelia logs from the root filesystem
+      ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
+      vars:
+        legacy_logs: authelia
+
     # Authelia keeps the log file open; copytruncate avoids signalling the
-    # container from a host logrotate job. The file lives on the rootfs so the
-    # boot-enabled fail2ban jail can read it before /symbios is mounted.
+    # container from a host logrotate job. The file lives on the encrypted
+    # data volume, where CrowdSec reads it (base-services/crowdsec.yml).
     - name: Logrotate config for the Authelia auth log
       ansible.builtin.copy:
         dest: /etc/logrotate.d/authelia-auth
@@ -388,7 +405,7 @@
         mode: "0644"
         backup: yes
         content: |
-          /var/log/authelia/authelia.log {
+          {{ service_path }}/log/authelia.log {
             daily
             rotate 7
             missingok
@@ -421,7 +438,7 @@
                 - symbios_base_services
               volumes:
                 - ./authelia-data:/config
-                - /var/log/authelia:/config/logs
+                - {{ service_path }}/log:/config/logs
                 - /etc/localtime:/etc/localtime:ro
                 - /etc/hosts:/etc/hosts:ro
 

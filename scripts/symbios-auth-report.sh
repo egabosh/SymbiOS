@@ -16,15 +16,11 @@
 #
 # symbios-auth-report.sh - Central auth-failure reporter for SymbiOS.
 #
-# fail2ban calls this from its report-only action, the auth healthchecks call
-# it with --audit-only. Both paths write to the single audit trail; only the
-# fail2ban path sends a notification, because the healthchecks already have
-# their own flap-protected notify path in runchecks.sh. No firewall action,
-# no secrets and no raw log lines are ever passed on.
-#
-# Deployed twice: in git/scripts (runchecks PATH) and as a real rootfs copy at
-# /usr/local/sbin/symbios-auth-report.sh for fail2ban, which is boot-enabled
-# and must not depend on the /symbios mount being present.
+# The auth healthchecks (runchecks.d/*.check) call it with --audit-only: both
+# paths write to the single audit trail, but the checks send their own
+# flap-protected notification via runchecks.sh, so only non-audit calls reach
+# notify.sh. No firewall action (CrowdSec bans), no secrets and no raw log
+# lines are ever passed on.
 
 g_script_name="$(basename "$0")"
 
@@ -93,8 +89,8 @@ f_user="${4:--}"
 f_domain="${5:--}"
 f_path="${6:--}"
 
-# Strict validation: at least one arg is always attacker-controlled (fail2ban
-# passes the log match, the check passes parsed log fields).
+# Strict validation: at least one arg is always attacker-controlled (the
+# healthchecks pass parsed log fields).
 if [[ ! "$f_source" =~ ^[A-Za-z0-9_-]+$ ]] \
   || [[ ! "$f_ip" =~ ^[0-9A-Fa-f:.-]+$ ]] \
   || [[ ! "$f_failures" =~ ^[0-9]+$ ]]

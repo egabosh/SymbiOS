@@ -662,6 +662,7 @@ texts opportunistically).
 | `symbios-container-index.sh` | Docker container index + ACL logs for the WebUI | no args |
 | `symbios-test-ssh.sh` | SSH connectivity test with the backup identity | `<host> <port> <user> [path]` |
 | `update_host_ip.sh` | Snapshot host LAN IP to `.host-ip` | no args |
+| `symbios-crowdsec-bouncer.sh` | CrowdSec decision bouncer (replaces fail2ban blocking): polls ban decisions and reconciles UFW deny rules plus DOCKER-USER drops, unbans expired ones; state file `/var/lib/symbios/crowdsec-bans.txt` | `[poll \| status]` |
 
 ### 4.3 LDAP, users, groups, SSH keys
 
@@ -725,7 +726,6 @@ texts opportunistically).
 | `symbios-top-procs.sh` | Top processes by CPU/mem/IO as JSON (delta-based I/O) | `[top_n]` |
 | `symbios-docker-stats.sh` | `docker stats` snapshot JSON (normalized units) | `[timeout]` |
 | `symbios-dashboard-snapshot.sh` | Minutely dashboard snapshot + 7-day history (cron) | no args |
-| `symbios-fail2ban-stats.sh` | Seven-day fail2ban overview and currently banned IPs as JSON for the dashboard; report-only jails are detected from `jail.local` and `jail.d` | no args |
 | `symbios-traefik-stats.sh` | Build hourly GoAccess reports and WebUI summaries per installed host from the Traefik access log | no args |
 | `traefik-qualys-ssl-labs-check.sh` | Writes daily Qualys TLS grades to `<log>/ssl-labs.json` via API v3 | no args |
 | `symbios-hsts-preload.sh` | Preflight, opt-in submission and daily status snapshot for hstspreload.org | `status\|preflight\|submit\|configure\|run` |
@@ -800,7 +800,8 @@ texts opportunistically).
 | `symbios-file-rename.pl` | Apply Perl substitution rules to files and dirs, with undo log | `-p <path> -r <regex-file> [-v] [-s]` / `-p <path> -R <name[,name...]> [-v] [-s]` / `-u <undo-file>` / `--help` |
 | `symbios-file-sort-az.sh` | Sort directory entries into a-z/0-9 buckets, preserving hardlinked directory contents | `<directory> [-i]` / `--help` |
 | `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe | `[-s subject] [-m mail] ...`, stdin |
-| `symbios-auth-report.sh` | Central auth-failure reporter for fail2ban and auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
+| `symbios-auth-report.sh` | Central auth-failure reporter for the auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action (CrowdSec bans) | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
+| `symbios-ssh-log-forward.sh` | Mirrors sshd journal entries as classic syslog lines into a log file on the encrypted data volume (CrowdSec input, replaces the fail2ban journal jail); runs with `LC_ALL=C`, self-rotates at 10 MiB | `[log-file]` |
 | `symbios-feature-apply.sh` | Feature executor (plugin.yml params -> playbook) | `<service> <feature>` |
 | `symbios-feature-detect.sh` | Feature param detect script (`{value,label}` JSON) | `<service> <feature> <param>` |
 | `symbios-boot-unlock/` | Pre-mount boot-unlock helpers (3 files; hardcode paths by design) | boot-time only |

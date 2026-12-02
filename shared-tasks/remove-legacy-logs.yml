@@ -1,0 +1,36 @@
+# Shared task: remove log files that older playbook versions wrote to the
+# unencrypted root filesystem.
+#
+# Security-relevant logs (auth, proxy access) belong on the encrypted data
+# volume; a leftover copy below /var/log is dead weight and a privacy problem.
+# The task is idempotent: after the first run the glob matches nothing.
+#
+# Required var: legacy_logs (single glob or list of globs, relative to /var/log)
+#
+# Usage:
+#   - name: Remove legacy SSH logs from the root filesystem
+#     include_tasks: ../shared-tasks/remove-legacy-logs.yml
+#     vars:
+#       legacy_logs: sshd.log
+
+- name: Resolve legacy log glob patterns
+  ansible.builtin.set_fact:
+    legacy_log_patterns: "{{ [legacy_logs] | flatten }}"
+
+# Matches files AND directories (a whole rotated log directory is removed
+# recursively by the file module below).
+- name: Find legacy logs on the root filesystem
+  ansible.builtin.find:
+    paths: /var/log
+    patterns: "{{ legacy_log_patterns }}"
+    file_type: any
+    recurse: false
+  register: legacy_log_matches
+
+- name: Remove legacy logs from the root filesystem
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ legacy_log_matches.files }}"
+  loop_control:
+    label: "{{ item.path }}"

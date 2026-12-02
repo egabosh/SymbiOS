@@ -59,7 +59,7 @@
 #     - name: Auth
 #       command: tail -F -n 1000 /var/log/auth.log
 #     - name: SSH
-#       command: tail -F -n 1000 /var/log/sshd.log
+#       command: tail -F -n 1000 /symbios/base-services/ssh/log/auth.log
 #     - name: Systemd
 #       command: tail -F -n 1000 /var/log/systemd.log
 #     - name: mail
@@ -682,14 +682,14 @@
           # firewall                                                                                        
           if $programname == 'kernel' and $msg contains 'PROTO' then /var/log/firewall.log 
           if $programname == 'kernel' and $msg contains 'PROTO' then stop   
-          # SSH
-          if $programname == 'sshd' and $syslogseverity <= '6' then /var/log/sshd.log
+          # SSH: no /var/log/sshd.log write here. sshd journal entries are
+          # mirrored onto the encrypted data volume by the forwarder in
+          # hardening.yml; the rule only keeps them out of /var/log/messages.
           if $programname == 'sshd' then stop
           # SFTP
           if $programname == 'internal-sftp' and $msg contains 'sent status ' then stop
           if $programname == 'internal-sftp' and $msg contains 'lstat name ' then stop
           if $programname == 'internal-sftp' and $msg contains '/.kodi/' then stop
-          if $programname == 'internal-sftp' then /var/log/sftpaccess.log
           if $programname == 'internal-sftp' then stop
           # Cron
           if $programname == 'cron' and $syslogseverity <= '6' then /var/log/cron.log

@@ -23,8 +23,9 @@
 # with their LDAP password (PAM) or an SSH public key from their LDAP
 # sshPublicKey attribute (AuthorizedKeysCommand). There are no local
 # container accounts and no second user list. LDAP users resolve to their
-# real uidNumber inside the container. Port 28 has its own fail2ban jail;
-# sshd writes a rootfs auth log so fail2ban can read it before /symbios mounts.
+# real uidNumber inside the container. Port 28 is covered by CrowdSec, which
+# parses the classic syslog lines sshd writes to the auth log below /symbios
+# (base-services/crowdsec.yml adds the acquisition source).
 #
 # WordPress instances with sftp:true in their instances.yml are exposed
 # automatically (read from that file, same pattern as wordpress.yml):
@@ -102,9 +103,6 @@
     sftp_share_gid: "{{ media_gid | default(31000) }}"
     # LDAP group that defines which users may access the share
     sftp_share_ldap_group: media
-    # Keep in sync with base-services/hardening.yml: blocking jails must never
-    # lock out private, ULA, link-local or the host's own addresses.
-    sftp_fail2ban_ignoreip: "127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10 {{ ansible_all_ipv4_addresses | default([]) | join(' ') }} {{ (ansible_all_ipv6_addresses | default([]) | reject('search', '^fe80:') | list) | join(' ') }}"
     # Manual extra mounts (container-only, no host binds): list of
     # {src, dest, mode}. Used for paths outside the media tree, e.g. web
     # staging dirs. WordPress instance mounts are added automatically
@@ -235,26 +233,36 @@
       path: "{{ sftp_share_datadir }}"
       state: directory
 
-  # fail2ban is boot-enabled on the rootfs, so the SFTP auth log must not live
-  # below /symbios. The container writes to the bind mount and mirrors the
-  # lines to stdout, which keeps the WebUI log view and sftp-auth check working.
-  - name: Create SFTP auth log directory on the rootfs
+  # The auth log lives on the encrypted data volume like every other relevant
+  # log. The container writes to the bind mount and mirrors the lines to
+  # stdout, which keeps the WebUI log view and sftp-auth check working;
+  # CrowdSec parses the same file (base-services/crowdsec.yml).
+  - name: Create SFTP auth log directory on the data volume
     ansible.builtin.file:
-      path: /var/log/sftp-share
+      path: /symbios/services/sftp-share/log
       owner: root
       group: root
       mode: '0755'
       state: directory
 
-  - name: Create SFTP auth log file for fail2ban
+  - name: Create SFTP auth log file
     ansible.builtin.file:
-      path: /var/log/sftp-share/auth.log
+      path: /symbios/services/sftp-share/log/auth.log
       owner: root
       group: root
       mode: '0640'
       state: touch
       modification_time: preserve
       access_time: preserve
+
+  # The log moved to the encrypted data volume (mount above); the old
+  # /var/log/sftp-share dir and the rsyslog-written sftpaccess.log are dead.
+  - name: Remove legacy SFTP logs from the root filesystem
+    ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
+    vars:
+      legacy_logs:
+        - sftpaccess.log*
+        - sftp-share
 
   - name: Logrotate config for the SFTP auth log
     ansible.builtin.copy:
@@ -264,7 +272,7 @@
       mode: "0644"
       backup: yes
       content: |
-        /var/log/sftp-share/auth.log {
+        /symbios/services/sftp-share/log/auth.log {
           daily
           rotate 7
           missingok
@@ -272,37 +280,6 @@
           compress
           copytruncate
         }
-
-  - name: Deploy SFTP fail2ban filters
-    ansible.builtin.copy:
-      src: "{{ item }}"
-      dest: "/etc/fail2ban/filter.d/{{ item | basename }}"
-      owner: root
-      group: root
-      mode: "0644"
-      backup: yes
-    loop:
-      - "{{ git_root }}/services/sftp-share/fail2ban/filter.d/symbios-sftp-auth.conf"
-      - "{{ git_root }}/services/sftp-share/fail2ban/filter.d/symbios-sftp-scan.conf"
-    notify: Restart fail2ban
-
-  - name: Ensure the fail2ban jail.d directory exists
-    ansible.builtin.file:
-      path: /etc/fail2ban/jail.d
-      owner: root
-      group: root
-      mode: '0755'
-      state: directory
-
-  - name: SFTP fail2ban jails
-    ansible.builtin.template:
-      src: sftp-share/templates/fail2ban-jail.conf.j2
-      dest: /etc/fail2ban/jail.d/sftp-share.conf
-      owner: root
-      group: root
-      mode: "0644"
-      backup: yes
-    notify: Restart fail2ban
 
   # Persistent host key: the image is rebuilt nightly (docker.update) and
   # OpenSSH would otherwise generate a fresh key at build time, so clients'
@@ -500,11 +477,31 @@
         mkdir -p /sftp-share/wordpress
         chgrp media /sftp-share/wordpress
         chmod 2710 /sftp-share/wordpress
+        # sshd logs bare messages when writing to a file or stderr: no syslog
+        # timestamp, no program tag. CrowdSec's syslog parser needs both, so
+        # this forwarder adds the classic RFC 3164 envelope
+        # ("Dec  2 11:02:12 <host> sshd[pid]: ..."). The file is opened in
+        # append mode per line, which keeps logrotate copytruncate safe.
+        function f_prefix_auth {
+          local f_line f_ts
+          while IFS= read -r f_line
+          do
+            # sshd terminates its stderr lines with CRLF; a stray CR breaks
+            # the syslog grok that CrowdSec applies to each line.
+            f_line="${f_line%$'\r'}"
+            printf -v f_ts '%(%b %e %H:%M:%S)T' -1
+            printf '%s %s sshd[%d]: %s\n' "${f_ts}" "${HOSTNAME:-sftp-share}" "$$" "${f_line}"
+          done >> /var/log/sftp-share/auth.log
+        }
+
+        # C locale keeps month names English, as the syslog parser expects.
+        export LC_ALL=C
+
         # Mirror the host-visible auth log to stdout for the WebUI log view,
-        # then start SSH in foreground. fail2ban reads the same file from the
-        # rootfs before /symbios is mounted.
+        # then start SSH in the foreground. CrowdSec parses the same file from
+        # the data volume.
         tail -F -n 0 /var/log/sftp-share/auth.log &
-        exec /usr/sbin/sshd -D -f /etc/sftp-share.conf -E /var/log/sftp-share/auth.log
+        exec /usr/sbin/sshd -D -f /etc/sftp-share.conf -e 2> >(f_prefix_auth)
       backup: yes
       validate: /bin/bash -n %s
     notify:
@@ -555,9 +552,9 @@
         # are impossible here; media members get the shared inbox instead
         # (Match must stay last: nothing but comments below).
         ForceCommand internal-sftp -d / -f AUTH -l INFO -u 0007
-        # The sftp-auth fail2ban jail watches the host-visible auth log and
-        # blocks this port; keep daemon-level rate limits as a first line of
-        # defence before fail2ban sees five failures.
+        # CrowdSec watches the host-visible auth log (ssh-bf scenario) and
+        # bans repeat offenders via the bouncer; keep daemon-level rate
+        # limits as a first line of defence before that kicks in.
         MaxAuthTries 3
         LoginGraceTime 60
         MaxStartups 3:50:10
@@ -614,11 +611,6 @@
     include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-
-  - name: Restart fail2ban
-    ansible.builtin.service:
-      name: fail2ban
-      state: restarted
 
   - name: Restart sftp-share
     ansible.builtin.shell: |

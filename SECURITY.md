@@ -203,76 +203,89 @@ token, cookie or raw log line.
 
 ---
 
-## Auth Attack Handling (port-scoped blocks with reporting)
+## Auth Attack Handling (CrowdSec)
 
-fail2ban detects credential attacks and scanner bursts. `banaction =
-symbios-report` remains the DEFAULT for jails without an explicit action: it
-calls `symbios-auth-report.sh`, creates no firewall rule, and `bantime = 1m` is
-a report cooldown. The DEFAULT ignores only loopback, so a future report-only
-jail still reports LAN sources.
+CrowdSec replaces fail2ban entirely (`base-services/crowdsec.yml`, opt-in).
+The engine runs in a container and consumes four log sources from the
+encrypted data volume, so security-relevant logs never touch the rootfs:
 
-Four jails opt into a real one-hour block through `symbios-docker-block`:
+- Traefik JSON access log with the `crowdsecurity/traefik` collection (bad
+  user agents, 401/403 bursts per client IP)
+- Authelia log with the `LePresidente/authelia` collection (failed 1FA/TOTP
+  attempts and unknown-user probes)
+- sshd via a journal forwarder: `symbios-ssh-log-forward.sh` mirrors this
+  boot's sshd entries as classic syslog lines into
+  `/symbios/base-services/ssh/log/auth.log`, parsed with the official
+  `crowdsecurity/sshd` collection (brute force, user enumeration, time-based
+  attacks)
+- SFTP container log (`/symbios/services/sftp-share/log/auth.log`) through
+  the same syslog pipeline (password failures and preauth scanner noise);
+  sshd logs bare CRLF lines when it writes to stderr, so the container
+  entrypoint prefixes the RFC 3164 envelope (timestamp, host, `sshd[pid]`)
+  and strips the CR - without it neither grok matches and every line would
+  be counted as unparsed
 
-- `sshd`: host SSH on port 33, 5 failures in 10 minutes
-- `authelia-auth`: Authelia 1FA/TOTP failures and unknown-user probes on port
-  443, 5 failures in 10 minutes; it keeps `symbios-report-auth` as a second
-  action, so the context-aware report survives
-- `traefik-scan`: 10 401/403 responses in 15 minutes on port 443
-- `sftp-auth`: SFTP password failures on port 28, 5 failures in 10 minutes.
-  Its service playbook writes a rootfs log and a jail snippet under
-  `/etc/fail2ban/jail.d/`; `sftp-scan` uses the same log as a report-only jail
-  for preauth scanner noise.
+The playbooks also delete the legacy copies of these logs from the rootfs
+(`/var/log/sshd.log*`, `/var/log/authelia`, `/var/log/sftpaccess.log*`,
+`/var/log/sftp-share`), so past auth history does not stay on the
+unencrypted partition after an update.
 
-All blocking jails use the same `ignoreip` policy: loopback, RFC1918, ULA,
-link-local and the host's own addresses are never banned. The action matches
-the original destination port with conntrack before Docker DNAT in
-`DOCKER-USER` and adds
-the same port-scoped UFW deny for host listeners, so other ports stay reachable.
+The `crowdsecurity/whitelists` collection suppresses alerts for loopback,
+RFC1918 and ULA sources; globally routable addresses pass through.
 
-The `auth-patterns` healthcheck no longer warns about 401/403 bursts: the
-`traefik-scan` jail already blocks them, so the ban event is the single alert.
-Its remaining job is the account-spread pattern below. The WebUI dashboard
-lists all ban events from the last seven days, shows the IPs currently banned
-by fail2ban and marks which ones only reported.
+### Enforcement: decision bouncer
 
-The DEFAULT still offers `symbios-report` for report-only jails.
-`symbios-report-auth` is kept for Authelia and passes account, portal and
-authentication endpoint to the reporter, but never a password, token, cookie
-or complete log line.
+`symbios-crowdsec-bouncer.sh` (systemd timer, every 15 seconds) polls active
+ban decisions from the engine and reconciles them against two rule sets:
 
-The reporter writes one `security/auth-failure` audit event and, unless called
-with `--audit-only`, one notification per source and address per 15 minutes.
-The auth healthchecks that still call it (`sftp-auth`, `mailcow-auth` and the
-account-spread branch of `auth-patterns`) use `--audit-only`: they share the
-audit trail but keep their existing flap-protected notification, so one event
-never produces two alerts.
+- UFW deny rules for host-listening ports (SSH on 22/33), prepended to the
+  rule list: UFW appends plain rules behind the service allows, so a
+  `deny` at the end would never match a port that `firewall.yml` allows
+- full-IP DROPs in `DOCKER-USER` (iptables + ip6tables) for published
+  container ports, inserted before Docker DNAT
+
+This is deliberately broader than fail2ban's port-scoped bans: a banned IP is
+dropped everywhere. Rules are identified by a fixed comment and reconciled
+from the state file `/var/lib/symbios/crowdsec-bans.txt`, so every run is
+idempotent, survives reboots (UFW persists its own rules; iptables rules are
+re-added on the first poll after boot), and expired decisions are unbanned
+within one poll interval. `symbios-crowdsec-bouncer.sh status` lists the
+currently enforced bans.
+
+### Reporting
+
+The engine is the alert source: scenarios such as `crowdsecurity/ssh-bf` and
+`crowdsecurity/http-bad-user-agent` produce alerts and ban decisions, visible
+in the SSO-protected CrowdSec web UI (`https://crowdsec.<base_domain>`).
+`symbios-auth-report.sh` no longer receives fail2ban callbacks; only the auth
+healthchecks call it with `--audit-only`. It writes one
+`security/auth-failure` audit event and, unless called with `--audit-only`,
+one notification per source and address per 15 minutes. The healthchecks that
+call it (`sftp-auth`, `mailcow-auth` and the account-spread branch of
+`auth-patterns`) use `--audit-only`: they share the audit trail but keep
+their existing flap-protected notification, so one event never produces two
+alerts.
 
 Coverage is deliberately narrow and stated openly:
 
-- host sshd (33, the only open SSH port): fail2ban jail on the systemd journal
-  with a port-scoped one-hour block
-- Authelia: `authelia-auth` jail on the host-visible auth log for failed
-  `1FA`/`TOTP` attempts and unknown-user probes, with report plus port-scoped
-  block. The log lives on the rootfs so the boot-enabled fail2ban can read it
-  before `/symbios` is mounted
-- SFTP (28): `sftp-auth` jail on a rootfs auth log written by the container,
-  plus a report-only `sftp-scan` jail for preauth scanner noise. The existing
-  healthcheck still watches the mirrored auth lines for louder bursts
-- Traefik: JSON access log, 401/403 bursts per client IP and distinct source
-  IPs per `Remote-User`. Bursts feed only the `traefik-scan` jail described
-  above and no longer produce a healthcheck warning; the remaining
-  `auth-patterns` check watches distinct source IPs per `Remote-User` and
-  reports account spread. This is a request pattern, not proof of a credential
-  attack.
+- host sshd (22/33): CrowdSec sshd collection on the forwarded journal lines,
+  full-IP ban via the bouncer
+- Authelia: authelia collection on the host-visible log for failed
+  `1FA`/`TOTP` attempts and unknown-user probes. The log lives on the
+  encrypted data volume, so it is only available after `/symbios` is mounted;
+  pre-mount login attempts are not covered (the container itself does not run
+  before the mount)
+- SFTP (28): syslog pipeline on the container auth log for password failures
+  and preauth scanner noise
+- Traefik: JSON access log, bad user agents and 401/403 bursts per client IP;
+  the `auth-patterns` healthcheck additionally watches distinct source IPs
+  per `Remote-User` and reports account spread. This is a request pattern,
+  not proof of a credential attack
 - mailcow: its own netfilter/Watchdog blocks SMTP/IMAP credential attacks;
   ban notices are enabled and the `mailcow-auth` healthcheck adds the failure
-  to the central audit trail. No second host jail duplicates the blocking
+  to the central audit trail. No second host mechanism duplicates the blocking
 - other services: no usable authentication failure log source today; they are
   not silently claimed as covered
-
-Service-owned jails under `/etc/fail2ban/jail.d/` are included in the WebUI
-overview and the current-ban list; `symbios-fail2ban-stats.sh` reads those
-files with `jail.local` keeping precedence.
 
 Successful logins are reported separately by the `auth-logins` check. It reads
 new `successful = 1` rows from Authelia's local database and accepted logins
@@ -280,8 +293,8 @@ from the SSH journal and writes a `security/auth-success` audit event for each
 one. A warning notification with user, source address and service context is
 sent only when the source address is globally routable; private IPv4, ULA and
 link-local IPv6 addresses stay in the audit trail without an alert. A state
-file under the log directory ensures each new login is reported once. This is
-intentionally not a fail2ban jail: a successful login is not a failure and
+file under the log directory ensures each new login is reported once. A
+successful login is not a failure, so it stays out of the ban pipeline;
 Authelia only logs it at debug level, while the database already has the
 authoritative record.
 

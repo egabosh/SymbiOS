@@ -23,10 +23,13 @@
 #   name: CrowdSec
 #   short_description: Local CrowdSec engine with SSO-protected web UI
 #   description: >-
-#     Opt-in CrowdSec evaluation stack. Runs the Security Engine and a community
-#     web UI in containers, with Authelia OIDC login and LDAP group based roles.
-#     Detection only: no CAPI enrollment, no community blocklists and no bouncer.
-#     fail2ban stays active and unchanged.
+#     Opt-in CrowdSec stack that replaces fail2ban. Runs the Security Engine
+#     and a community web UI in containers, with Authelia OIDC login and LDAP
+#     group based roles. The engine consumes the Traefik, Authelia, sshd and
+#     SFTP logs from the encrypted data volume; symbios-crowdsec-bouncer.sh
+#     polls active ban decisions every 15 seconds and reconciles them as UFW
+#     deny rules plus DOCKER-USER drops (the same mechanisms fail2ban used).
+#     No CAPI enrollment, no community blocklists.
 #   url: "https://crowdsec.{{ base_domain }}"
 #   author: Oliver Bohlen
 #   version: '1.0'
@@ -139,8 +142,33 @@
         backup: yes
         validate: /usr/local/bin/yq e '.' %s
         block: |
+          # Traefik is the public ingress; the official parser expects the
+          # label value "traefik" to route these JSON lines.
           filenames:
-            - /logs/auth.log
+            - /logs/traefik/access.log
+          labels:
+            type: traefik
+          ---
+          # Authelia logs SSO failures and user enumeration attempts. The
+          # community parser expects the label value "authelia".
+          filenames:
+            - /logs/authelia/authelia.log
+          labels:
+            type: authelia
+          ---
+          # sshd entries are mirrored from journald as classic syslog lines
+          # by symbios-ssh-log-forward.sh (hardening.yml); the crowdsecurity/
+          # sshd collection parses them under the label value "syslog".
+          filenames:
+            - /logs/ssh/auth.log
+          labels:
+            type: syslog
+          ---
+          # The SFTP container's sshd writes the same classic syslog format;
+          # one source covers both credential attacks and scanner noise on
+          # port 28.
+          filenames:
+            - /logs/sftp/auth.log
           labels:
             type: syslog
       notify: Restart CrowdSec stack
@@ -164,14 +192,35 @@
               container_name: symbios-base-crowdsec
               restart: unless-stopped
               environment:
-                COLLECTIONS: "crowdsecurity/linux"
+                # crowdsecurity/sshd adds the syslog raw parser plus the sshd
+                # s01 parsers and the ssh-bf scenarios for both ssh sources.
+                COLLECTIONS: "crowdsecurity/traefik LePresidente/authelia crowdsecurity/sshd"
                 PARSERS: "crowdsecurity/whitelists"
                 DISABLE_ONLINE_API: "true"
                 NO_HUB_UPGRADE: "true"
                 USE_WAL: "true"
               volumes:
                 - /etc/localtime:/etc/localtime:ro
-                - /var/log:/logs:ro
+                # Relevant logs live on the encrypted data volume, never in
+                # /var/log. The logrotate job uses copytruncate, so tailing
+                # the active file is safe across rotations. The ssh and sftp
+                # sources are created by their own playbooks; a missing dir
+                # must fail loudly instead of mounting an auto-created empty
+                # one.
+                - {{ base_services_root }}/traefik/log:/logs/traefik:ro
+                - {{ base_services_root }}/authelia/log:/logs/authelia:ro
+                - type: bind
+                  source: "{{ base_services_root }}/ssh/log"
+                  target: /logs/ssh
+                  read_only: true
+                  bind:
+                    create_host_path: false
+                - type: bind
+                  source: "{{ services_root | default('/symbios/services') }}/sftp-share/log"
+                  target: /logs/sftp
+                  read_only: true
+                  bind:
+                    create_host_path: false
                 - ./acquis.yaml:/etc/crowdsec/acquis.yaml:ro
                 - crowdsec_config:/etc/crowdsec
                 - crowdsec_data:/var/lib/crowdsec/data
@@ -285,8 +334,23 @@
     # --- Traefik routing ---
     - name: Deploy CrowdSec Traefik provider
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
+      tags: [traefik-route]
 
     # --- Compose lifecycle ---
+    # The ssh and sftp log sources are owned by hardening.yml and
+    # sftp-share.yml; ensure them here as well so the engine mounts resolve
+    # on hosts where one of those playbooks has not run yet.
+    - name: Ensure log source directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - "{{ base_services_root }}/ssh/log"
+        - "{{ services_root | default('/symbios/services') }}/sftp-share/log"
+
     - name: Ensure platform Docker networks exist
       ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
 
@@ -321,6 +385,77 @@
     - name: Apply pending container and Authelia restarts
       ansible.builtin.meta: flush_handlers
 
+    # --- Decision bouncer (replaces the fail2ban blocking) ---
+    # The engine keeps ban decisions in its own store; this host script polls
+    # them every 15 seconds and reconciles UFW deny rules plus DOCKER-USER
+    # drops, the same mechanisms the former fail2ban action used. Expired
+    # decisions are unbanned within one poll interval.
+    - name: Create CrowdSec bouncer state directory (rootfs)
+      ansible.builtin.file:
+        path: /var/lib/symbios
+        owner: root
+        group: root
+        mode: "0755"
+        state: directory
+
+    - name: Deploy CrowdSec decision bouncer (rootfs)
+      ansible.builtin.copy:
+        src: "{{ git_root }}/scripts/symbios-crowdsec-bouncer.sh"
+        dest: /usr/local/sbin/symbios-crowdsec-bouncer.sh
+        mode: "0755"
+        owner: root
+        group: root
+
+    - name: Deploy CrowdSec bouncer service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/symbios-crowdsec-bouncer.service
+        mode: "0644"
+        owner: root
+        group: root
+        content: |
+          [Unit]
+          Description=CrowdSec decision bouncer (one poll)
+          After=docker.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/symbios-crowdsec-bouncer.sh poll
+      notify:
+      - Reload systemd unit definitions
+
+    - name: Deploy CrowdSec bouncer timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/symbios-crowdsec-bouncer.timer
+        mode: "0644"
+        owner: root
+        group: root
+        content: |
+          [Unit]
+          Description=CrowdSec decision bouncer every 15 seconds
+
+          [Timer]
+          # OnActiveSec fires the first poll shortly after the dispatcher
+          # starts the timer post-mount; OnUnitActiveSec alone would leave the
+          # timer idle forever (it needs one prior service run to schedule).
+          OnActiveSec=5
+          OnUnitActiveSec=15
+          AccuracySec=1s
+
+          [Install]
+          WantedBy=timers.target
+      notify:
+      - Reload systemd unit definitions
+
+    # The bouncer needs the engine container, which only exists after /symbios
+    # is mounted and docker started: no boot enablement, the dispatcher in
+    # symbios-after-mount.sh starts the timer post-mount (OnActiveSec then
+    # fires the first poll). Only the timer is registered: the oneshot service
+    # is static and can never be boot-enabled anyway.
+    - name: Register CrowdSec bouncer for after-mount start
+      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      vars:
+        after_mount_unit: symbios-crowdsec-bouncer.timer
+
     # --- Healthcheck and state ---
     - name: Deploy CrowdSec healthcheck
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
@@ -337,6 +472,10 @@
         chdir: "{{ crowdsec_dir }}"
       changed_when: false
       when: not ansible_check_mode | bool
+
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
 
     - name: Restart authelia
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

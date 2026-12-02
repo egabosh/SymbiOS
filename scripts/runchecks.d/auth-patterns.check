@@ -1,11 +1,12 @@
 CHECK_CATEGORY="services"
 CHECK_TITLE="Auth Request Patterns"
 CHECK_DESC="Detects authenticated-user spread in the Traefik access log."
-CHECK_DETAIL="Counts distinct source IPs per authenticated user in the last 15 minutes.|Reports users seen from too many IPs.|401/403 bursts are banned by the traefik-scan fail2ban jail and no longer produce a healthcheck warning.|Real credential attacks are reported by the fail2ban authelia-auth jail."
+CHECK_DETAIL="Counts distinct source IPs per authenticated user in the last 15 minutes.|Reports users seen from too many IPs.|401/403 bursts are banned by the CrowdSec http-bad-user-agent scenario and no longer produce a healthcheck warning.|Real credential attacks are reported by the CrowdSec authelia-bf scenario."
 
 # The check only watches authenticated-user spread. 401/403 bursts are
-# handled by the traefik-scan fail2ban jail, so reporting them here would
-# duplicate the ban event. Remote-User is deployed by base-services/traefik.yml
+# handled by the CrowdSec http-bad-user-agent scenario, so reporting them
+# here would duplicate the ban event. Remote-User is deployed by
+# base-services/traefik.yml
 # and appears in the JSON access log as request_Remote-User.
 f_auth_window=900
 f_auth_max_ips=5

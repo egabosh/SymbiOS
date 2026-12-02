@@ -41,10 +41,6 @@
 ---
 - name: Basic Debian Linux Hardening
   hosts: all
-  vars:
-    # Shared by every blocking jail: private, ULA, link-local, loopback and
-    # the host's own addresses must never be locked out.
-    fail2ban_ignoreip: "127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10 {{ ansible_all_ipv4_addresses | default([]) | join(' ') }} {{ (ansible_all_ipv6_addresses | default([]) | reject('search', '^fe80:') | list) | join(' ') }}"
   tasks:
 
     - name: check if we are in an container env by existing systemd
@@ -98,178 +94,102 @@
       - Restart sshd
       when: nocontainer.stat.exists == true
 
-    - name: Install fail2ban for SSH brute-force reporting (host sshd, ports 22/33)
+    # CrowdSec (base-services/crowdsec.yml) replaces fail2ban entirely, so
+    # the package goes away on existing hosts; purge also removes the
+    # /etc/fail2ban config and the logrotate entry. Fresh installs never had
+    # it, so this is a no-op there.
+    - name: Remove fail2ban (replaced by CrowdSec)
       ansible.builtin.apt:
         name: fail2ban
+        state: absent
+        purge: yes
         update_cache: no
-        install_recommends: no
       when: nocontainer.stat.exists == true
 
-    # fail2ban is boot-enabled, so its reporter must live on the rootfs and
-    # must not depend on the (late-mounted) /symbios tree. Same pattern as
-    # /usr/local/bin/notify.sh, deployed as a real file, not a symlink.
-    - name: Deploy auth reporter for fail2ban
-      ansible.builtin.copy:
-        src: "{{ git_root }}/scripts/symbios-auth-report.sh"
-        dest: /usr/local/sbin/symbios-auth-report.sh
-        mode: "0755"
-        owner: root
-        group: root
-      when: nocontainer.stat.exists == true
-
-    - name: Deploy report-only fail2ban action
-      ansible.builtin.copy:
-        src: "{{ git_root }}/base-services/fail2ban/action.d/symbios-report.conf"
-        dest: /etc/fail2ban/action.d/symbios-report.conf
-        mode: "0444"
-        owner: root
-        group: root
-      notify:
-      - Restart fail2ban
-      when: nocontainer.stat.exists == true
-
-    # fail2ban is boot-enabled on the rootfs, so the Authelia log it watches
-    # must exist there before /symbios is mounted. Authelia bind-mounts this
-    # file later; an empty placeholder is harmless until SSO is installed.
-    - name: Create Authelia auth log directory for fail2ban
+    # apt purge only removes dpkg-owned files; the jails, actions and filters
+    # deployed by earlier playbook runs would stay behind as dead config. The
+    # logrotate job is marked as conffile, so purge leaves it behind as well.
+    - name: Remove leftover fail2ban configuration
       ansible.builtin.file:
-        path: /var/log/authelia
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/fail2ban
+        - /etc/logrotate.d/fail2ban
+      when: nocontainer.stat.exists == true
+
+    # --- sshd logs on the encrypted volume (CrowdSec input) ---
+    # sshd writes to journald; this forwarder mirrors the entries as classic
+    # syslog lines into /symbios, so security-relevant logs live on the
+    # encrypted partition and CrowdSec can parse them with the official
+    # crowdsecurity/sshd collection. Together with the CrowdSec bouncer this
+    # replaces the former fail2ban sshd jail.
+    - name: Create SSH log directory on the data volume
+      ansible.builtin.file:
+        path: "{{ base_services_root }}/ssh/log"
         state: directory
         owner: root
         group: root
         mode: "0755"
       when: nocontainer.stat.exists == true
 
-    - name: Ensure Authelia auth log exists for fail2ban
-      ansible.builtin.file:
-        path: /var/log/authelia/authelia.log
-        state: touch
+    # Boot helper on the rootfs (boot policy, AGENTS.md): it only needs
+    # journalctl and its own target dir, so it may run before docker is up.
+    - name: Deploy sshd log forwarder (rootfs)
+      ansible.builtin.copy:
+        src: "{{ git_root }}/scripts/symbios-ssh-log-forward.sh"
+        dest: /usr/local/sbin/symbios-ssh-log-forward.sh
+        mode: "0755"
         owner: root
         group: root
+      when: nocontainer.stat.exists == true
+
+    - name: Deploy sshd log forwarder service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/symbios-ssh-log-forward.service
         mode: "0644"
-        modification_time: preserve
-        access_time: preserve
-      when: nocontainer.stat.exists == true
-
-    - name: Deploy Authelia authentication failure filter
-      ansible.builtin.copy:
-        src: "{{ git_root }}/base-services/fail2ban/filter.d/authelia-auth.conf"
-        dest: /etc/fail2ban/filter.d/authelia-auth.conf
-        mode: "0444"
         owner: root
         group: root
+        content: |
+          [Unit]
+          Description=Forward sshd journal entries to the encrypted data volume
+          After=network.target
+
+          [Service]
+          Type=simple
+          # LC_ALL=C keeps month names English for the syslog format that
+          # CrowdSec parses.
+          Environment=LC_ALL=C
+          ExecStart=/usr/local/sbin/symbios-ssh-log-forward.sh
+          Restart=always
+          RestartSec=5
+
+          # Install section only exists so the shared after-mount registration
+          # can disable the unit deterministically: systemd reports a static
+          # unit as neither enabled nor disabled, which would show the
+          # playbook as changed on every run. The unit is never enabled by
+          # SymbiOS itself - symbios-after-mount.sh starts it post-mount.
+          [Install]
+          WantedBy=multi-user.target
       notify:
-      - Restart fail2ban
+      - Reload systemd unit definitions
       when: nocontainer.stat.exists == true
 
-    - name: Deploy Traefik scanner burst filter
-      ansible.builtin.copy:
-        src: "{{ git_root }}/base-services/fail2ban/filter.d/traefik-scan.conf"
-        dest: /etc/fail2ban/filter.d/traefik-scan.conf
-        mode: "0444"
-        owner: root
-        group: root
-      notify:
-      - Restart fail2ban
+    # The unit config lives on the rootfs, but its log target is below
+    # /symbios, so it must not be boot-enabled: symbios-after-mount.sh starts
+    # every unit registered here once the volume is mounted.
+    - name: Register sshd log forwarder for after-mount start
+      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      vars:
+        after_mount_unit: symbios-ssh-log-forward.service
       when: nocontainer.stat.exists == true
 
-    - name: Deploy Docker-aware blocking fail2ban action
-      ansible.builtin.copy:
-        src: "{{ git_root }}/base-services/fail2ban/action.d/symbios-docker-block.conf"
-        dest: /etc/fail2ban/action.d/symbios-docker-block.conf
-        mode: "0444"
-        owner: root
-        group: root
-      notify:
-      - Restart fail2ban
-      when: nocontainer.stat.exists == true
-
-    - name: Deploy context-aware report-only fail2ban action
-      ansible.builtin.copy:
-        src: "{{ git_root }}/base-services/fail2ban/action.d/symbios-report-auth.conf"
-        dest: /etc/fail2ban/action.d/symbios-report-auth.conf
-        mode: "0444"
-        owner: root
-        group: root
-      notify:
-      - Restart fail2ban
-      when: nocontainer.stat.exists == true
-
-    - name: Configure report-only fail2ban jails (5 failures in 10 minutes)
-      ansible.builtin.blockinfile:
-        path: /etc/fail2ban/jail.local
-        mode: "0444"
-        owner: root
-        group: root
-        create: yes
-        marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        block: |
-          [DEFAULT]
-          # Report-only remains the fallback for jails without an explicit
-          # action: banaction overrides the Debian nftables default.
-          banaction = symbios-report
-          banaction_allports = symbios-report
-          bantime = 1m
-          findtime = 10m
-          maxretry = 5
-          backend = systemd
-          # Blocking jails override this with fail2ban_ignoreip and their own
-          # bantime. Loopback-only here keeps LAN brute force reportable for
-          # any future report-only jail.
-          ignoreip = 127.0.0.1/8 ::1
-
-          [sshd]
-          enabled = true
-          port = 33
-          # Match the whole ssh unit: OpenSSH >= 9.8 logs as sshd-session,
-          # a _COMM=sshd constraint would blind the jail.
-          journalmatch = _SYSTEMD_UNIT=ssh.service
-          maxretry = 5
-          findtime = 10m
-          bantime = 1h
-          action = symbios-docker-block[port=33]
-          ignoreip = {{ fail2ban_ignoreip }}
-
-          [authelia-auth]
-          enabled = true
-          filter = authelia-auth
-          logpath = /var/log/authelia/authelia.log
-          backend = polling
-          usedns = no
-          maxretry = 5
-          findtime = 10m
-          bantime = 1h
-          port = 443
-          action = symbios-report-auth[domain=auth.{{ base_domain }}]
-                   symbios-docker-block[port=443]
-          ignoreip = {{ fail2ban_ignoreip }}
-
-          # Scanner bursts are not credential attacks: no report, but a real
-          # one-hour block on the configured access port only. All blocking
-          # jails share fail2ban_ignoreip for private, ULA, link-local and the
-          # host's own addresses.
-          [traefik-scan]
-          enabled = true
-          filter = traefik-scan
-          logpath = {{ base_services_root }}/traefik/log/access.log
-          backend = polling
-          usedns = no
-          maxretry = 10
-          findtime = 15m
-          bantime = 1h
-          port = 443
-          action = symbios-docker-block[port=443]
-          ignoreip = {{ fail2ban_ignoreip }}
-        backup: yes
-      notify:
-      - Restart fail2ban
-      when: nocontainer.stat.exists == true
-
-    - name: Enable and start fail2ban
-      ansible.builtin.service:
-        name: fail2ban
-        state: started
-        enabled: true
+    # rsyslog no longer writes /var/log/sshd.log (see basics.yml); the old
+    # file and its rotations are auth history on the rootfs, so drop them.
+    - name: Remove legacy sshd logs from the root filesystem
+      ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
+      vars:
+        legacy_logs: sshd.log*
       when: nocontainer.stat.exists == true
 
     # Encrypted swap (random key per boot): unencrypted swap may leak
@@ -379,10 +299,9 @@
         name: ssh
         state: restarted
 
-    - name: Restart fail2ban
-      service:
-        name: fail2ban
-        state: restarted
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
 
     # Reactivate swap on the encrypted mapper without reboot. Skipped when
     # too much swap is in use (swapoff could OOM the box) - then the next

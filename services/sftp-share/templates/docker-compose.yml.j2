@@ -23,10 +23,11 @@ services:
       - ./nslcd.conf:/etc/nslcd.conf:ro
       - ./nsswitch.conf:/etc/nsswitch.conf:ro
       - ./sftp-ldap-keys:/usr/local/bin/sftp-ldap-keys:ro
-      # Rootfs log for the boot-enabled fail2ban jail. Mirrored to stdout by
-      # the entrypoint so the WebUI log view keeps showing auth messages.
+      # Auth log on the encrypted data volume (CrowdSec parses it). Mirrored
+      # to stdout by the entrypoint so the WebUI log view keeps showing auth
+      # messages.
       - type: bind
-        source: /var/log/sftp-share
+        source: /symbios/services/sftp-share/log
         target: /var/log/sftp-share
         read_only: false
         bind:
