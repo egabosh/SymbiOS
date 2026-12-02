@@ -233,6 +233,20 @@ unencrypted partition after an update.
 The `crowdsecurity/whitelists` collection suppresses alerts for loopback,
 RFC1918 and ULA sources; globally routable addresses pass through.
 
+### Allowlists: local network ranges
+
+The parser whitelist only covers static private ranges. LAN clients that
+reach the public hostnames through the router hairpin arrive at the engine
+as the router's delegated address - a globally routable IPv6 that no static
+whitelist covers, and banning it would break legitimate access.
+`symbios-crowdsec-allowlist.sh` (cron, every five minutes) keeps the LAPI
+allowlist `local-lan` in sync with RFC1918, fc00::/7 and every IPv6 prefix
+the routers announce via RA, so a delegated pool is tracked automatically
+even when it changes (for example after an ISP change). A rotated-out prefix
+is not removed right away - the router and hosts keep using old addresses
+after a rotation - but gets a 72-hour grace-period expiration and is dropped
+once the engine has let it expire.
+
 ### Enforcement: decision bouncer
 
 `symbios-crowdsec-bouncer.sh` (systemd timer, every 15 seconds) polls active

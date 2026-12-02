@@ -29,6 +29,9 @@
 #     SFTP logs from the encrypted data volume; symbios-crowdsec-bouncer.sh
 #     polls active ban decisions every 15 seconds and reconciles them as UFW
 #     deny rules plus DOCKER-USER drops (the same mechanisms fail2ban used).
+#     symbios-crowdsec-allowlist.sh keeps the "local-lan" LAPI allowlist in
+#     sync with the private ranges and the RA-announced delegated IPv6
+#     prefixes every five minutes, so hairpinned LAN traffic is never banned.
 #     No CAPI enrollment, no community blocklists.
 #   url: "https://crowdsec.{{ base_domain }}"
 #   author: Oliver Bohlen
@@ -455,6 +458,26 @@
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-crowdsec-bouncer.timer
+
+    # --- Local network allowlist (hairpin protection) ---
+    # LAN clients reach the public hostnames through the router hairpin and
+    # arrive at the engine as the router's delegated address, which no static
+    # whitelist covers. The reconciler keeps the "local-lan" LAPI allowlist in
+    # sync with the private ranges plus the RA-announced delegated prefixes;
+    # the pool can change at any time (ISP change), so this runs every five
+    # minutes like symbios-arpwatch. The guard keeps pre-mount ticks quiet.
+    - name: Deploy CrowdSec allowlist reconciler cron
+      ansible.builtin.copy:
+        dest: /etc/cron.d/symbios-crowdsec-allowlist
+        mode: "0644"
+        owner: root
+        group: root
+        content: |
+          # Reconcile the CrowdSec local-lan allowlist with the private ranges
+          # and the RA-announced delegated IPv6 prefixes. The guard keeps the
+          # job quiet when /symbios is not mounted yet (LUKS unlock runs late
+          # in rc.local, an early tick can miss it).
+          */5 * * * * root [ -x "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" ] && "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" reconcile >/dev/null 2>&1
 
     # --- Healthcheck and state ---
     - name: Deploy CrowdSec healthcheck

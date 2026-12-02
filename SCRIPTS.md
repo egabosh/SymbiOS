@@ -672,6 +672,7 @@ texts opportunistically).
 | `symbios-test-ssh.sh` | SSH connectivity test with the backup identity | `<host> <port> <user> [path]` |
 | `update_host_ip.sh` | Snapshot host LAN IP to `.host-ip` | no args |
 | `symbios-crowdsec-bouncer.sh` | CrowdSec decision bouncer (replaces fail2ban blocking): polls ban decisions and reconciles UFW deny rules plus DOCKER-USER drops, unbans expired ones; state file `/var/lib/symbios/crowdsec-bans.txt` | `[poll \| status]` |
+| `symbios-crowdsec-allowlist.sh` | CrowdSec allowlist reconciler: keeps the `local-lan` LAPI allowlist in sync with RFC1918, fc00::/7 and the RA-announced delegated IPv6 prefixes so hairpinned LAN traffic is never banned | `[reconcile \| status]` |
 
 ### 4.3 LDAP, users, groups, SSH keys
 
