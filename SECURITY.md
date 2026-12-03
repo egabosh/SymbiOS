@@ -548,6 +548,35 @@ deliberate residual risk of on-demand display.
 
 ---
 
+## Post-Quantum Cryptography (PQC)
+
+SymbiOS prefers hybrid key exchange wherever the deployed components support it,
+so traffic recorded today stays confidential even if classical key exchange is
+broken later. Symmetric primitives (AES-GCM, ChaCha20-Poly1305, SHA-2, Argon2)
+remain in use; they are the part of the stack that does not need a post-quantum
+replacement.
+
+| Channel | Key exchange | Authentication |
+|---------|--------------|----------------|
+| HTTPS (Traefik) | `X25519MLKEM768` when built with Go 1.24+ and supported by the client; classic curves as fallback | Let's Encrypt certificate, still classical RSA/ECDSA |
+| SSH (ports 22/33) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com` when the installed OpenSSH offers it, `curve25519-sha256` fallback | `ssh-ed25519` host and user keys |
+| SFTP (port 28) | same hybrid preference as SSH, configured explicitly | `ssh-ed25519` host key, LDAP passwords or `sshPublicKey` |
+
+`curvePreferences` is deliberately unset in the Traefik TLS options: a
+classic-only list overrides Go's hybrid default. SSH and SFTP query `ssh -Q kex`
+before writing their configuration, so hosts without hybrid support keep a valid
+classic-only setup. `mlkem768x25519-sha256` is a hybrid (X25519 + ML-KEM-768)
+construct, not the CNSA 2.0 ML-KEM-1024 profile.
+
+Post-quantum **authentication** is not available yet: OpenSSH has no PQ host key
+format, and Let's Encrypt does not issue PQ certificates in production (targeting
+2027 as of December 2026). Other asymmetric keys (for example the Authelia OIDC
+signing key) remain classical as well. Hybrid KEX addresses
+harvest-now-decrypt-later for session confidentiality, not long-term signature
+validity.
+
+---
+
 ## Configurable Security Features
 
 ### Password Policy

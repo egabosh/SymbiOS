@@ -513,6 +513,17 @@
       insertbefore: BOF
       line: "#!/bin/bash"
 
+  # The host sshd validates this config, so select only KEX algorithms the
+  # host actually offers. Classic curve25519 stays as fallback for old clients.
+  - name: Query supported SSH key exchange algorithms
+    ansible.builtin.command: ssh -Q kex
+    register: sftp_ssh_kex_support
+    changed_when: false
+
+  - name: Select hybrid SSH key exchange algorithms
+    ansible.builtin.set_fact:
+      sftp_hybrid_kex: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512@openssh.com'] | select('in', sftp_ssh_kex_support.stdout_lines) | list }}"
+
   - name: /symbios/services/sftp-share/sftp-share.conf
     blockinfile:
       path: /symbios/services/sftp-share/sftp-share.conf
@@ -562,10 +573,11 @@
         TCPKeepAlive no
         ClientAliveCountMax 30
         ClientAliveInterval 60
-        ## Ciphers Check https://sshcheck.com/server/gabosh.net/28
-        #KexAlgorithms curve25519-sha256@libssh.org
-        #Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
-        #MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
+        # Hybrid KEX keeps recorded sessions unreadable after a future
+        # cryptanalytic breakthrough; classic curve25519 remains as fallback.
+        KexAlgorithms {{ ((sftp_hybrid_kex | default([])) + ['curve25519-sha256@libssh.org']) | join(',') }}
+        Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+        MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
         #AuthenticationMethods publickey,keyboard-interactive
         ChrootDirectory /sftp-share
 

@@ -48,6 +48,19 @@
         path: /lib/systemd/systemd
       register: nocontainer
 
+    # Hybrid KEX protects recorded sessions from later decryption; keep a
+    # classic fallback for clients that do not offer a PQ group yet.
+    - name: Query supported SSH key exchange algorithms
+      ansible.builtin.command: ssh -Q kex
+      register: ssh_kex_support
+      changed_when: false
+      when: nocontainer.stat.exists == true
+
+    - name: Select hybrid SSH key exchange algorithms
+      ansible.builtin.set_fact:
+        ssh_hybrid_kex: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512@openssh.com'] | select('in', ssh_kex_support.stdout_lines | default([])) | list }}"
+      when: nocontainer.stat.exists == true
+
     - name: SSHD hardening
       blockinfile:
         path: /etc/ssh/sshd_config.d/hardening.conf
@@ -70,7 +83,7 @@
           Subsystem sftp internal-sftp -f AUTH -l INFO -u 0007
           ## Ciphers Check https://sshcheck.com/server/{{ base_domain }}/
           # nmap -p22 -n -sV --script ssh2-enum-algos localhost
-          KexAlgorithms curve25519-sha256@libssh.org
+          KexAlgorithms {{ ((ssh_hybrid_kex | default([])) + ['curve25519-sha256@libssh.org']) | join(',') }}
           HostKeyAlgorithms ssh-ed25519
           Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
           MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com

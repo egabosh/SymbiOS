@@ -221,9 +221,9 @@
                 cipherSuites:
                   - TLS_AES_256_GCM_SHA384                  # TLS 1.3
                   - TLS_CHACHA20_POLY1305_SHA256            # TLS 1.3
-                curvePreferences:
-                  - CurveP521
-                  - CurveP384
+                # Keep curvePreferences unset: pinning only classic curves
+                # overrides Go's hybrid X25519MLKEM768 default and silently
+                # disables post-quantum key exchange for HTTPS.
                 sniStrict: true
           http:
             middlewares:
