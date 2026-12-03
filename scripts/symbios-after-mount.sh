@@ -25,7 +25,8 @@ Start all /symbios-dependent host systemd units after the data volume was
 mounted (LUKS boot-unlock). Called from /etc/rc.local, not by hand.
 
 Order: optional media volume (retry before containers) -> container runtime
-(docker/containerd) -> stale media bind repair -> network bridge assignments
+(docker/containerd) -> base container restart -> stale media bind repair ->
+network bridge assignments
 -> libvirt default storage pool -> WoL watcher instances -> arpwatch reconcile
 -> nslcd -> LDAP-aware nsswitch activation -> RustDesk service -> hd-idle
 (only for real rotating disks) -> runchecks daemon and watchdog timer
