@@ -561,12 +561,28 @@ replacement.
 | HTTPS (Traefik) | `X25519MLKEM768` when built with Go 1.24+ and supported by the client; classic curves as fallback | Let's Encrypt certificate, still classical RSA/ECDSA |
 | SSH (ports 22/33) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com` when the installed OpenSSH offers it, `curve25519-sha256` fallback | `ssh-ed25519` host and user keys |
 | SFTP (port 28) | same hybrid preference as SSH, configured explicitly | `ssh-ed25519` host key, LDAP passwords or `sshPublicKey` |
+| Mail (Mailcow: IMAPS 993, SMTPS 465, submission 587) | `X25519MLKEM768` on TLS 1.3, classic curves as fallback | Let's Encrypt certificate, still classical RSA/ECDSA |
 
 `curvePreferences` is deliberately unset in the Traefik TLS options: a
 classic-only list overrides Go's hybrid default. SSH and SFTP query `ssh -Q kex`
 before writing their configuration, so hosts without hybrid support keep a valid
 classic-only setup. `mlkem768x25519-sha256` is a hybrid (X25519 + ML-KEM-768)
 construct, not the CNSA 2.0 ML-KEM-1024 profile.
+
+Mailcow needs one explicit setting: Postfix ships a classic-only curve list
+(`tls_eecdh_auto_curves`), which silently disables the hybrid group even on a
+current OpenSSL. `symbios-mailcow-tls.sh` (called by `services/mailcow.yml`)
+adds `X25519MLKEM768` to the front of that list, but only when the running
+Postfix image advertises the group, so older images keep valid TLS. The same
+helper sets a TLS 1.2 floor and AEAD-only TLS 1.2 suites for Dovecot; TLS 1.3
+ciphersuites and groups stay at the library default. No group is hard-pinned,
+classic curves remain as fallback, and the healthcheck asserts the certificate
+and TLS 1.3 on all three mail ports.
+
+Disk encryption is unaffected by post-quantum KEX: LUKS2 works with symmetric
+ciphers (`aes-xts-plain64`), unlocked through Argon2id and a SHA-256 digest, so
+there is no asymmetric key exchange to replace. A future migration to
+`aes-gcm`/`cbc-essiv` or larger keys is a separate hardening decision.
 
 Post-quantum **authentication** is not available yet: OpenSSH has no PQ host key
 format, and Let's Encrypt does not issue PQ certificates in production (targeting

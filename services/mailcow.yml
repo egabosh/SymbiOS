@@ -636,6 +636,22 @@
       delay: 5
       changed_when: false
 
+    # Mailcow's TLS defaults are the library defaults. The helper writes a
+    # TLS 1.2 floor and AEAD-only TLS 1.2 suites for Dovecot and adds the
+    # hybrid post-quantum group to Postfix's classic-only curve list. It runs
+    # after the stack is up because the Postfix curve list is only written
+    # when the running image advertises X25519MLKEM768.
+    - name: Ensure mailcow TLS helper is executable
+      ansible.builtin.file:
+        path: "{{ git_root }}/scripts/symbios-mailcow-tls.sh"
+        mode: '0755'
+
+    - name: Apply mailcow TLS policy
+      ansible.builtin.command: "{{ git_root }}/scripts/symbios-mailcow-tls.sh"
+      register: mailcow_tls
+      changed_when: "'mailcow-tls-changed' in mailcow_tls.stdout"
+      notify: Restart mailcow TLS services
+
     # First-run only: create/reset the 'admin' mailcow account.
     - name: Generate mailcow admin password (first run only)
       ansible.builtin.shell: "{{ mailcow_root }}/adminpw.sh"
@@ -862,18 +878,20 @@
 
     # Docker-based healthcheck (non-HTTP). Beyond "a container is up", it
     # checks the invariants whose loss caused the 2026-11-19 502 (unbound on
-    # 172.22.1.254, nginx resolving peers by compose alias) and the mail
-    # listeners that can break independently: SMTP submission on 587 and
-    # IMAPS with a valid TLS certificate on 993.
+    # 172.22.1.254, nginx resolving peers by compose alias) and the TLS
+    # endpoints of the mail stack: IMAPS 993, SMTPS 465 and submission 587
+    # must present the Let's Encrypt certificate for service_domain and must
+    # not fall below TLS 1.3 (the TLS policy from symbios-mailcow-tls.sh sets
+    # a 1.2 floor, the mail clients and this host negotiate 1.3).
     # mailcow pins container_name, so these names are stable across recreates.
     # getent hosts returns only the AAAA record when IPv6 is enabled; ahosts
     # lists both families so the static IPv4 alias stays verifiable.
     - name: Deploy healthcheck
       include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
-        check_desc: "Verifies unbound's static IP, nginx's name resolution and the SMTP/IMAP listeners."
-        check_command: 'docker exec mailcowdockerized-nginx-mailcow-1 getent ahosts unbound-mailcow | grep -q "172.22.1.254" && docker exec mailcowdockerized-nginx-mailcow-1 getent hosts php-fpm-mailcow && timeout 5 nc -z -w3 127.0.0.1 587 && timeout 6 openssl s_client -connect 127.0.0.1:993 -brief </dev/null 2>&1 | grep -q "CONNECTION ESTABLISHED"'
-        check_error: "Healthcheck failed for mailcow: DNS, SMTP (587) or IMAPS (993) unreachable (WebUI Restart recreates the stack)"
+        check_desc: "Verifies unbound's static IP, nginx's name resolution and TLS (certificate + version) on IMAPS, SMTPS and submission."
+        check_command: 'docker exec mailcowdockerized-nginx-mailcow-1 getent ahosts unbound-mailcow | grep -q "172.22.1.254" && docker exec mailcowdockerized-nginx-mailcow-1 getent hosts php-fpm-mailcow && timeout 8 openssl s_client -connect 127.0.0.1:993 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}" && timeout 8 openssl s_client -connect 127.0.0.1:465 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}" && timeout 8 openssl s_client -starttls smtp -connect 127.0.0.1:587 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}"'
+        check_error: "Healthcheck failed for mailcow: DNS, or TLS on IMAPS 993 / SMTPS 465 / submission 587 broken (certificate or version; WebUI Restart recreates the stack)"
 
     # Register playbook as installed in the state file
     - name: Register playbook as installed
@@ -886,6 +904,23 @@
 
     - name: Restart unbound
       ansible.builtin.shell: docker restart $(docker ps -qaf name=unbound-mailcow)
+      changed_when: false
+
+    # Postfix appends data/conf/postfix/extra.cf to main.cf at container start
+    # and Dovecot reads extra.conf at start, so a restart is required for a
+    # TLS policy change to take effect.
+    - name: Restart mailcow TLS services
+      ansible.builtin.shell: |
+        for f_name in postfix-mailcow dovecot-mailcow
+        do
+          f_id="$(docker ps -qaf name=${f_name} | head -n 1)"
+          if [[ -n "$f_id" ]]
+          then
+            docker restart "$f_id" >/dev/null
+          fi
+        done
+      args:
+        executable: /bin/bash
       changed_when: false
 
     # The forwarder unit is deployed above; reload so systemd sees it.

@@ -783,6 +783,7 @@ texts opportunistically).
 | `symbios-openwrt-image.sh` | Build OpenWrt image (patch) + define libvirt domain | `<patch\|define> --root ...` |
 | `symbios-ldap-offline-acl.sh` | LDAP offline sftp-reader ACL import + bind account | `<rewrite\|add-reader> --ldif/--basedn ...` |
 | `symbios-mailcow-autoconfig-sync.sh` | Autoconfig/autodiscover Traefik routes from the mailcow domains (mailcow.yml, daily cron) | `[--dry-run\|-v]` |
+| `symbios-mailcow-tls.sh` | Write the managed TLS policy into Mailcow's Dovecot/Postfix override files: TLS 1.2 floor, AEAD-only TLS 1.2 suites, hybrid post-quantum group for Postfix when the image supports it (mailcow.yml) | `[--check]` |
 | `symbios-kodi-language.sh` | Kodi UI language over the JSON-RPC web server (services/kodi.yml) | `get\|set <resource.language.xx_yy>` |
 | `symbios-kodi-setting.sh` | Read/set a Kodi setting of the running session (services/kodi.yml) | `get\|set <setting-id> [value]` |
 | `symbios-kodi-restart.sh` | Restart the Kodi session to register new addons/sources/skin, skipped while a player is active (services/kodi.yml) | no arguments |
