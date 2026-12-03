@@ -16,6 +16,7 @@
 
 # docs:
 #   uses_vars:
+#     - base_domain
 #     - notify_level
 #     - notify_mail_enabled
 #     - notify_mail_to
@@ -100,6 +101,8 @@
         content: |
           notify_mail_enabled={{ 'true' if notify_mail_active | bool else 'false' }}
           notify_mail_to={{ notify_root_mail }}
+          # Host label for the mail subject (hostname fallback lives in the script)
+          notify_host={{ base_domain }}
           notify_level={{ notify_level | default('warn') }}
           notify_matrix_enabled={{ 'true' if notify_matrix_active | bool else 'false' }}
           notify_fifo=/usr/local/share/matrix-room-notify.fifo

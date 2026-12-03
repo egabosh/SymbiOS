@@ -75,12 +75,14 @@ then
   f_level="${notify_level:-warn}"
   f_matrix_enabled="${notify_matrix_enabled:-false}"
   f_fifo="${notify_fifo:-/usr/local/share/matrix-room-notify.fifo}"
+  f_host_label="${notify_host:-}"
 elif command -v symbios-lib.sh >/dev/null 2>&1
 then
   source symbios-lib.sh
   f_mail_enabled="$(f_symbios_var notify_mail_enabled "false")"
   f_mail_to="$(f_symbios_var notify_mail_to "")"
   [ -z "${f_mail_to}" ] && f_mail_to="$(f_symbios_var smtp_from "")"
+  f_host_label="$(f_symbios_var base_domain "")"
   f_level="$(f_symbios_var notify_level "warn")"
   f_matrix_enabled="$(f_symbios_var notify_matrix_enabled "false")"
   f_fifo="/usr/local/share/matrix-room-notify.fifo"
@@ -90,6 +92,13 @@ else
   f_level="warn"
   f_matrix_enabled="false"
   f_fifo="/usr/local/share/matrix-room-notify.fifo"
+fi
+
+# Host label for the mail subject: base_domain when configured (conf file
+# or inventory), otherwise the local hostname.
+if [[ -z "${f_host_label:-}" ]]
+then
+  f_host_label="$(hostname)"
 fi
 
 # Severity of this message: gaboshlib prefixes piped lines with
@@ -139,8 +148,10 @@ then
     # (sender_canonical rewriting to smtp_from still applies).
     f_env_to="${f_recipients// /,}"
     {
-      printf 'From: root\nTo: %s\nSubject: SymbiOS $(hostname) notify: %s\nX-SymbiOS-Notify: 1\n\n' \
-        "${f_env_to}" "${f_safe_subj}"
+      # The host label goes in as a printf argument: command substitution
+      # inside the single-quoted format string would never expand.
+      printf 'From: root\nTo: %s\nSubject: SymbiOS %s notify: %s\nX-SymbiOS-Notify: 1\n\n' \
+        "${f_env_to}" "${f_host_label}" "${f_safe_subj}"
       printf '%s\n' "${f_message}"
       # shellcheck disable=SC2086
     } | /usr/sbin/sendmail -oi ${f_env_to}
