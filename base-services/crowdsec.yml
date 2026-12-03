@@ -25,10 +25,10 @@
 #   description: >-
 #     Opt-in CrowdSec stack that replaces fail2ban. Runs the Security Engine
 #     and a community web UI in containers, with Authelia OIDC login and LDAP
-#     group based roles. The engine consumes the Traefik, Authelia, sshd and
-#     SFTP logs from the encrypted data volume; services with their own log
-#     streams (for example Mailcow) register further sources and engine
-#     mounts through shared-tasks/crowdsec-source.yml. symbios-crowdsec-bouncer.sh
+#     group based roles. The engine consumes the Traefik, Authelia and sshd
+#     logs from the encrypted data volume; services with their own log
+#     streams (for example SFTP or Mailcow) register further sources and
+#     engine mounts through shared-tasks/crowdsec-source.yml. symbios-crowdsec-bouncer.sh
 #     polls active ban decisions every 15 seconds and reconciles them as UFW
 #     deny rules plus DOCKER-USER drops (the same mechanisms fail2ban used).
 #     symbios-crowdsec-allowlist.sh keeps the "local-lan" LAPI allowlist in
@@ -173,14 +173,6 @@
             - /logs/ssh/auth.log
           labels:
             type: syslog
-          ---
-          # The SFTP container's sshd writes the same classic syslog format;
-          # one source covers both credential attacks and scanner noise on
-          # port 28.
-          filenames:
-            - /logs/sftp/auth.log
-          labels:
-            type: syslog
       notify: Restart CrowdSec stack
 
     - name: Deploy CrowdSec docker-compose.yml
@@ -216,10 +208,9 @@
                 - /etc/localtime:/etc/localtime:ro
                 # Relevant logs live on the encrypted data volume, never in
                 # /var/log. The logrotate job uses copytruncate, so tailing
-                # the active file is safe across rotations. The ssh and sftp
-                # sources are created by their own playbooks; a missing dir
-                # must fail loudly instead of mounting an auto-created empty
-                # one.
+                # the active file is safe across rotations. The ssh source is
+                # created by hardening.yml; a missing dir must fail loudly
+                # instead of mounting an auto-created empty one.
                 - {{ base_services_root }}/traefik/log:/logs/traefik:ro
                 - {{ base_services_root }}/authelia/log:/logs/authelia:ro
                 - type: bind
@@ -228,16 +219,11 @@
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
-                  source: "{{ services_root | default('/symbios/services') }}/sftp-share/log"
-                  target: /logs/sftp
-                  read_only: true
-                  bind:
-                    create_host_path: false
-                # Services with their own log streams (for example Mailcow)
-                # register engine mounts in docker-compose.override.yml via
-                # shared-tasks/crowdsec-source.yml; Compose merges that file
-                # automatically, so this file stays untouched by them.
+                # Services with their own log streams (for example SFTP or
+                # Mailcow) register engine mounts in
+                # docker-compose.override.yml via shared-tasks/crowdsec-source.yml;
+                # Compose merges that file automatically, so this file stays
+                # untouched by them.
                 - ./acquis.yaml:/etc/crowdsec/acquis.yaml:ro
                 - crowdsec_config:/etc/crowdsec
                 - crowdsec_data:/var/lib/crowdsec/data
@@ -354,11 +340,10 @@
       tags: [traefik-route]
 
     # --- Compose lifecycle ---
-    # The ssh and sftp log sources are owned by hardening.yml and
-    # sftp-share.yml; ensure them here as well so the engine mounts resolve
-    # on hosts where one of those playbooks has not run yet. Service-owned
-    # sources (for example Mailcow) are ensured by their own playbooks via
-    # shared-tasks/crowdsec-source.yml.
+    # The ssh log source is owned by hardening.yml; ensure it here as well so
+    # the engine mount resolves on hosts where that playbook has not run yet.
+    # Service-owned sources (for example SFTP or Mailcow) are ensured by their
+    # own playbooks via shared-tasks/crowdsec-source.yml.
     - name: Ensure log source directories exist
       ansible.builtin.file:
         path: "{{ item }}"
@@ -368,7 +353,6 @@
         mode: "0755"
       loop:
         - "{{ base_services_root }}/ssh/log"
-        - "{{ services_root | default('/symbios/services') }}/sftp-share/log"
 
     - name: Ensure platform Docker networks exist
       ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml

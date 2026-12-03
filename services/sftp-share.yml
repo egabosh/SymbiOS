@@ -25,7 +25,8 @@
 # container accounts and no second user list. LDAP users resolve to their
 # real uidNumber inside the container. Port 28 is covered by CrowdSec, which
 # parses the classic syslog lines sshd writes to the auth log below /symbios
-# (base-services/crowdsec.yml adds the acquisition source).
+# (this playbook registers that source with the engine through
+# shared-tasks/crowdsec-source.yml).
 #
 # WordPress instances with sftp:true in their instances.yml are exposed
 # automatically (read from that file, same pattern as wordpress.yml):
@@ -80,6 +81,8 @@
 #       - /symbios/runchecks.d/symbios-healthcheck-sftp-share.check
 #   ldap_groups:
 #     - media
+#   crowdsec_sources:
+#     - sftp
 #   actions:
 #     start: docker compose -f /symbios/services/sftp-share/docker-compose.yml up -d
 #     stop: docker compose -f /symbios/services/sftp-share/docker-compose.yml down
@@ -236,7 +239,7 @@
   # The auth log lives on the encrypted data volume like every other relevant
   # log. The container writes to the bind mount and mirrors the lines to
   # stdout, which keeps the WebUI log view and sftp-auth check working;
-  # CrowdSec parses the same file (base-services/crowdsec.yml).
+  # CrowdSec parses the same file (registered below).
   - name: Create SFTP auth log directory on the data volume
     ansible.builtin.file:
       path: /symbios/services/sftp-share/log
@@ -280,6 +283,35 @@
           compress
           copytruncate
         }
+
+  # --- CrowdSec log source (registration model) ---
+  # The container's sshd writes classic syslog lines to the auth log on the
+  # encrypted data volume. The shared task registers that file with the
+  # CrowdSec engine - one acquisition document in acquis.yaml plus a
+  # read-only bind mount of the log dir in docker-compose.override.yml
+  # (merged by Compose automatically). Both blocks are removed by marker on
+  # uninstall (docs.uninstall.crowdsec_sources), so no SFTP trace survives
+  # there. The registration stays inert until the CrowdSec stack exists, so
+  # this playbook can run before base-services/crowdsec.yml.
+  - name: Register SFTP log source with CrowdSec
+    ansible.builtin.include_tasks: ../shared-tasks/crowdsec-source.yml
+    vars:
+      crowdsec_source_name: sftp
+      crowdsec_sources:
+        # The crowdsecurity/sshd collection parses these lines under the
+        # "syslog" label; one source covers both credential attacks and
+        # scanner noise on port 28.
+        - filenames:
+            - /logs/sftp/auth.log
+          labels:
+            type: syslog
+      crowdsec_mounts:
+        - source: /symbios/services/sftp-share/log
+          target: /logs/sftp
+          type: bind
+          read_only: true
+          bind:
+            create_host_path: false
 
   # Persistent host key: the image is rebuilt nightly (docker.update) and
   # OpenSSH would otherwise generate a fresh key at build time, so clients'
@@ -632,4 +664,10 @@
       fi
     args:
       chdir: /symbios/services/sftp-share
+
+  # Notified by shared-tasks/crowdsec-source.yml when an acquisition or
+  # mount block actually changed (the engine reads acquis.yaml at start
+  # only). Skipped silently on hosts without the CrowdSec stack.
+  - name: Restart CrowdSec stack
+    include_tasks: ../shared-tasks/crowdsec-restart.yml
 
