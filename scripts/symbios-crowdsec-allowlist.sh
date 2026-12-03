@@ -38,7 +38,8 @@ Commands:
                prefixes without changing anything.
 
 Desired set: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7 plus every
-IPv6 prefix announced by the routers via RA (ip -6 route show proto ra).
+globally routable IPv6 prefix announced by the routers via RA (ip -6 route
+show proto ra); ULA prefixes are already covered by fc00::/7.
 
 The engine container is the authoritative allowlist store; docker exec keeps
 this free of Local API machine credentials. An unreachable engine changes
@@ -82,9 +83,12 @@ g_static_ranges=( "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" )
 
 # RA-announced on-link prefixes are the delegated LAN pools. The default
 # route line starts with "default", so only lines whose first field is an
-# IPv6 CIDR survive the filter.
+# IPv6 CIDR survive the filter. ULA prefixes (fc/fd first hextet) are
+# dropped: the static fc00::/7 entry already covers them, and keeping them
+# would only add redundant entries plus grace churn on a ULA rotation.
 function f_ra_prefixes {
-  ip -6 route show proto ra 2>/dev/null | awk '{print $1}' | grep -E '^[0-9a-fA-F:]+/' || true
+  ip -6 route show proto ra 2>/dev/null | awk '{print $1}' \
+    | grep -E '^[0-9a-fA-F:]+/' | grep -Ev '^f[cd]' || true
 }
 
 # Desired set for the allowlist, one CIDR per line.
