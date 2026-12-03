@@ -244,7 +244,14 @@ function f_cis_5_1_13 {
   f_weak="$(grep -iE '^(kexalgorithms|ciphers|macs)[[:space:]].*(diffie-hellman-group1-sha1|diffie-hellman-group14-sha1|3des-cbc|arcfour|hmac-md5|hmac-sha1)' <<< "$f_ssh" | head -2)"
   if [[ -z "$f_weak" ]] && grep -qiE '^kexalgorithms[[:space:]]+.*curve25519' <<< "$f_ssh"
   then
-    printf 'no weak Kex/Cipher/MAC algorithms'
+    # Informational only: CIS does not require ML-KEM, but the hybrid KEX is
+    # what keeps recorded sessions unreadable after a quantum break.
+    if grep -qiE '^kexalgorithms[[:space:]]+.*(mlkem768x25519|sntrup761x25519)' <<< "$f_ssh"
+    then
+      printf 'no weak Kex/Cipher/MAC algorithms (hybrid post-quantum KEX active)'
+    else
+      printf 'no weak Kex/Cipher/MAC algorithms (no hybrid post-quantum KEX)'
+    fi
     return 0
   fi
   printf 'weak or missing algorithm configuration: %s' "${f_weak:-incomplete}"

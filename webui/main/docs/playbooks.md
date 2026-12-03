@@ -255,7 +255,11 @@ conflicts first - the merged result must stay idempotent.
 There is no standalone OpenVPN client playbook. The server playbooks on the
 master generate one inline `.ovpn` file per host named in `<segment>_clients`
 (`lan_clients`, `iot_clients`, `tor_clients`), copy it to that host over SSH and
-set its `openvpn.<segment>vpn` UCI section. The physical slaves therefore become
+set its `openvpn.<segment>vpn` UCI section. Each tunnel runs with a static
+`tls-crypt` key (generated once, embedded in the client config) that protects
+the control channel; the daily PKI cron renews certificates only within the
+30-day expiry window and pushes a client config only when its content changed,
+so steady-state runs do not restart tunnels. The physical slaves therefore become
 IoT/Tor clients simply by being listed in `iot_clients` / `tor_clients` on the
 master; `openwrt_slave.yml` needs no client import. The LAN server currently
 pushes only to end devices, not to the slaves. To reproduce the client side on

@@ -1,7 +1,7 @@
 CHECK_CATEGORY="network"
 CHECK_TITLE="SSL & Certificates"
 CHECK_DESC="Checks if your server has valid HTTPS certificates and is reachable from the internet."
-CHECK_DETAIL="Verifies TLS certificates for base_domain, auth.* and traefik.*.|Checks expiry (warns within 7 days) and hostname validity.|A valid Let's Encrypt certificate proves the server is reachable|from the internet (HTTP challenge on port 80)."
+CHECK_DETAIL="Verifies TLS certificates for base_domain, auth.* and traefik.*.|Checks expiry (warns within 7 days) and hostname validity.|A valid Let's Encrypt certificate proves the server is reachable|from the internet (HTTP challenge on port 80).|Warns when a host cannot negotiate the hybrid post-quantum key exchange."
 
 # Check: Verify the domain has a valid SSL certificate (proves external reachability)
 f_check_cache "symbios-healthcheck-ssl" || return 2>/dev/null || true
@@ -36,4 +36,14 @@ then
   :
 else
   g_echo_error "No valid SSL certificate (server may not be reachable from the internet): ${g_summary:-unknown reason}"
+fi
+
+# A valid certificate says nothing about the key exchange. Report hosts that
+# still negotiate a classic-only TLS 1.3 group (for example a pinned
+# curvePreferences list in Traefik) as a warning - the hybrid post-quantum
+# key exchange would otherwise fail silently.
+g_pq_classic="$(printf '%s' "$g_result" | jq -r '.hosts[]? | select(.pq == "classic") | .host' 2>/dev/null | paste -sd ' ' -)"
+if [[ -n "$g_pq_classic" ]]
+then
+  g_echo_warn "TLS 1.3 key exchange is not post-quantum for: ${g_pq_classic} (check curvePreferences and the service TLS settings)"
 fi

@@ -16,14 +16,16 @@
 #
 # symbios-secret.sh - Centralized encrypted secret store for SymbiOS.
 #
-# Values are encrypted with age (X25519 + ChaCha20-Poly1305) and kept in
-# <config_dir>/secrets/. The identity lives outside the WebUI container mount
-# at <data_root>/.keys/symbios-secret.age.key. Neither values nor the identity
-# are ever passed as argv; secrets are read from stdin and written to 0600
-# files. Only secret names are audit-logged.
+# Values are encrypted with age (hybrid ML-KEM-768 + X25519, or X25519 only
+# with an age older than 1.4.0) and kept in <config_dir>/secrets/. The identity
+# lives outside the WebUI container mount at
+# <data_root>/.keys/symbios-secret.age.key. Neither values nor the identity are
+# ever passed as argv; secrets are read from stdin and written to 0600 files.
+# Only secret names are audit-logged.
 #
 # Usage:
 #   symbios-secret.sh init
+#   symbios-secret.sh migrate-pq
 #   symbios-secret.sh put <name>
 #   symbios-secret.sh get <name> [--path <file>]
 #   symbios-secret.sh show <name> [--actor <user>]
@@ -54,10 +56,19 @@ function f_usage {
   cat << EOF
 Usage: $(basename "$0") <command> [options]
 
-Centralized encrypted secret store for SymbiOS (age, X25519/ChaCha20-Poly1305).
+Centralized encrypted secret store for SymbiOS (age, hybrid ML-KEM-768 +
+X25519 when the installed age supports it, X25519 otherwise).
 
 Commands:
   init                       Create the identity and the secrets directory.
+                             With age >= 1.4.0 the identity is post-quantum.
+  migrate-pq                 Re-encrypt a legacy X25519 store to a hybrid
+                             post-quantum recipient. The old identity is kept
+                             as <identity>.legacy so old ciphertexts (previous
+                             versions, external backups) stay readable. A
+                             non-PQ age or an already migrated store is a
+                             no-op; the last line is secret-pq-migrated,
+                             secret-pq-unchanged or secret-pq-unavailable.
   put <name> [--file <path>] Store a value read from stdin or a 0600 file
                              (trailing newlines are stripped). Existing values
                              are replaced.
@@ -192,6 +203,28 @@ function f_require_initialized {
     || f_fail "secret store is not initialized - run 'symbios-secret.sh init'"
 }
 
+# The upstream age release installs its binaries into /usr/local/bin, which
+# shadows the distro build. Recipients of type age1pq1 require age >= 1.4.0.
+function f_age_pq_capable {
+  local f_version
+  f_version="$(age --version 2>/dev/null)" || return 1
+  f_version="${f_version#v}"
+  [[ -n "${f_version}" ]] || return 1
+  [[ "$(printf '%s\n%s\n' "1.4.0" "${f_version}" | sort -V | head -1)" == "1.4.0" ]]
+}
+
+# Recipient type of the store identity. age1pq1 marks the hybrid
+# ML-KEM-768 + X25519 type, plain age1 the legacy X25519 type.
+function f_recipient_type {
+  [[ -f "${g_secret_pub}" ]] || { printf 'unknown'; return 0; }
+  if grep -q '^age1pq1' "${g_secret_pub}"
+  then
+    printf 'pq'
+  else
+    printf 'classic'
+  fi
+}
+
 # Encrypt a value file into the store. The value never travels as argv.
 function f_store_put {
   local f_action="$1" f_name="$2" f_value_file="$3"
@@ -218,8 +251,14 @@ function f_store_get {
   f_source="$(f_secret_file "${f_name}")"
   [[ -f "${f_source}" ]] || f_fail "secret not found: ${f_name}"
   chmod 0600 "${f_out}" || f_fail "cannot chmod output file"
-  age -d -i "${g_secret_key}" -o "${f_out}" "${f_source}" 2>/dev/null \
-    || f_fail "decryption failed for ${f_name}"
+  if ! age -d -i "${g_secret_key}" -o "${f_out}" "${f_source}" 2>/dev/null
+  then
+    # migrate-pq keeps the old X25519 identity: previous ciphertexts, external
+    # backups and .prev copies from before the migration still need it.
+    : > "${f_out}" || f_fail "cannot write output file"
+    age -d -i "${g_secret_key}.legacy" -o "${f_out}" "${f_source}" 2>/dev/null \
+      || f_fail "decryption failed for ${f_name}"
+  fi
   if [[ -n "${f_detail}" ]]
   then
     f_audit_event secret "${f_action}" "${f_detail}"
@@ -257,7 +296,7 @@ function f_cmd_init {
   f_scratch_untrack "${f_tmp}"
   chmod 0644 "${g_secret_pub}" || f_fail "cannot chmod recipient"
   f_audit_event secret init "store"
-  g_echo_note "secret store initialized: ${g_secret_dir}"
+  g_echo_note "secret store initialized: ${g_secret_dir} (recipient: $(f_recipient_type))"
 }
 
 function f_cmd_put {
@@ -447,6 +486,8 @@ function f_cmd_status {
   printf 'name=%s\n' "${f_name}"
   printf 'type=%s\n' "${f_type}"
   printf 'policy=%s\n' "${f_policy}"
+  printf 'recipient=%s\n' "$(f_recipient_type)"
+  [[ ! -f "${g_secret_key}.legacy" ]] || printf 'legacy-identity=%s\n' "${g_secret_key}.legacy"
   printf 'consumers=%s\n' "$(f_meta_get "${f_name}" consumers)"
   printf 'last_rotated=%s\n' "$(f_meta_get "${f_name}" last_rotated)"
   if [[ -x "${f_hook}" ]]
@@ -579,6 +620,91 @@ function f_cmd_rollback {
   f_meta_set "${f_name}" rolled_back "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   f_audit_event secret rollback "${f_name}"
   g_echo_note "rolled back ${f_name}; reapply consumers to propagate"
+}
+
+# Re-encrypt a legacy X25519 store to a hybrid ML-KEM-768 + X25519 recipient.
+# Every ciphertext (including .prev rollback copies) is staged and verified
+# before anything is replaced, so a failure leaves the old store intact. The
+# old identity is hard-linked to <identity>.legacy for old copies.
+function f_cmd_migrate_pq {
+  local f_new_key="${g_secret_key}.pq-new" f_new_pub="${g_secret_pub}.pq-new"
+  local f_src f_staged f_plain f_check f_count=0
+  f_require_initialized
+
+  if [[ "$(f_recipient_type)" == "pq" ]]
+  then
+    printf 'secret-pq-unchanged\n'
+    return 0
+  fi
+
+  if ! f_age_pq_capable
+  then
+    g_echo_warn "age $(age --version 2>/dev/null) cannot create post-quantum recipients; store stays X25519"
+    printf 'secret-pq-unavailable\n'
+    return 0
+  fi
+
+  f_rotation_lock
+
+  # Generate the hybrid identity next to the current one. The key directory is
+  # outside the WebUI container mount, so the new secret never becomes visible.
+  rm -f "${f_new_key}" "${f_new_pub}"
+  age-keygen -o "${f_new_key}" >/dev/null 2>&1 || f_fail "cannot generate a post-quantum identity"
+  f_scratch_register "${f_new_key}"
+  chmod 0600 "${f_new_key}" || f_fail "cannot chmod new identity"
+  age-keygen -y "${f_new_key}" > "${f_new_pub}" 2>/dev/null \
+    || f_fail "cannot derive the post-quantum recipient"
+  f_scratch_register "${f_new_pub}"
+  grep -q '^age1pq1' "${f_new_pub}" \
+    || f_fail "installed age did not create a post-quantum recipient"
+
+  # Stage every ciphertext re-encrypted to the new recipient. The plaintext
+  # exists only in a transient 0600 file that the scratch trap shreds.
+  while IFS= read -r -d '' f_src
+  do
+    f_staged="${f_src}.pq-new"
+    f_plain=$(mktemp "${g_config_dir}/.migrate-plain-XXXXXX") || f_fail "cannot create temp file"
+    f_scratch_register "${f_plain}"
+    f_check=$(mktemp "${g_config_dir}/.migrate-check-XXXXXX") || f_fail "cannot create temp file"
+    f_scratch_register "${f_check}"
+    age -d -i "${g_secret_key}" -o "${f_plain}" "${f_src}" 2>/dev/null \
+      || f_fail "cannot decrypt ${f_src##*/} with the legacy identity"
+    rm -f "${f_staged}"
+    age -e -R "${f_new_pub}" -o "${f_staged}" "${f_plain}" 2>/dev/null \
+      || f_fail "cannot re-encrypt ${f_src##*/}"
+    f_scratch_register "${f_staged}"
+    chmod 0600 "${f_staged}" || f_fail "cannot chmod staged ciphertext"
+    age -d -i "${f_new_key}" -o "${f_check}" "${f_staged}" 2>/dev/null \
+      || f_fail "staged ciphertext does not decrypt with the new identity"
+    cmp -s "${f_plain}" "${f_check}" || f_fail "staged ciphertext does not round-trip"
+    shred -u "${f_plain}" 2>/dev/null || rm -f "${f_plain}"
+    shred -u "${f_check}" 2>/dev/null || rm -f "${f_check}"
+    f_scratch_untrack "${f_plain}"
+    f_scratch_untrack "${f_check}"
+    f_count=$((f_count + 1))
+  done < <(find "${g_secret_dir}" -type f \( -name '*.age' -o -name '*.age.prev' \) -print0)
+
+  # Replace the staged files only after every round trip succeeded.
+  while IFS= read -r -d '' f_staged
+  do
+    mv -f "${f_staged}" "${f_staged%.pq-new}" || f_fail "cannot replace ${f_staged%.pq-new}"
+    f_scratch_untrack "${f_staged}"
+  done < <(find "${g_secret_dir}" -type f -name '*.pq-new' -print0)
+
+  # Keep the legacy identity for old ciphertexts, then switch the store.
+  ln -f "${g_secret_key}" "${g_secret_key}.legacy" || f_fail "cannot keep the legacy identity"
+  chmod 0600 "${g_secret_key}.legacy" || true
+  mv -f "${f_new_key}" "${g_secret_key}" || f_fail "cannot install the post-quantum identity"
+  f_scratch_untrack "${f_new_key}"
+  chmod 0600 "${g_secret_key}" || f_fail "cannot chmod identity"
+  mv -f "${f_new_pub}" "${g_secret_pub}" || f_fail "cannot install the post-quantum recipient"
+  f_scratch_untrack "${f_new_pub}"
+  chmod 0644 "${g_secret_pub}" || f_fail "cannot chmod recipient"
+
+  f_audit_event secret migrate-pq "store"
+  g_echo_note "re-encrypted ${f_count} secret file(s) to a hybrid post-quantum recipient"
+  g_echo_note "legacy identity kept for old ciphertexts: ${g_secret_key}.legacy"
+  printf 'secret-pq-migrated\n'
 }
 
 function f_cmd_import_env {
@@ -722,6 +848,12 @@ case "${1:-}" in
     shift
     [[ $# -eq 0 ]] || f_usage_error "init takes no arguments"
     f_cmd_init
+    ;;
+  migrate-pq)
+    f_require_tools
+    shift
+    [[ $# -eq 0 ]] || f_usage_error "migrate-pq takes no arguments"
+    f_cmd_migrate_pq
     ;;
   put) f_require_tools; shift; f_cmd_put "$@" ;;
   get) f_require_tools; shift; f_cmd_get "$@" ;;

@@ -5,6 +5,8 @@
 # 80). A valid certificate therefore proves external reachability, which is why
 # this check replaces the old external port probe. No third-party service is
 # used; the certificate is fetched directly from the local Traefik instance.
+# Each host is additionally probed for the hybrid post-quantum key exchange
+# (X25519MLKEM768), so a pinned classic-only curve list is visible as "classic".
 #
 # Usage: symbios-ssl-check.sh [-d|--domain <domain>]
 #   -d, --domain <domain>   Domain to check (default: base_domain from inventory.yml)
@@ -63,15 +65,47 @@ function f_load_domain {
   fi
 }
 
+# Probe whether the TLS 1.3 key exchange of a host is post-quantum. A server
+# that pins classic curves (Traefik curvePreferences, a service default) still
+# serves a valid certificate but refuses the hybrid group. Sets g_cert_pq to
+# hybrid, classic or unavailable (the local OpenSSL cannot test the group).
+function f_check_pq {
+  local f_host="$1" f_out f_default
+
+  g_cert_pq="unavailable"
+  f_out=$(echo | timeout 10 openssl s_client -connect "${f_host}:443" -servername "$f_host" \
+    -groups X25519MLKEM768 -brief 2>&1)
+  if [[ "$f_out" == *"Negotiated TLS1.3 group: X25519MLKEM768"* ]]
+  then
+    g_cert_pq="hybrid"
+    return 0
+  fi
+  # A local OpenSSL without ML-KEM rejects the group name before connecting.
+  if [[ "$f_out" == *"SSL_CONF_cmd"* || "$f_out" == *"Invalid or unsupported group"* ]]
+  then
+    return 0
+  fi
+  # The host refused the hybrid group. A default handshake shows whether it
+  # serves TLS at all; without the hybrid group that is a classic key exchange.
+  f_default=$(echo | timeout 10 openssl s_client -connect "${f_host}:443" \
+    -servername "$f_host" -brief 2>&1)
+  if [[ "$f_default" == *"Protocol version:"* ]]
+  then
+    g_cert_pq="classic"
+  fi
+}
+
 # Fetch and validate the certificate Traefik serves for one hostname.
 # Uses the hostname directly (resolves via /etc/hosts or DNS).
-# Sets g_cert_ok (true/false) and g_cert_detail (reason or expiry date).
+# Sets g_cert_ok (true/false), g_cert_detail (reason or expiry date) and
+# g_cert_pq (hybrid/classic/unavailable).
 function f_check_host {
   local f_host="$1"
   local f_pem f_end
 
   g_cert_ok=false
   g_cert_detail=""
+  g_cert_pq="unavailable"
 
   f_pem=$(echo | timeout 10 openssl s_client -connect "${f_host}:443" -servername "$f_host" 2>/dev/null | openssl x509 -noout -subject -issuer -enddate -ext subjectAltName 2>/dev/null)
   if [[ -z "$f_pem" ]]
@@ -103,6 +137,9 @@ function f_check_host {
   g_cert_ok=true
   f_end=$(echo "$f_pem" | grep 'notAfter=' | cut -d= -f2)
   g_cert_detail="valid until ${f_end}"
+
+  # Only meaningful with a working handshake; a broken host already fails.
+  f_check_pq "$f_host"
 }
 
 # --- Main ---
@@ -128,7 +165,9 @@ do
   else
     g_hosts_json+=","
   fi
-  g_hosts_json+="{\"host\":$(echo "$f_host" | f_json_escape),\"ok\":${g_cert_ok},\"detail\":$(echo "$g_cert_detail" | f_json_escape)}"
+  # printf (not echo): f_json_escape reads raw bytes, an echoed newline would
+  # become a literal \n inside the JSON string.
+  g_hosts_json+="{\"host\":$(printf '%s' "$f_host" | f_json_escape),\"ok\":${g_cert_ok},\"pq\":\"${g_cert_pq}\",\"detail\":$(printf '%s' "$g_cert_detail" | f_json_escape)}"
 done
 g_hosts_json+="]"
 
@@ -142,9 +181,9 @@ fi
 
 printf '{"ok":%s,"domain":%s,"hosts":%s,"summary":%s}\n' \
   "$g_all_ok" \
-  "$(echo "$g_domain" | f_json_escape)" \
+  "$(printf '%s' "$g_domain" | f_json_escape)" \
   "$g_hosts_json" \
-  "$(echo "$g_summary" | f_json_escape)"
+  "$(printf '%s' "$g_summary" | f_json_escape)"
 
 if [[ "$g_all_ok" == true ]]
 then

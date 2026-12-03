@@ -1060,6 +1060,86 @@
           when: not yq_binary.stat.exists
       when: nocontainer.stat.exists == true
 
+    # The distro age (trixie: 1.2.1) only knows X25519. The central secret
+    # store keeps ciphertexts for years, so a legacy recipient would leave
+    # every stored secret decryptable by a future quantum computer. Upstream
+    # ships static builds; install one when the distro version is older than
+    # the release whose keygen defaults to the hybrid mlkem768x25519 type.
+    - name: Install a post-quantum capable age
+      block:
+        - name: Read the installed age version
+          ansible.builtin.command: age --version
+          register: age_pq_installed
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        - name: Map the host architecture to the age release name
+          ansible.builtin.set_fact:
+            age_pq_arch: "{{ age_pq_arch_map[ansible_architecture] | default('') }}"
+
+        - name: Decide whether the distro age needs replacing
+          ansible.builtin.set_fact:
+            age_pq_needed: "{{ age_pq_arch | length > 0 and age_pq_installed.rc == 0 and (age_pq_installed.stdout | regex_replace('^v', '')) is version(age_pq_min_version, '<') }}"
+
+        - name: Download the age release
+          ansible.builtin.get_url:
+            url: "https://github.com/FiloSottile/age/releases/download/v{{ age_pq_upstream_version }}/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
+            dest: "/tmp/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
+            checksum: "sha256:{{ age_pq_checksums[age_pq_arch] }}"
+            owner: root
+            group: root
+            mode: '0644'
+          when: age_pq_needed | bool
+
+        - name: Prepare the age unpack directory
+          ansible.builtin.file:
+            path: "/tmp/age-v{{ age_pq_upstream_version }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+          when: age_pq_needed | bool
+
+        - name: Unpack the age release
+          ansible.builtin.unarchive:
+            src: "/tmp/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
+            dest: "/tmp/age-v{{ age_pq_upstream_version }}"
+            remote_src: true
+          when: age_pq_needed | bool
+
+        - name: Install the age binaries (shadow the distro build)
+          ansible.builtin.copy:
+            src: "/tmp/age-v{{ age_pq_upstream_version }}/age/{{ item }}"
+            dest: "/usr/local/bin/{{ item }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: '0755'
+          loop:
+            - age
+            - age-keygen
+          when: age_pq_needed | bool
+
+        - name: Remove the age release files
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "/tmp/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
+            - "/tmp/age-v{{ age_pq_upstream_version }}"
+          when: age_pq_needed | bool
+      vars:
+        age_pq_upstream_version: "1.4.0"
+        age_pq_min_version: "1.4.0"
+        age_pq_arch_map:
+          x86_64: amd64
+          aarch64: arm64
+        age_pq_checksums:
+          amd64: "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
+          arm64: "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436"
+      when: nocontainer.stat.exists == true
+
     - name: Encrypted fast swap on the data disk
       block:
         - name: Remove dphys-swapfile (unencrypted SD-card default)
@@ -1129,6 +1209,16 @@
       ansible.builtin.command:
         cmd: "{{ git_root }}/scripts/symbios-secret.sh init"
         creates: "{{ data_root }}/.keys/symbios-secret.age.key"
+
+    # Stores created before the post-quantum age was available hold X25519
+    # ciphertexts. The helper re-encrypts them to the hybrid recipient, stages
+    # every file before replacing anything and keeps the legacy identity for
+    # old copies; a repeated run is a no-op.
+    - name: Re-encrypt a legacy secret store to the hybrid recipient
+      ansible.builtin.command:
+        cmd: "{{ git_root }}/scripts/symbios-secret.sh migrate-pq"
+      register: f_secret_pq
+      changed_when: "'secret-pq-migrated' in f_secret_pq.stdout"
 
     # Move legacy plaintext inventory secrets into the store on the first
     # run of the new code. symbios-update.sh runs basics.yml before the

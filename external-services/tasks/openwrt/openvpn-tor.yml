@@ -60,6 +60,10 @@
       - { key: "openvpn.torvpn.cipher", value: "AES-256-CBC" }
       - { key: "openvpn.torvpn.auth", value: "SHA256" }
       - { key: "openvpn.torvpn.tls_server", value: "1" }
+      # Protects the control channel with a shared static key: TLS handshakes
+      # without it are dropped, which hides the VPN from scanners and stops
+      # unauthenticated handshake floods.
+      - { key: "openvpn.torvpn.tls_crypt", value: "/etc/openvpn/tor-tls-crypt.key" }
 
       - { key: "openvpn.torvpn.user", value: "nobody" }
       - { key: "openvpn.torvpn.group", value: "nogroup" }
@@ -169,6 +173,7 @@
         EASYRSA_DIR="/etc/openvpn/${VPNNAME}-easy-rsa.tmp"
         EASYRSA_DIR_FINAL="/etc/openvpn/${VPNNAME}-easy-rsa"
         OPENVPN_DIR="/etc/openvpn"
+        TLS_CRYPT_KEY="${OPENVPN_DIR}/${VPNNAME}-tls-crypt.key"
         CLIENT_NAME="${1}.${VPNNAME}"
         # The CA is long lived and must stay the same, otherwise all pushed
         # configs go stale.
@@ -178,65 +183,91 @@
         # every client and restarts the tunnel on both sides. Running that
         # daily turned each cron run into an outage window, so only renew
         # when the active server certificate expires within this window.
+        # Client configs are still synced on every run, so a changed
+        # tls-crypt block or a new client reaches the clients without
+        # waiting for the renewal window.
         RENEW_BEFORE_DAYS=30
         SERVER_CRT="${EASYRSA_DIR_FINAL}/pki/issued/openvpn-server.crt"
 
-        # Nothing to do while the active server certificate has more than
-        # RENEW_BEFORE_DAYS left (true for all but the last month).
-        if [ -s "${SERVER_CRT}" ] && openssl x509 -checkend $((RENEW_BEFORE_DAYS * 86400)) -noout -in "${SERVER_CRT}" >/dev/null 2>&1
+        # The static control-channel key is created once and never rotated
+        # implicitly: every deployed client config embeds it, a new key would
+        # lock out all clients until they received a new config.
+        if [ ! -s "${TLS_CRYPT_KEY}" ]
         then
-          echo "${SERVER_CRT} still valid for more than ${RENEW_BEFORE_DAYS} days, nothing to do"
-          exit 0
+          (umask 077; openvpn --genkey secret "${TLS_CRYPT_KEY}" 2>/dev/null || openvpn --genkey --secret "${TLS_CRYPT_KEY}") || exit 7
         fi
 
-        # A CA is rebuilt only when its key material is gone (fresh install
-        # or a deliberate rotation, e.g. renaming the final directory).
-        if [ -s "${EASYRSA_DIR_FINAL}/pki/ca.crt" ] && [ -s "${EASYRSA_DIR_FINAL}/pki/private/ca.key" ]
+        # Renew only when the server certificate expires within the window or
+        # a configured client has no certificate yet (fresh install, new client).
+        RENEW=0
+        if ! { [ -s "${SERVER_CRT}" ] && openssl x509 -checkend $((RENEW_BEFORE_DAYS * 86400)) -noout -in "${SERVER_CRT}" >/dev/null 2>&1; }
         then
-          REUSE_CA=1
+          RENEW=1
+        fi
+        for CLIENT_HOSTNAME in {{ tor_clients }}
+        do
+          [ -s "${EASYRSA_DIR_FINAL}/pki/issued/${CLIENT_HOSTNAME}.${VPNNAME}.crt" ] || RENEW=1
+        done
+
+        if [ "$RENEW" = "1" ]
+        then
+          # A CA is rebuilt only when its key material is gone (fresh install
+          # or a deliberate rotation, e.g. renaming the final directory).
+          if [ -s "${EASYRSA_DIR_FINAL}/pki/ca.crt" ] && [ -s "${EASYRSA_DIR_FINAL}/pki/private/ca.key" ]
+          then
+            REUSE_CA=1
+          else
+            REUSE_CA=0
+          fi
+
+          # cleanup/remove old cert chain
+          cd /tmp
+          rm -rf ${EASYRSA_DIR}
+          mkdir -p ${EASYRSA_DIR}
+          chmod 700 ${EASYRSA_DIR}
+          cd ${EASYRSA_DIR} || exit 1
+
+          # generate new cert chain
+          if [ "$REUSE_CA" = "1" ]
+          then
+            # reuse the persistent CA: copy its pki and drop only the old leaves
+            cp -a "${EASYRSA_DIR_FINAL}/pki" pki || exit 2
+            rm -f pki/issued/* pki/reqs/* pki/inline/*
+            for old_key in pki/private/*.key
+            do
+              if [ "$(basename "$old_key")" != "ca.key" ]
+              then
+                rm -f "$old_key"
+              fi
+            done
+          else
+            /usr/bin/easyrsa --batch init-pki || exit 2
+            /usr/bin/easyrsa --batch --days=${CA_DAYS} build-ca nopass || exit 3
+          fi
+          [ -s "${OPENVPN_DIR}/dh.pem" ] || openssl dhparam -out ${OPENVPN_DIR}/dh.pem 2048 || exit 4
+          /usr/bin/easyrsa --batch --days=${CERT_DAYS} build-server-full openvpn-server nopass || exit 5
+          PKI_DIR="${EASYRSA_DIR}"
         else
-          REUSE_CA=0
+          cd /tmp || exit 1
+          PKI_DIR="${EASYRSA_DIR_FINAL}"
+          echo "certificates are current, only syncing client configs"
         fi
-
-        # cleanup/remove old cert chain
-        cd /tmp
-        rm -rf ${EASYRSA_DIR}
-        mkdir -p ${EASYRSA_DIR}
-        chmod 700 ${EASYRSA_DIR}
-        cd ${EASYRSA_DIR} || exit 1
-
-        # generate new cert chain
-        if [ "$REUSE_CA" = "1" ]
-        then
-          # reuse the persistent CA: copy its pki and drop only the old leaves
-          cp -a "${EASYRSA_DIR_FINAL}/pki" pki || exit 2
-          rm -f pki/issued/* pki/reqs/* pki/inline/*
-          for old_key in pki/private/*.key
-          do
-            if [ "$(basename "$old_key")" != "ca.key" ]
-            then
-              rm -f "$old_key"
-            fi
-          done
-        else
-          /usr/bin/easyrsa --batch init-pki || exit 2
-          /usr/bin/easyrsa --batch --days=${CA_DAYS} build-ca nopass || exit 3
-        fi
-        [ -s "${OPENVPN_DIR}/dh.pem" ] || openssl dhparam -out ${OPENVPN_DIR}/dh.pem 2048 || exit 4
-        /usr/bin/easyrsa --batch --days=${CERT_DAYS} build-server-full openvpn-server nopass || exit 5
 
         # go through clients
         for CLIENT_HOSTNAME in {{ tor_clients }}
         do
           CLIENT_NAME=${CLIENT_HOSTNAME}.${VPNNAME}
 
-          # generate client cert
-          /usr/bin/easyrsa --batch --days="$CERT_DAYS" build-client-full "$CLIENT_NAME" nopass || exit 6
+          # generate client cert only when the pki was renewed
+          if [ "$RENEW" = "1" ]
+          then
+            /usr/bin/easyrsa --batch --days="$CERT_DAYS" build-client-full "$CLIENT_NAME" nopass || exit 6
+          fi
 
           # generate client .ovpn-file
-          CA_CRT="$EASYRSA_DIR/pki/ca.crt"
-          CLIENT_CRT="$EASYRSA_DIR/pki/issued/$CLIENT_NAME.crt"
-          CLIENT_KEY="$EASYRSA_DIR/pki/private/$CLIENT_NAME.key"
+          CA_CRT="$PKI_DIR/pki/ca.crt"
+          CLIENT_CRT="$PKI_DIR/pki/issued/$CLIENT_NAME.crt"
+          CLIENT_KEY="$PKI_DIR/pki/private/$CLIENT_NAME.key"
 
           echo "client
           dev tap2
@@ -249,7 +280,7 @@
           ca [inline]
           cert [inline]
           key [inline]
-          cipher AES-256-CBC
+          tls-crypt [inline]
           auth SHA256
           verb 3
           remote-cert-tls server
@@ -257,6 +288,9 @@
           up /etc/openvpn/${VPNNAME}-dev2bridge.sh
           #log /var/log/openvpn-${VPNNAME}.log
 
+          <tls-crypt>
+          $(cat "$TLS_CRYPT_KEY")
+          </tls-crypt>
           <ca>
           $(cat "$CA_CRT")
           </ca>
@@ -271,7 +305,16 @@
         
           CLIENT_HOSTNAME="$CLIENT_HOSTNAME.lan"
           # push to client
-          ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes ${CLIENT_HOSTNAME} "echo OK"
+          ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes ${CLIENT_HOSTNAME} "echo OK" || continue
+          # push only when the generated config differs, so a daily run does
+          # not restart every tunnel
+          LOCAL_SUM=$(md5sum "${CLIENT_NAME}.ovpn" | cut -d' ' -f1)
+          REMOTE_SUM=$(ssh -o BatchMode=yes ${CLIENT_HOSTNAME} "md5sum /etc/openvpn/${CLIENT_NAME}.ovpn 2>/dev/null | cut -d' ' -f1")
+          if [ "$LOCAL_SUM" = "$REMOTE_SUM" ]
+          then
+            echo "client config up to date: ${CLIENT_HOSTNAME}"
+            continue
+          fi
           # copy openvpn client config
           scp -B -O -q "${CLIENT_NAME}.ovpn" /etc/openvpn/tor-dev2bridge.sh ${CLIENT_HOSTNAME}:/etc/openvpn
           scp -B -O -q /etc/hotplug.d/iface/99-openvpn-br-tor ${CLIENT_HOSTNAME}:/etc/hotplug.d/iface/99-openvpn-br-tor
@@ -307,12 +350,15 @@
         done
 
         # use/activate new pki
-        rm -rf ${EASYRSA_DIR_FINAL}.old
-        [ -e "${EASYRSA_DIR_FINAL}" ] && mv ${EASYRSA_DIR_FINAL} ${EASYRSA_DIR_FINAL}.old
-        mv ${EASYRSA_DIR} ${EASYRSA_DIR_FINAL}
-        # restart only this instance: a full service restart also drops the
-        # other VPN tunnels running on this host
-        /etc/init.d/openvpn restart ${VPNNAME}vpn
+        if [ "$RENEW" = "1" ]
+        then
+          rm -rf ${EASYRSA_DIR_FINAL}.old
+          [ -e "${EASYRSA_DIR_FINAL}" ] && mv ${EASYRSA_DIR_FINAL} ${EASYRSA_DIR_FINAL}.old
+          mv ${EASYRSA_DIR} ${EASYRSA_DIR_FINAL}
+          # restart only this instance: a full service restart also drops the
+          # other VPN tunnels running on this host
+          /etc/init.d/openvpn restart ${VPNNAME}vpn
+        fi
         EOF
 
         chmod 500 /etc/scripts/openvpn-tor-easyrsa.sh

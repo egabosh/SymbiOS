@@ -501,7 +501,8 @@ add a missing bool key (playbooks default missing bools to false).
 
 `scripts/symbios-secret.sh` is the generic place for credentials that must be
 kept out of `inventory.yml` and hand-edited env files. It uses `age`
-(X25519/ChaCha20-Poly1305): the identity is
+(hybrid ML-KEM-768 + X25519 with age >= 1.4.0, X25519 + ChaCha20-Poly1305
+otherwise): the identity is
 `<data_root>/.keys/symbios-secret.age.key` (0600, outside the WebUI container
 mounts), the recipient is next to it, and ciphertext lives in
 `<config_dir>/secrets/<name>.age` (0600, directory 0700).
@@ -531,6 +532,14 @@ Contract:
 - `cleanup <file>` shreds a transient file below `<config_dir>`; callers that
   source `symbios-lib.sh` can use `f_secret_get_to_file <name>`, which sets
   `g_secret_file_path` and registers shred-on-exit in the **calling** process.
+- `migrate-pq` re-encrypts a legacy X25519 store to the hybrid post-quantum
+  recipient. `basics.yml` installs the upstream `age` >= 1.4.0 into
+  `/usr/local/bin` when the distro build is older (its `age-keygen` defaults to
+  a hybrid identity), then calls `migrate-pq` on every run. Every ciphertext,
+  including `.age.prev`, is staged and verified before anything is replaced;
+  the old identity is kept as `<identity>.legacy` so old copies stay readable.
+  An already migrated store prints `secret-pq-unchanged`, a non-PQ `age`
+  prints `secret-pq-unavailable`; both are no-ops with exit code 0.
 - Every mutation and every read writes one audit event with the secret **name**
   only (`f_audit_event secret <action> <name>`).
 
@@ -654,7 +663,7 @@ texts opportunistically).
 | Script | Purpose | Usage |
 |--------|---------|-------|
 | `symbios-set-hostname.sh` | Hostname from `base_domain`, idempotent, `--check` mode (template model) | `[--check]` |
-| `symbios-secret.sh` | Central encrypted secret store: age identity in `<data_root>/.keys`, ciphertext in `<config_dir>/secrets`, env-file import/export and event-driven rotation | `init\|put\|get\|show\|list\|status\|rotate\|rollback\|delete\|import-env\|export-env\|cleanup` |
+| `symbios-secret.sh` | Central encrypted secret store: age identity in `<data_root>/.keys`, ciphertext in `<config_dir>/secrets`, env-file import/export and event-driven rotation | `init\|migrate-pq\|put\|get\|show\|list\|status\|rotate\|rollback\|delete\|import-env\|export-env\|cleanup` |
 | `symbios-secrets-list.sh` | JSON store inventory (names and rotation metadata only) for the WebUI | `[--json]` |
 | `symbios-power.sh` | Reboot / shutdown the host (WebUI, exec-modal notice) | `reboot\|shutdown` |
 | `symbios-data-partition.sh` | `/symbios` data partition incl. LUKS setup/mount/rollback and `wipe` (erase a disk for reuse; `--unmount` releases leftover mounts). Label-based explicit mounts (no fstab), exact label match only | `list\|status\|setup\|wipe\|rollback` |

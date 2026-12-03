@@ -446,7 +446,8 @@ Residual exceptions (documented, not fixed here):
 **Status**: Introduced 2026-11-20. Migration of existing secrets is staged.
 
 SymbiOS now has a generic encrypted secret store. `symbios-secret.sh` uses
-`age` (X25519 + ChaCha20-Poly1305, authenticated encryption) with these paths:
+`age` (hybrid ML-KEM-768 + X25519 once age >= 1.4.0 is installed, X25519 +
+ChaCha20-Poly1305 otherwise; authenticated encryption) with these paths:
 
 - identity: `<data_root>/.keys/symbios-secret.age.key` (0600 root, outside the
   WebUI container mounts)
@@ -513,7 +514,24 @@ its rollback copy and metadata so no unlisted credential is left behind.
 The `secret-store` healthcheck validates identity and directory permissions,
 resolves every `secret:` reference from `inventory.yml`, flags stale transient
 plaintext files, and warns about known credential keys that are still stored in
-plaintext. It reports names only, never values.
+plaintext. It reports names only, never values. It also warns when the store
+identity is still X25519 only although the installed `age` supports hybrid
+post-quantum recipients.
+
+Post-quantum recipients: `basics.yml` installs the upstream `age` release
+(>= 1.4.0) into `/usr/local/bin` when the distro build is older, so
+`age-keygen` creates a hybrid ML-KEM-768 + X25519 identity (`age1pq1...`) by
+default. For a store created earlier, `symbios-secret.sh migrate-pq` decrypts
+every ciphertext (including `.age.prev` rollback copies), re-encrypts it to the
+new recipient, verifies the round trip and only then replaces the files. The
+old identity is kept as `symbios-secret.age.key.legacy` so earlier copies and
+external backups remain readable. A store that is still X25519 only with a
+non-PQ `age` reports `secret-pq-unavailable` and stays unchanged.
+
+Residual risk of that fallback: the legacy identity stays on disk for old
+ciphertexts, so an attacker who steals it can still decrypt everything that was
+encrypted before the migration. Delete `symbios-secret.age.key.legacy` once no
+pre-migration backup or copy is needed any more.
 
 The WebUI page under Settings -> Security -> Secrets lists the same names and
 metadata via `symbios-secrets-list.sh`. Its rotate, rollback and delete buttons
@@ -562,6 +580,7 @@ replacement.
 | SSH (ports 22/33) | `mlkem768x25519-sha256` or `sntrup761x25519-sha512@openssh.com` when the installed OpenSSH offers it, `curve25519-sha256` fallback | `ssh-ed25519` host and user keys |
 | SFTP (port 28) | same hybrid preference as SSH, configured explicitly | `ssh-ed25519` host key, LDAP passwords or `sshPublicKey` |
 | Mail (Mailcow: IMAPS 993, SMTPS 465, submission 587) | `X25519MLKEM768` on TLS 1.3, classic curves as fallback | Let's Encrypt certificate, still classical RSA/ECDSA |
+| OpenVPN (OpenWrt LAN/iT/Tor) | static `tls-crypt` key for the control channel; symmetric AES data channel, no PQ component | EasyRSA CA + per-client certificates, renewed by the daily PKI cron |
 
 `curvePreferences` is deliberately unset in the Traefik TLS options: a
 classic-only list overrides Go's hybrid default. SSH and SFTP query `ssh -Q kex`
@@ -578,6 +597,17 @@ helper sets a TLS 1.2 floor and AEAD-only TLS 1.2 suites for Dovecot; TLS 1.3
 ciphersuites and groups stay at the library default. No group is hard-pinned,
 classic curves remain as fallback, and the healthcheck asserts the certificate
 and TLS 1.3 on all three mail ports.
+
+The OpenVPN tunnels on the OpenWrt master (LAN/iT/Tor) are protected with
+`tls-crypt`: a per-tunnel static key generated once authenticates and encrypts
+every control-channel packet, so unauthenticated handshake floods and scans
+never reach the TLS layer and the server name stays out of the clear. The key
+is embedded in each client's `.ovpn` file and is never rotated implicitly - a
+new key would lock every client out until it received a new config. The daily
+PKI cron renews certificates only within the 30-day expiry window (or when a
+configured client has no certificate yet) and pushes client configs only when
+their content actually changed, so steady-state runs do not restart tunnels.
+The data channel stays symmetric AES; OpenVPN adds no post-quantum component.
 
 Disk encryption is unaffected by post-quantum KEX: LUKS2 works with symmetric
 ciphers (`aes-xts-plain64`), unlocked through Argon2id and a SHA-256 digest, so
