@@ -1121,6 +1121,53 @@ Specials (opencode build-first, wordpress `--remove-orphans` via
       include_tasks: ../shared-tasks/compose-recreate.yml
 ```
 
+### `shared-tasks/crowdsec-source.yml` - register CrowdSec log sources
+
+Registers a service's log streams with the CrowdSec engine (opt-in base
+service), same managed-block pattern as the Authelia access_control blocks.
+Each registration writes one block into the engine's `acquis.yaml` (marker
+`CROWDSEC SOURCE <name>`, one YAML document per source) and, when logs live on
+the host, read-only bind mounts into `docker-compose.override.yml` (marker
+`CROWDSEC MOUNT <name>`; the shared `CROWDSEC MOUNTS` skeleton is created
+automatically). The files stay inert until the CrowdSec stack exists, so a
+service can register before `base-services/crowdsec.yml` has run. On
+uninstall, `symbios-uninstall.sh` removes both blocks again via
+`docs.uninstall.crowdsec_sources`.
+
+```yaml
+    # Required vars: crowdsec_source_name (marker suffix, e.g. mailcow),
+    #   crowdsec_sources (list of acquisition docs with engine-internal paths)
+    # Optional vars: crowdsec_mounts (list of full read-only bind mount mappings)
+    - name: Register CrowdSec log sources for mailcow
+      include_tasks: ../shared-tasks/crowdsec-source.yml
+      vars:
+        crowdsec_source_name: mailcow
+        crowdsec_sources:
+          - filenames: [/logs/mailcow/postfix.log]
+            labels: {type: syslog}
+        crowdsec_mounts:
+          - source: /symbios/services/mailcow/log
+            target: /logs/mailcow
+            type: bind
+            read_only: true
+            bind: {create_host_path: false}
+```
+
+The include notifies `Restart CrowdSec stack`, so the caller must define that
+handler (see below) - it fires only when a registration actually changes.
+
+### `shared-tasks/crowdsec-restart.yml` - restart the CrowdSec engine
+
+Recreates the CrowdSec engine after an acquisition or mount change (the engine
+reads `acquis.yaml` only at start and does not hot-reload). Usable as a regular
+task and from `handlers:` via `include_tasks`. Skipped silently when the stack
+is not installed. No vars required.
+
+```yaml
+    - name: Restart CrowdSec stack
+      include_tasks: ../shared-tasks/crowdsec-restart.yml
+```
+
 ---
 
 ## LDAP group-change hooks

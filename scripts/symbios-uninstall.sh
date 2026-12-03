@@ -46,6 +46,13 @@
 #                    ("OIDC nextcloud", "dabo ACCESS CONTROL", ...) removed
 #                    from the Authelia configuration.yml in full mode;
 #                    Authelia is restarted afterwards if something changed
+#   crowdsec_sources - optional list of CrowdSec source names registered by
+#                    shared-tasks/crowdsec-source.yml; in full mode the
+#                    "CROWDSEC SOURCE <name>" block of acquis.yaml and the
+#                    "CROWDSEC MOUNT <name>" block of
+#                    docker-compose.override.yml are removed (the override
+#                    file is deleted when no mount block remains) and the
+#                    engine is recreated afterwards if something changed
 #   service_dir    - optional explicit service dir (default for playbooks
 #                    below services/: $services_root/<name>/); must live
 #                    below the services root
@@ -344,6 +351,128 @@ function f_remove_authelia_blocks {
   return 0
 }
 
+# Remove CrowdSec registrations (by source name) from the engine's acquis.yaml
+# and docker-compose.override.yml. Works on backup copies, validates the YAML
+# results before accepting them and recreates the engine when something was
+# removed (a plain restart would not re-read the changed compose override).
+function f_remove_crowdsec_sources {
+  local f_dir="${g_base_services_root}/crowdsec"
+  local f_acquis="${f_dir}/acquis.yaml"
+  local f_override="${f_dir}/docker-compose.override.yml"
+  local f_name f_changed=0
+  if [[ ! -d "$f_dir" ]]
+  then
+    g_echo_note "CrowdSec directory not found (${f_dir}), skipping source removal"
+    return 0
+  fi
+  # Backup copies stay next to the files; pristine snapshots in /tmp are the
+  # rollback source for the validation step below.
+  local f_snap_acquis="" f_snap_override=""
+  if [[ -f "$f_acquis" ]]
+  then
+    cp -p "$f_acquis" "${f_acquis}.pre-uninstall"
+    f_snap_acquis=$(mktemp) && cp -p "$f_acquis" "$f_snap_acquis"
+  fi
+  if [[ -f "$f_override" ]]
+  then
+    cp -p "$f_override" "${f_override}.pre-uninstall"
+    f_snap_override=$(mktemp) && cp -p "$f_override" "$f_snap_override"
+  fi
+  while IFS= read -r f_name
+  do
+    if [[ -z "$f_name" ]]
+    then
+      continue
+    fi
+    # Source names are plain identifiers like "mailcow"; be defensive.
+    local f_re='^[a-z0-9][a-z0-9-]*$'
+    if [[ ! "$f_name" =~ ${f_re} ]]
+    then
+      g_echo_warn "Skipping suspicious CrowdSec source name: $f_name"
+      continue
+    fi
+    # Drop the two managed blocks by marker; a missing file is fine (the
+    # engine may never have been installed on this host).
+    if [[ -f "$f_acquis" ]]
+    then
+      awk -v b="^# BEGIN ANSIBLE MANAGED BLOCK CROWDSEC SOURCE ${f_name}[[:space:]]*\$" \
+          -v e="^# END ANSIBLE MANAGED BLOCK CROWDSEC SOURCE ${f_name}[[:space:]]*\$" '
+        $0 ~ b {inskip=1; next}
+        $0 ~ e {inskip=0; next}
+        !inskip {print}
+      ' "$f_acquis" > "${f_acquis}.tmp.$$" \
+        && chmod --reference="$f_acquis" "${f_acquis}.tmp.$$" \
+        && mv "${f_acquis}.tmp.$$" "$f_acquis"
+    fi
+    if [[ -f "$f_override" ]]
+    then
+      awk -v b="^# BEGIN ANSIBLE MANAGED BLOCK CROWDSEC MOUNT ${f_name}[[:space:]]*\$" \
+          -v e="^# END ANSIBLE MANAGED BLOCK CROWDSEC MOUNT ${f_name}[[:space:]]*\$" '
+        $0 ~ b {inskip=1; next}
+        $0 ~ e {inskip=0; next}
+        !inskip {print}
+      ' "$f_override" > "${f_override}.tmp.$$" \
+        && chmod --reference="$f_override" "${f_override}.tmp.$$" \
+        && mv "${f_override}.tmp.$$" "$f_override"
+    fi
+  done <<< "$f_crowdsec_sources"
+  # Validate the results before accepting them (acquis.yaml is a
+  # multi-document file; yq parses all documents).
+  local f_valid=1
+  if [[ -n "$f_snap_acquis" ]] && ! cmp -s "$f_acquis" "$f_snap_acquis"
+  then
+    yq eval '.' "$f_acquis" >/dev/null 2>&1 || f_valid=0
+  fi
+  if [[ -n "$f_snap_override" ]] && ! cmp -s "$f_override" "$f_snap_override"
+  then
+    yq eval '.' "$f_override" >/dev/null 2>&1 || f_valid=0
+  fi
+  if [[ "$f_valid" -ne 1 ]]
+  then
+    g_echo_error "CrowdSec configuration invalid after source removal - restoring backups"
+    [[ -n "$f_snap_acquis" ]] && cp -p "$f_snap_acquis" "$f_acquis"
+    [[ -n "$f_snap_override" ]] && cp -p "$f_snap_override" "$f_override"
+    return 1
+  fi
+  if { [[ -n "$f_snap_acquis" ]] && ! cmp -s "$f_acquis" "$f_snap_acquis"; } \
+     || { [[ -n "$f_snap_override" ]] && ! cmp -s "$f_override" "$f_snap_override"; }
+  then
+    f_changed=1
+    g_echo_note "Removed CrowdSec source blocks (backups kept in ${f_dir})"
+  else
+    g_echo_note "No CrowdSec configuration changes made"
+  fi
+  # The override file is a generated artifact: once no service mount block
+  # remains, only the inert skeleton would be left - delete the whole file so
+  # the engine's compose config goes back to exactly what crowdsec.yml wrote.
+  if [[ -f "$f_override" ]] && ! grep -q '^# BEGIN ANSIBLE MANAGED BLOCK CROWDSEC MOUNT ' "$f_override"
+  then
+    rm -f "$f_override"
+    g_echo_note "No CrowdSec mount blocks left, removed ${f_override}"
+  fi
+  # An acquisition file without any source is only possible when the engine
+  # itself was never installed (its base block is gone too) - drop the empty
+  # artifact, crowdsec.yml recreates the file when the engine is deployed.
+  if [[ -f "$f_acquis" && ! -s "$f_acquis" ]]
+  then
+    rm -f "$f_acquis"
+    g_echo_note "Acquisition file empty after removal, removed ${f_acquis}"
+  fi
+  if [[ -n "$f_snap_acquis" ]]; then rm -f "$f_snap_acquis"; fi
+  if [[ -n "$f_snap_override" ]]; then rm -f "$f_snap_override"; fi
+  if [[ "$f_changed" -eq 1 ]] && docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^symbios-base-crowdsec$'
+  then
+    g_echo_note "Recreating the CrowdSec engine to apply the configuration changes"
+    if (cd "$f_dir" && docker compose up -d --force-recreate >/dev/null 2>&1)
+    then
+      g_echo_note "CrowdSec engine recreated"
+    else
+      g_echo_warn "Could not recreate the CrowdSec engine automatically"
+    fi
+  fi
+  return 0
+}
+
 # --- Step 4: Remove Authelia managed blocks (full mode only) ---
 if [[ "$f_mode" == "full" ]]
 then
@@ -357,6 +486,24 @@ then
       # Configuration could not be modified safely - abort the uninstall
       # before anything else gets deleted.
       g_echo_error "Aborting uninstall (Authelia configuration could not be updated safely)"
+      exit 1
+    fi
+  fi
+fi
+
+# --- Step 4b: Remove CrowdSec source registrations (full mode only) ---
+if [[ "$f_mode" == "full" ]]
+then
+  f_crowdsec_sources=$(yq eval '.docs.uninstall.crowdsec_sources[]' "$f_tmp" 2>/dev/null)
+  if [[ -z "$f_crowdsec_sources" ]]
+  then
+    g_echo_note "No CrowdSec sources defined, skipping source removal"
+  else
+    if ! f_remove_crowdsec_sources
+    then
+      # Configuration could not be modified safely - abort the uninstall
+      # before anything else gets deleted.
+      g_echo_error "Aborting uninstall (CrowdSec configuration could not be updated safely)"
       exit 1
     fi
   fi

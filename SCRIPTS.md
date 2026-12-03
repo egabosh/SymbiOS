@@ -812,6 +812,7 @@ texts opportunistically).
 | `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe | `[-s subject] [-m mail] ...`, stdin |
 | `symbios-auth-report.sh` | Central auth-failure reporter for the auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action (CrowdSec bans) | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
 | `symbios-ssh-log-forward.sh` | Mirrors sshd journal entries as classic syslog lines into a log file on the encrypted data volume (CrowdSec input, replaces the fail2ban journal jail); runs with `LC_ALL=C`, self-rotates at 10 MiB | `[log-file]` |
+| `symbios-mailcow-log-forward.sh` | Mirrors the stdout of Mailcow's postfix and dovecot containers as classic syslog lines into log files on the encrypted data volume (CrowdSec input, registered via shared-tasks/crowdsec-source.yml); resumes at the persisted per-container offset after restarts, self-rotates each file at 10 MiB | `[log-dir]` |
 | `symbios-feature-apply.sh` | Feature executor (plugin.yml params -> playbook) | `<service> <feature>` |
 | `symbios-feature-detect.sh` | Feature param detect script (`{value,label}` JSON) | `<service> <feature> <param>` |
 | `symbios-boot-unlock/` | Pre-mount boot-unlock helpers (3 files; hardcode paths by design) | boot-time only |

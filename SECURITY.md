@@ -206,7 +206,7 @@ token, cookie or raw log line.
 ## Auth Attack Handling (CrowdSec)
 
 CrowdSec replaces fail2ban entirely (`base-services/crowdsec.yml`, opt-in).
-The engine runs in a container and consumes four log sources from the
+The engine runs in a container and consumes six log sources from the
 encrypted data volume, so security-relevant logs never touch the rootfs:
 
 - Traefik JSON access log with the `crowdsecurity/traefik` collection (bad
@@ -224,6 +224,24 @@ encrypted data volume, so security-relevant logs never touch the rootfs:
   entrypoint prefixes the RFC 3164 envelope (timestamp, host, `sshd[pid]`)
   and strips the CR - without it neither grok matches and every line would
   be counted as unparsed
+- Mailcow postfix and dovecot containers: `symbios-mailcow-log-forward.sh`
+  mirrors both stdout streams (already classic syslog lines) into
+  `/symbios/services/mailcow/log/{postfix,dovecot}.log`, parsed with the
+  official `crowdsecurity/postfix` and `crowdsecurity/dovecot` collections
+  (SASL brute force, relay abuse, non-SMTP scanning). The forwarder strips
+  the `[pid]` part of the program field because the syslog grok pattern
+  must match `<prog>:` directly; on hosts without Mailcow it stays in a
+  quiet retry loop and is inert
+
+Services with their own log streams register them declaratively through
+`shared-tasks/crowdsec-source.yml`: each registration writes its own managed
+block into the engine's `acquis.yaml` (log files plus parser label) and, when
+the logs live on the host, a read-only bind mount into the engine via
+`docker-compose.override.yml`. Registration files stay inert until the
+CrowdSec stack exists, so a service can register before the engine is
+installed. On uninstall (`symbios-uninstall.sh`, full mode) the names listed
+in the playbook's `docs.uninstall.crowdsec_sources` remove those blocks again;
+the log files themselves are kept.
 
 The playbooks also delete the legacy copies of these logs from the rootfs
 (`/var/log/sshd.log*`, `/var/log/authelia`, `/var/log/sftpaccess.log*`,

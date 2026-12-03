@@ -1,0 +1,87 @@
+# Shared task: register a service's log sources with the CrowdSec engine.
+#
+# The engine reads one acquisition file and tails its log directories from
+# the encrypted data volume. Every registrant contributes two managed blocks
+# below <base_services_root>/crowdsec/ (same pattern as the Authelia
+# access_control blocks):
+#   1. acquis.yaml - one YAML document per source under the marker
+#      "CROWDSEC SOURCE <name>". Every block opens with a "---" document
+#      separator, so the managed blocks coexist in this multi-document file
+#      no matter which one was written first.
+#   2. docker-compose.override.yml - read-only bind mounts for the log
+#      directories under the marker "CROWDSEC MOUNT <name>", inserted after
+#      the shared "CROWDSEC MOUNTS" skeleton so all registrants share one
+#      volumes list. Docker Compose merges the override file automatically,
+#      so the main compose file is never re-rendered for a registration.
+#
+# symbios-uninstall.sh removes both blocks by marker in full mode
+# (docs.uninstall.crowdsec_sources: [<name>]) and recreates the engine when
+# it is running, so no dead mount survives an uninstall.
+#
+# Required vars:  crowdsec_source_name (marker suffix, e.g. "mailcow"),
+#   crowdsec_sources (list of acquisition documents, i.e. dicts with
+#   "filenames" (engine-internal paths) and "labels", rendered verbatim)
+# Optional vars:  crowdsec_mounts (list of full read-only bind mount mappings
+#   for the engine container - source, target, type, read_only, bind; the
+#   source directories are ensured so create_host_path: false never breaks
+#   the engine start)
+
+- name: Ensure CrowdSec log directories for {{ crowdsec_source_name }}
+  ansible.builtin.file:
+    path: "{{ item.source }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ crowdsec_mounts | default([]) }}"
+
+- name: Register CrowdSec log sources for {{ crowdsec_source_name }}
+  ansible.builtin.blockinfile:
+    path: "{{ base_services_root }}/crowdsec/acquis.yaml"
+    create: yes
+    mode: "0644"
+    owner: root
+    group: root
+    marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC SOURCE {{ crowdsec_source_name }}"
+    backup: yes
+    validate: /usr/local/bin/yq e '.' %s
+    # One acquisition document per source, separated by "---". The block
+    # itself starts with "---" so it opens a new YAML document no matter
+    # which managed block was written first in the file.
+    block: "{{ ('---\n' ~ (crowdsec_sources | map('to_yaml') | join('\n---\n'))) if crowdsec_sources | length > 0 else '' }}"
+  notify: Restart CrowdSec stack
+
+# The skeleton owns the services/crowdsec/volumes mapping; the per-service
+# blocks below append list items to it. It is written here (not in
+# crowdsec.yml) so a service can register before the CrowdSec playbook has
+# ever run - the file simply stays inert until the engine exists.
+- name: Ensure CrowdSec mount skeleton in compose override
+  ansible.builtin.blockinfile:
+    path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
+    create: yes
+    mode: "0644"
+    owner: root
+    group: root
+    marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC MOUNTS"
+    backup: yes
+    validate: /usr/local/bin/yq e '.' %s
+    block: |
+      services:
+        crowdsec:
+          volumes:
+  when: crowdsec_mounts | default([]) | length > 0
+
+- name: Register CrowdSec log mounts for {{ crowdsec_source_name }}
+  ansible.builtin.blockinfile:
+    path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC MOUNT {{ crowdsec_source_name }}"
+    insertafter: "^# END ANSIBLE MANAGED BLOCK CROWDSEC MOUNTS$"
+    backup: yes
+    validate: /usr/local/bin/yq e '.' %s
+    # The whole list renders as one YAML sequence (keys sorted, nested dicts
+    # in flow style), indented six spaces so the items land inside the
+    # skeleton's volumes list; create_host_path: false fails loudly on a
+    # missing source instead of starting against an auto-created empty dir.
+    block: "{{ (crowdsec_mounts | to_yaml) | trim | indent(6, true) }}"
+  when: crowdsec_mounts | default([]) | length > 0
+  notify: Restart CrowdSec stack

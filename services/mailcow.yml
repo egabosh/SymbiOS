@@ -69,8 +69,14 @@
 #       - /symbios/runchecks.d/symbios-healthcheck-mailcow.check
 #       - /symbios/autoupdate.d/mailcow.update
 #       - /symbios/backup.d/mailcow.backup
+#       - /usr/local/sbin/symbios-mailcow-log-forward.sh
+#       - /etc/systemd/system/symbios-mailcow-log-forward.service
+#     commands:
+#       - systemctl stop symbios-mailcow-log-forward.service
 #     ldap_groups: []
 #     authelia_blocks: []
+#     crowdsec_sources:
+#       - mailcow
 #   actions:
 #     start: docker compose -f /symbios/services/mailcow/docker-compose.yml up -d
 #     stop: docker compose -f /symbios/services/mailcow/docker-compose.yml down
@@ -665,6 +671,86 @@
       vars:
         ufw_port: '4190'
 
+    # --- CrowdSec log source (registration model) ---
+    # Mailcow's postfix and dovecot containers emit classic syslog lines to
+    # stdout. The forwarder below mirrors those streams onto the encrypted
+    # data volume; the shared task registers the resulting files with the
+    # CrowdSec engine - one acquisition document per file in acquis.yaml
+    # plus a read-only bind mount of the log dir in
+    # docker-compose.override.yml (merged by Compose automatically). Both
+    # blocks are removed by marker on uninstall
+    # (docs.uninstall.crowdsec_sources), so no Mailcow trace survives there.
+
+    - name: Register Mailcow log sources with CrowdSec
+      ansible.builtin.include_tasks: ../shared-tasks/crowdsec-source.yml
+      vars:
+        crowdsec_source_name: mailcow
+        crowdsec_sources:
+          # The crowdsecurity/postfix parsers key on the program field, so
+          # they stay inert for the other "syslog" sources of the engine.
+          - filenames:
+              - /logs/mailcow/postfix.log
+            labels:
+              type: syslog
+          # Same for the dovecot container (IMAP/POP3/SIEVE logins), parsed
+          # by the crowdsecurity/dovecot collection.
+          - filenames:
+              - /logs/mailcow/dovecot.log
+            labels:
+              type: syslog
+        crowdsec_mounts:
+          - source: "{{ mailcow_root }}/log"
+            target: /logs/mailcow
+            type: bind
+            read_only: true
+            bind:
+              create_host_path: false
+
+    # The forwarder follows the two pinned Mailcow containers and mirrors
+    # their syslog-format stdout onto the data volume. It is deployed like
+    # the ssh forwarder (rootfs helper, after-mount start) and stays in a
+    # quiet retry loop while the containers are not running, so no install
+    # detection is needed: restarting Mailcow switches it on by itself.
+    - name: Deploy Mailcow log forwarder (rootfs)
+      ansible.builtin.copy:
+        src: "{{ git_root }}/scripts/symbios-mailcow-log-forward.sh"
+        dest: /usr/local/sbin/symbios-mailcow-log-forward.sh
+        mode: "0755"
+        owner: root
+        group: root
+
+    - name: Deploy Mailcow log forwarder service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/symbios-mailcow-log-forward.service
+        mode: "0644"
+        owner: root
+        group: root
+        content: |
+          [Unit]
+          Description=Forward Mailcow container logs to the encrypted data volume
+          After=docker.service
+
+          [Service]
+          Type=simple
+          ExecStart=/usr/local/sbin/symbios-mailcow-log-forward.sh {{ mailcow_root }}/log
+          Restart=always
+          RestartSec=5
+
+          # Install section only exists so the shared after-mount registration
+          # can disable the unit deterministically: systemd reports a static
+          # unit as neither enabled nor disabled, which would show the
+          # playbook as changed on every run. The unit is never enabled by
+          # SymbiOS itself - symbios-after-mount.sh starts it post-mount.
+          [Install]
+          WantedBy=multi-user.target
+      notify:
+      - Reload systemd unit definitions
+
+    - name: Register Mailcow log forwarder for after-mount start
+      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      vars:
+        after_mount_unit: symbios-mailcow-log-forward.service
+
     # Mailcow backup module. Uses mailcow's own backup_and_restore.sh which
     # dumps the MySQL database, redis and crypto keys into g_backupdir
     # (set by scripts/backup.sh to ${backup_root}/db).
@@ -801,3 +887,14 @@
     - name: Restart unbound
       ansible.builtin.shell: docker restart $(docker ps -qaf name=unbound-mailcow)
       changed_when: false
+
+    # The forwarder unit is deployed above; reload so systemd sees it.
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    # Notified by shared-tasks/crowdsec-source.yml when an acquisition or
+    # mount block actually changed (the engine reads acquis.yaml at start
+    # only). Skipped silently on hosts without the CrowdSec stack.
+    - name: Restart CrowdSec stack
+      include_tasks: ../shared-tasks/crowdsec-restart.yml

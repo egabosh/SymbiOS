@@ -26,7 +26,9 @@
 #     Opt-in CrowdSec stack that replaces fail2ban. Runs the Security Engine
 #     and a community web UI in containers, with Authelia OIDC login and LDAP
 #     group based roles. The engine consumes the Traefik, Authelia, sshd and
-#     SFTP logs from the encrypted data volume; symbios-crowdsec-bouncer.sh
+#     SFTP logs from the encrypted data volume; services with their own log
+#     streams (for example Mailcow) register further sources and engine
+#     mounts through shared-tasks/crowdsec-source.yml. symbios-crowdsec-bouncer.sh
 #     polls active ban decisions every 15 seconds and reconciles them as UFW
 #     deny rules plus DOCKER-USER drops (the same mechanisms fail2ban used).
 #     symbios-crowdsec-allowlist.sh keeps the "local-lan" LAPI allowlist in
@@ -134,19 +136,24 @@
         - { path: "webui-data", owner: "1000", group: "1000", mode: "0770" }
 
     # --- Engine and web UI configuration ---
+    # The file is 0644 (not 0444) because service playbooks append their own
+    # managed blocks to it via shared-tasks/crowdsec-source.yml.
     - name: Deploy CrowdSec acquisition configuration
       ansible.builtin.blockinfile:
         path: "{{ crowdsec_dir }}/acquis.yaml"
         create: yes
-        mode: "0444"
+        mode: "0644"
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         backup: yes
         validate: /usr/local/bin/yq e '.' %s
         block: |
+          ---
           # Traefik is the public ingress; the official parser expects the
-          # label value "traefik" to route these JSON lines.
+          # label value "traefik" to route these JSON lines. Services with
+          # their own log streams register further documents through
+          # shared-tasks/crowdsec-source.yml (marker "CROWDSEC SOURCE ...").
           filenames:
             - /logs/traefik/access.log
           labels:
@@ -197,7 +204,10 @@
               environment:
                 # crowdsecurity/sshd adds the syslog raw parser plus the sshd
                 # s01 parsers and the ssh-bf scenarios for both ssh sources.
-                COLLECTIONS: "crowdsecurity/traefik LePresidente/authelia crowdsecurity/sshd"
+                # The postfix and dovecot collections parse the Mailcow log
+                # streams under the same "syslog" label (they key on the
+                # program field) and stay inert on hosts without Mailcow.
+                COLLECTIONS: "crowdsecurity/traefik LePresidente/authelia crowdsecurity/sshd crowdsecurity/postfix crowdsecurity/dovecot"
                 PARSERS: "crowdsecurity/whitelists"
                 DISABLE_ONLINE_API: "true"
                 NO_HUB_UPGRADE: "true"
@@ -224,6 +234,10 @@
                   read_only: true
                   bind:
                     create_host_path: false
+                # Services with their own log streams (for example Mailcow)
+                # register engine mounts in docker-compose.override.yml via
+                # shared-tasks/crowdsec-source.yml; Compose merges that file
+                # automatically, so this file stays untouched by them.
                 - ./acquis.yaml:/etc/crowdsec/acquis.yaml:ro
                 - crowdsec_config:/etc/crowdsec
                 - crowdsec_data:/var/lib/crowdsec/data
@@ -342,7 +356,9 @@
     # --- Compose lifecycle ---
     # The ssh and sftp log sources are owned by hardening.yml and
     # sftp-share.yml; ensure them here as well so the engine mounts resolve
-    # on hosts where one of those playbooks has not run yet.
+    # on hosts where one of those playbooks has not run yet. Service-owned
+    # sources (for example Mailcow) are ensured by their own playbooks via
+    # shared-tasks/crowdsec-source.yml.
     - name: Ensure log source directories exist
       ansible.builtin.file:
         path: "{{ item }}"
