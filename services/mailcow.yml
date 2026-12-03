@@ -311,8 +311,9 @@
           FTS_PROCS=1
           ALLOW_ADMIN_EMAIL_LOGIN=y
           USE_WATCHDOG=y
-          # mailcow's netfilter owns the blocking; its ban notices are the
-          # mail-side counterpart to the central mailcow-auth audit check.
+          # mailcow's netfilter owns the blocking; its ban notices stay on
+          # for visibility in mailcow itself (CrowdSec already alerts and
+          # bans from the same logs host-side).
           WATCHDOG_NOTIFY_BAN=y
           WATCHDOG_NOTIFY_START=y
           WATCHDOG_EXTERNAL_CHECKS=n

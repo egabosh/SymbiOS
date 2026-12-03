@@ -294,7 +294,7 @@ in the SSO-protected CrowdSec web UI (`https://crowdsec.<base_domain>`).
 healthchecks call it with `--audit-only`. It writes one
 `security/auth-failure` audit event and, unless called with `--audit-only`,
 one notification per source and address per 15 minutes. The healthchecks that
-call it (`sftp-auth`, `mailcow-auth` and the account-spread branch of
+call it (`sftp-auth` and the account-spread branch of
 `auth-patterns`) use `--audit-only`: they share the audit trail but keep
 their existing flap-protected notification, so one event never produces two
 alerts.
@@ -315,8 +315,8 @@ Coverage is deliberately narrow and stated openly:
   per `Remote-User` and reports account spread. This is a request pattern,
   not proof of a credential attack
 - mailcow: its own netfilter/Watchdog blocks SMTP/IMAP credential attacks;
-  ban notices are enabled and the `mailcow-auth` healthcheck adds the failure
-  to the central audit trail. No second host mechanism duplicates the blocking
+  CrowdSec parses the same logs via the `crowdsecurity/postfix` collection
+  and bans bursty attackers. No second host mechanism duplicates the blocking
 - other services: no usable authentication failure log source today; they are
   not silently claimed as covered
 
