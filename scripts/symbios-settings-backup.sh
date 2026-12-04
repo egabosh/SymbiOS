@@ -29,7 +29,7 @@ Commands:
                                   backup_exclude one extra pattern per line;
                                   or a JSON object with --json)
   set [--host H --port P --user U --path P
-       --enabled true|false --exclude-stdin
+       --enabled true|false --exclude-stdin --max-runtime N
        --keep-daily N --keep-weekly N --keep-monthly N
        --servers '<json>'] [--check]
                                    Validate and write to inventory.yml.
@@ -45,6 +45,9 @@ Commands:
                                    --keep-* set the restic retention of the
                                    primary target (non-negative integers,
                                    0 = disabled, default 7/4/9999).
+                                   --max-runtime sets the nightly backup time
+                                   budget in seconds (0 = no limit, default
+                                   21600); updates start after it expires.
                                    --servers replaces the list of additional
                                    backup servers (JSON array of objects with
                                    name,host,port,user,path,keep_daily,
@@ -123,6 +126,9 @@ then
   {"name": "backup_enabled", "type": "bool", "label": "Nightly backup",
    "required": true, "default": false, "secret": false,
    "note": "The backup job only runs when this is switched on."},
+  {"name": "backup_max_runtime", "type": "number", "label": "Backup time budget (seconds)",
+   "required": false, "default": "21600", "secret": false,
+   "note": "Maximum runtime of the nightly backup phase. 0 = no limit. A timeout stops restic cleanly so the update phase still runs."},
   {"name": "backup_keep_daily", "type": "number", "label": "Keep daily snapshots",
    "required": false, "default": "7", "secret": false},
   {"name": "backup_keep_weekly", "type": "number", "label": "Keep weekly snapshots",
@@ -142,6 +148,7 @@ f_cur_port="$(f_symbios_var backup_server_port "22")"
 f_cur_user="$(f_symbios_var backup_server_user "root")"
 f_cur_path="$(f_symbios_var backup_server_path "")"
 f_cur_enabled="$(f_symbios_var backup_enabled "false")"
+f_cur_max_runtime="$(f_symbios_var backup_max_runtime "21600")"
 if [[ "${f_cur_enabled}" == "True" || "${f_cur_enabled}" == "true" ]]
 then
   f_cur_enabled="true"
@@ -163,13 +170,14 @@ then
   if [[ "${1:-}" == "--json" ]]
   then
     f_cur_name="$(f_symbios_var backup_server_name "")"
-    printf '{"backup_server_host": %s, "backup_server_port": %s, "backup_server_user": %s, "backup_server_path": %s, "backup_server_name": %s, "backup_enabled": %s, "backup_exclude": %s, "backup_servers": %s, "backup_keep_daily": %s, "backup_keep_weekly": %s, "backup_keep_monthly": %s}\n' \
+    printf '{"backup_server_host": %s, "backup_server_port": %s, "backup_server_user": %s, "backup_server_path": %s, "backup_server_name": %s, "backup_enabled": %s, "backup_max_runtime": %s, "backup_exclude": %s, "backup_servers": %s, "backup_keep_daily": %s, "backup_keep_weekly": %s, "backup_keep_monthly": %s}\n' \
       "$(printf '%s' "${f_cur_host}" | f_json_escape)" \
       "$(printf '%s' "${f_cur_port}" | f_json_escape)" \
       "$(printf '%s' "${f_cur_user}" | f_json_escape)" \
       "$(printf '%s' "${f_cur_path}" | f_json_escape)" \
       "$(printf '%s' "${f_cur_name}" | f_json_escape)" \
       "${f_cur_enabled}" \
+      "$(printf '%s' "${f_cur_max_runtime}" | f_json_escape)" \
       "${f_cur_excludes_json}" \
       "${f_cur_servers_json}" \
       "$(printf '%s' "${f_cur_keep_daily}" | f_json_escape)" \
@@ -186,6 +194,7 @@ then
   echo "backup_server_user=${f_cur_user}"
   echo "backup_server_path=${f_cur_path}"
   echo "backup_enabled=${f_cur_enabled}"
+  echo "backup_max_runtime=${f_cur_max_runtime}"
   echo "backup_keep_daily=${f_cur_keep_daily}"
   echo "backup_keep_weekly=${f_cur_keep_weekly}"
   echo "backup_keep_monthly=${f_cur_keep_monthly}"
@@ -202,6 +211,7 @@ f_new_user=""
 f_new_path=""
 f_new_name=""
 f_new_enabled=""
+f_new_max_runtime=""
 f_new_keep_daily=""
 f_new_keep_weekly=""
 f_new_keep_monthly=""
@@ -212,6 +222,7 @@ f_given_user="no"
 f_given_path="no"
 f_given_name="no"
 f_given_enabled="no"
+f_given_max_runtime="no"
 f_given_keep_daily="no"
 f_given_keep_weekly="no"
 f_given_keep_monthly="no"
@@ -258,6 +269,12 @@ do
       f_given_enabled="yes"
       shift 2
       ;;
+    --max-runtime)
+      [[ $# -ge 2 ]] || f_ss_fail_usage
+      f_new_max_runtime="$2"
+      f_given_max_runtime="yes"
+      shift 2
+      ;;
     --keep-daily)
       [[ $# -ge 2 ]] || f_ss_fail_usage
       f_new_keep_daily="$2"
@@ -287,7 +304,7 @@ do
       # backup_exclude arrives as a newline string, split like the
       # --exclude-stdin textarea lines.
       f_json="$(cat)"
-      for f_field in backup_server_host backup_server_port backup_server_user backup_server_path backup_enabled backup_exclude
+      for f_field in backup_server_host backup_server_port backup_server_user backup_server_path backup_enabled backup_max_runtime backup_exclude
       do
         [[ "${f_json}" == *'"'"${f_field}"'"'* ]] || continue
         if [[ "${f_field}" == "backup_exclude" ]]
@@ -317,6 +334,19 @@ do
           continue
         fi
         f_val="$(f_json_get "${f_json}" "${f_field}")" || f_val=""
+        # Numbers arrive unquoted - the generic string getter skips them.
+        if [[ "${f_field}" == "backup_max_runtime" ]]
+        then
+          f_number="$(grep -o "\"${f_field}\"[[:space:]]*:[[:space:]]*[^,}]*" <<< "${f_json}" | head -1)"
+          f_number="${f_number##*:}"
+          f_number="${f_number#"${f_number%%[![:space:]]*}"}"
+          f_number="${f_number%"${f_number##*[![:space:]]}"}"
+          f_number="${f_number%\"}"
+          f_number="${f_number#\"}"
+          f_new_max_runtime="${f_number}"
+          f_given_max_runtime="yes"
+          continue
+        fi
         # Booleans arrive unquoted - match generously.
         if [[ "${f_field}" == "backup_enabled" ]]
         then
@@ -393,7 +423,7 @@ done
 
 if [[ "${f_given_host}" == "no" && "${f_given_port}" == "no" \
    && "${f_given_user}" == "no" && "${f_given_path}" == "no" \
-   && "${f_given_enabled}" == "no" \
+   && "${f_given_enabled}" == "no" && "${f_given_max_runtime}" == "no" \
    && "${f_given_excludes}" == "no" && "${f_given_keep_daily}" == "no" \
    && "${f_given_keep_weekly}" == "no" && "${f_given_keep_monthly}" == "no" \
    && "${f_given_servers}" == "no" ]]
@@ -408,6 +438,12 @@ fi
 [[ "${f_given_user}" == "no" ]] && f_new_user="${f_cur_user}"
 [[ "${f_given_path}" == "no" ]] && f_new_path="${f_cur_path}"
 [[ "${f_given_enabled}" == "no" ]] && f_new_enabled="${f_cur_enabled}"
+if [[ "${f_given_max_runtime}" == "no" ]]
+then
+  f_new_max_runtime="${f_cur_max_runtime}"
+  # An empty or broken stored value must not reach the merge arithmetic.
+  [[ "${f_new_max_runtime}" =~ ^[0-9]+$ ]] || f_new_max_runtime=21600
+fi
 # Without these the omitted retention would fall back to the defaults in the
 # unified-list builder (7/4/9999) and a single-field set would silently reset
 # the stored retention.
@@ -448,6 +484,14 @@ case "${f_new_enabled,,}" in
     f_ss_fail_validation "Invalid --enabled value: ${f_new_enabled} (expected true|false)"
     ;;
 esac
+
+# Nightly backup time budget: seconds, 0 = unlimited, at most seven days.
+if [[ "${f_given_max_runtime}" == "yes" ]] \
+  && { ! [[ "${f_new_max_runtime}" =~ ^[0-9]+$ ]] \
+       || [[ "10#${f_new_max_runtime}" -gt 604800 ]]; }
+then
+  f_ss_fail_validation "Invalid --max-runtime: ${f_new_max_runtime} (expected 0-604800 seconds)"
+fi
 
 # Retention values: non-negative integers (0 disables that level).
 if [[ "${f_given_keep_daily}" == "yes" ]] \
@@ -595,9 +639,10 @@ fi
 
 # "backup_encryption": null removes the retired key from inventories that
 # still carry it (rsync-era toggle; restic repositories are always encrypted).
-f_merge="$(printf '{"backup_servers": %s, "backup_enabled": %s, "backup_encryption": null, %s' \
+f_merge="$(printf '{"backup_servers": %s, "backup_enabled": %s, "backup_max_runtime": %s, "backup_encryption": null, %s' \
   "${f_unified_json}" \
   "${f_new_enabled}" \
+  "$((10#${f_new_max_runtime}))" \
   "${f_legacy_frag}")"
 
 if [[ "${f_given_excludes}" == "yes" ]]

@@ -72,6 +72,7 @@ Slug: `backup`
 | `backup_server_user` | text | SSH user |  |  |  | root |  |
 | `backup_server_path` | text | Target path |  |  |  |  |  |
 | `backup_enabled` | bool | Nightly backup |  |  | yes | false |  |
+| `backup_max_runtime` | number | Backup time budget (seconds) |  |  |  | 21600 |  |
 | `backup_keep_daily` | number | Keep daily snapshots |  |  |  | 7 |  |
 | `backup_keep_weekly` | number | Keep weekly snapshots |  |  |  | 4 |  |
 | `backup_keep_monthly` | number | Keep monthly snapshots |  |  |  | 9999 |  |

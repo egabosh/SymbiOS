@@ -34,6 +34,8 @@ Usage: $(basename "$0") [--only <pb1> <pb2> ...] [--force]
 Re-run installed playbooks. Reads the state file managed by symbios-state.sh
 and re-executes every registered playbook. Designed to run in the
 background (nohup) so the WebUI does not block. Logs to <log>/reapply.log.
+The SFTP receiver playbook is skipped while a backup is writing into this
+host and is remembered for the next SymbiOS update.
 
 Options:
   --only <pb1> <pb2> ...    re-run only the given playbooks (must be
@@ -252,6 +254,17 @@ do
 
   f_log "RUN [$g_count/$g_total] $g_playbook"
   f_status_write "running:${g_count}/${g_total} ${g_playbook}" running "${g_count}/${g_total}" "$g_playbook" ""
+
+  # Recreating the receiving SFTP server would cut a long-lived backup
+  # upload. Defer the playbook instead; the next update retries it even
+  # without a new commit.
+  if f_backup_receiver_playbook "$g_playbook" && f_backup_incoming
+  then
+    f_log "SKIP [$g_count/$g_total] $g_playbook - backup into this host is running"
+    g_echo_note "SKIP: $g_playbook - a backup into this host is running (deferred)"
+    f_defer_playbook "$g_playbook"
+    continue
+  fi
 
   g_tmp_log=$(mktemp)
   ansible-playbook --connection=local \

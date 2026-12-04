@@ -648,11 +648,11 @@ texts opportunistically).
 | `symbios-exec.sh` | SSH exec gateway: audit-logs and runs WebUI host commands | `<command>` |
 | `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` (`--tags <tags>` narrows to tagged tasks) |
 | `symbios-external-params-validate.sh` | Reject shell-unsafe parameter values (JSON on stdin) before saving or running external playbooks | `--json-stdin` |
-| `symbios-reapply.sh` | Re-run installed playbooks in background (from state file) | `[--only [--force] <playbook> ...]` |
+| `symbios-reapply.sh` | Re-run installed playbooks in background (from state file); skips `services/sftp-share.yml` while a backup writes into this host and defers it to the next update | `[--only [--force] <playbook> ...]` |
 | `symbios-run-detached.sh` | Detached host jobs pollable by the WebUI | `start\|poll\|... <job-id> <command>` |
 | `symbios-state.sh` | `installed-playbooks.yml` state file manager | `set\|unset\|list\|is-installed <path>` |
 | `symbios-uninstall.sh` | Uninstall a service (full wipe or program-only, per `# docs:` block) | `<playbook> full\|program` |
-| `symbios-update.sh` | Git pull + run changed installed playbooks and base playbooks newly added to `install.sh` (once) | no args |
+| `symbios-update.sh` | Git pull + run changed installed playbooks and base playbooks newly added to `install.sh` (once); retries playbooks deferred because a backup was running | no args |
 | `symbios-settings-new.sh` | Scaffold a new settings CLI script + registry snippet | `<slug>` |
 | `symbios-settings-check.sh` | Convention checks (static repo greps incl. base-service `install.sh` coverage / live contract) | `[--static [ROOT] \| [slug]]` |
 | `symbios-playbooks-for-vars.sh` | Resolve consuming playbooks for inventory keys (reads `uses_vars`, filters by install status, orders base-services then services) | `<VAR ...> \| --all` |
@@ -717,10 +717,10 @@ texts opportunistically).
 
 | Script | Purpose | Usage |
 |--------|---------|-------|
-| `symbios-maintenance.sh` | Maintenance dispatcher: backup first, then updates (single cron entry) | no args |
+| `symbios-maintenance.sh` | Maintenance dispatcher: backup first (bounded by `backup_max_runtime`, restic stopped with SIGTERM when it expires), then updates (single cron entry) | no args |
 | `backup.sh` | Backup dispatcher (runs `backup.d/*.backup`) | no args |
 | `backup.d/` | 3 backup modules (docker DBs, LDAP, OpenWrt configs) | via `backup.sh` |
-| `symbios-backup.sh` | Backup engine: restic snapshot, local or SFTP targets | `backup` (default, cron), `get-restic-password`, `gen-restic-password` |
+| `symbios-backup.sh` | Backup engine: restic snapshot, local or SFTP targets; writes the run status, handles HUP/TERM | `backup` (default, cron), `status`, `get-restic-password`, `gen-restic-password` |
 | `symbios-backup-list.sh` | Backup snapshots as JSON (WebUI backup page) | no args |
 | `symbios-backup-delete.sh` | Delete snapshots in the local and all remote repositories (JSON plan without `--yes`) | `delete <YYYY-MM-DD> [--yes]`, `all [--yes]` |
 | `symbios-restore.sh` | Per-service or full restore with `plan` dry-run | `plan\|restore <date> [service\|--full] [--yes]` |
@@ -832,7 +832,7 @@ texts opportunistically).
 
 | File | Purpose |
 |------|---------|
-| `symbios-lib.sh` | Central config: `g_*` paths from `inventory.yml`, `f_symbios_var` (read), `f_symbios_var_set` (write via `symbios-inventory.py`), `f_no_args` (reject stray arguments, exit 2), JSON/LDAP/Traefik helpers. `f_write_secret_file` writes a transient 0600 secret file (no trailing newline) and registers it for shredding on exit; `f_symbios_ldap_init` uses it for host-side `ldap* -y` binds. Call `f_write_secret_file` directly, never inside `$(...)`. |
+| `symbios-lib.sh` | Central config: `g_*` paths from `inventory.yml`, `f_symbios_var` (read), `f_symbios_var_set` (write via `symbios-inventory.py`), `f_no_args` (reject stray arguments, exit 2), JSON/LDAP/Traefik helpers. `f_write_secret_file` writes a transient 0600 secret file (no trailing newline) and registers it for shredding on exit; `f_symbios_ldap_init` uses it for host-side `ldap* -y` binds. Call `f_write_secret_file` directly, never inside `$(...)`. `f_backup_incoming` detects a restic client writing into this host, `f_backup_receiver_playbook` names the SFTP receiver playbook, `f_defer_playbook`/`f_deferred_playbooks`/`f_clear_deferred_playbooks` keep skipped playbooks for the next update. |
 | `symbios-settings-lib.sh` | Shared settings plumbing: `f_ss_fail_*` (exit 0/2/1), `f_ss_parse_bool`, `f_ss_require_url/single_line`, `f_ss_merge_add`, `f_ss_merge`, `f_ss_result` (merge + state token), `f_ss_playbooks_for_vars` / `f_ss_apply` / `f_ss_apply_cmd` (`apply` subcommand from `f_managed_vars`). Sourced by every `symbios-settings-*.sh` after `symbios-lib.sh` |
 | `symbios-backup-lib.sh` | Shared backup/restore helpers (sourced by `backup.sh`, `restore.sh`, ...) |
 | `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers | sourced by `symbios-media-*.sh` |

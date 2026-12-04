@@ -9,7 +9,9 @@ Usage: $(basename "$0")
 
 SymbiOS maintenance dispatcher. No arguments - this is the cron entry point.
 
-  1. Runs backup.sh when backup_enabled is true (Settings -> Backup).
+  1. Runs backup.sh when backup_enabled is true (Settings -> Backup). The
+     nightly run is bounded by backup_max_runtime (seconds, default 21600;
+     0 = no limit) so a stalled remote target cannot starve the updates.
   2. Runs autoupdate.sh with all update modules (OS, Docker, SymbiOS, ...).
 
 A shared lock keeps manual backup.sh / autoupdate.sh runs from overlapping
@@ -105,11 +107,43 @@ fi
 
 g_maintenance_rc=0
 
+# A backup to a slow or broken remote target can run for days. Without a
+# budget it holds the shared maintenance lock and starves every update module
+# (including the Nextcloud lock cleanup). 0 keeps the old unlimited behavior.
+g_backup_max_runtime="$(f_symbios_var backup_max_runtime "21600")"
+if ! [[ "$g_backup_max_runtime" =~ ^[0-9]+$ ]]
+then
+  g_echo_warn "Invalid backup_max_runtime '${g_backup_max_runtime}' - using 21600 seconds."
+  g_backup_max_runtime=21600
+fi
+[[ "$g_backup_max_runtime" =~ ^0+$ ]] && g_backup_max_runtime=0
+
 # Phase 1: backup only while explicitly enabled (default off, needs space).
 if [[ "$(f_symbios_var backup_enabled)" == "true" ]]
 then
-  g_echo "Phase 1/2: backup"
-  "${g_git_root}/scripts/backup.sh" || g_maintenance_rc=1
+  if [[ "$g_backup_max_runtime" != "0" ]]
+  then
+    g_echo "Phase 1/2: backup (time budget ${g_backup_max_runtime}s)"
+    # timeout signals the whole process group, so restic gets TERM too and
+    # removes its repository lock instead of leaving a stuck upload behind.
+    timeout --signal=TERM --kill-after=60 "${g_backup_max_runtime}" \
+      "${g_git_root}/scripts/backup.sh"
+    g_backup_rc=$?
+    if [[ "$g_backup_rc" -eq 124 || "$g_backup_rc" -eq 137 ]]
+    then
+      g_echo_error "Backup exceeded the ${g_backup_max_runtime}s time budget - stopping it so updates can run."
+      # The TERM handler in symbios-backup.sh writes the status itself; this
+      # call repairs a leftover "running" if a hard kill skipped that handler.
+      "${g_git_root}/scripts/symbios-backup.sh" status >/dev/null 2>&1 || true
+      g_maintenance_rc=1
+    elif [[ "$g_backup_rc" -ne 0 ]]
+    then
+      g_maintenance_rc=1
+    fi
+  else
+    g_echo "Phase 1/2: backup (no time budget)"
+    "${g_git_root}/scripts/backup.sh" || g_maintenance_rc=1
+  fi
 else
   g_echo "Phase 1/2: backup disabled - skipping"
 fi

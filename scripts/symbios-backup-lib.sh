@@ -248,12 +248,22 @@ function f_bk_restic_retry {
   local f_attempt=1 f_rc=0
   while true
   do
+    # A TERM from the maintenance time budget ends the run here: retrying
+    # would silently extend the phase the budget is meant to bound.
+    if [[ "${g_bk_terminated:-0}" == "1" ]]
+    then
+      return 1
+    fi
     f_bk_restic "$f_repo" "$f_ssh" unlock
     f_bk_restic "$f_repo" "$f_ssh" "$@"
     f_rc=$?
     if [[ $f_rc -eq 0 ]]
     then
       return 0
+    fi
+    if [[ "${g_bk_terminated:-0}" == "1" ]]
+    then
+      return $f_rc
     fi
     if [[ $f_attempt -ge $g_bk_retry_attempts ]]
     then

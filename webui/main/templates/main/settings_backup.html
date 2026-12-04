@@ -51,6 +51,18 @@
             <span class="text-muted small">- the backup phase of the daily maintenance run only executes while this is switched on. A snapshot of the whole data root needs a lot of space, so the default is off. A manual backup (button below) works either way.</span>
           </label>
         </div>
+        <!-- Time budget: keeps a stalled target from blocking every update. -->
+        <div class="row g-2 align-items-center mt-3">
+          <label class="col-sm-4 col-form-label" for="backup_max_runtime">Time budget (seconds)</label>
+          <div class="col-sm-4">
+            <input class="form-control" type="number" min="0" max="604800" step="60"
+                   name="backup_max_runtime" id="backup_max_runtime"
+                   value="{{ vars.backup_max_runtime|default:21600 }}">
+          </div>
+          <div class="col-sm-4">
+            <span class="text-muted small">0 = no limit. When the budget expires the nightly backup is stopped cleanly so the update phase still runs.</span>
+          </div>
+        </div>
       </div>
     </div>
 

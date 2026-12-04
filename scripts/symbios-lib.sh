@@ -50,6 +50,7 @@
 #   g_log_dir            $dirname(g_config_dir)/log
 #   g_inventory          $g_config_dir/inventory.yml
 #   g_state_file         $g_config_dir/installed-playbooks.yml
+#   g_deferred_playbooks_file  $g_config_dir/deferred-playbooks
 #   g_base_domain        base_domain from inventory
 #   g_ldap_basedn        ldap_basedn from inventory
 #
@@ -63,6 +64,11 @@
 #   f_json_get <json> <key>         extract a string value from JSON
 #   f_audit_event <src> <act> [det] append a best-effort audit event
 #   f_check_cache <name>            skip a check that ran within 5 min
+#   f_backup_incoming               true while a restic client writes into this host
+#   f_backup_receiver_playbook <pb> true for playbooks that recreate the SFTP receiver
+#   f_defer_playbook <pb>           remember a playbook skipped during an incoming backup
+#   f_deferred_playbooks            print remembered playbooks, one per line
+#   f_clear_deferred_playbooks      clear the defer list after picking it up
 #   f_symbios_ldap_init             set f_ldap_uri/f_base_dn/f_admin_pw/f_bind_dn
 #   f_ldap_exec / f_ldap_ldif       run LDAP in the webui container
 #   f_secret_get_to_file <name>     read <name> from the central secret store
@@ -114,6 +120,11 @@ g_* globals. Provides helper functions:
   f_no_args "$@"                   reject stray arguments (usage + exit 2)
   f_audit_event <src> <act> [det]  append a best-effort audit event
   f_check_cache <name>             skip a check that ran within 5 min
+  f_backup_incoming                true while a restic client writes into this host
+  f_backup_receiver_playbook <pb>  true for the SFTP receiver playbook
+  f_defer_playbook <pb>            remember a playbook skipped during an incoming backup
+  f_deferred_playbooks             print remembered playbooks, one per line
+  f_clear_deferred_playbooks       clear the defer list after picking it up
   f_symbios_ldap_init              set f_ldap_uri/f_base_dn/f_admin_pw/f_bind_dn
   f_ldap_exec / f_ldap_ldif        run LDAP in the webui container
   f_symbios_traefik_hosts          write Traefik Host labels to \$g_tmp/hosts
@@ -124,8 +135,8 @@ g_services_root, g_docker_root, g_containerd_root, g_backup_root,
 g_media_root, g_media_audio, g_media_images, g_media_videos,
 g_media_movies, g_media_series, g_media_books, g_media_audiobooks,
 g_media_documents, g_media_inbox, g_media_shared, g_media_gid,
-g_config_dir, g_log_dir, g_inventory, g_state_file, g_base_domain,
-g_ldap_basedn.
+g_config_dir, g_log_dir, g_inventory, g_state_file,
+g_deferred_playbooks_file, g_base_domain, g_ldap_basedn.
 
 Options:
   -h, --help  Show this help and exit
@@ -308,6 +319,7 @@ function f_symbios_load_layout {
   g_config_dir="$(dirname "${g_inventory}")"
   g_log_dir="${g_config_dir%/*}/log"
   g_state_file="${g_config_dir}/installed-playbooks.yml"
+  g_deferred_playbooks_file="${g_config_dir}/deferred-playbooks"
 }
 
 # Escape a string for safe embedding in JSON (prints the quoted value).
@@ -382,6 +394,52 @@ function f_check_cache {
   fi
   date > "$f_cache_file"
   return 0
+}
+
+# True while a restic client is writing a backup INTO this host. The client
+# refreshes its repository lock every few minutes; only the known layout
+# below media_root is probed, because walking the whole media volume takes
+# almost a minute. Recreating the receiving SFTP server during such a run
+# cuts the long-lived transfer, so update paths need this signal.
+function f_backup_incoming {
+  local f_media_root f_locks
+  f_media_root="$(f_symbios_var media_root "${g_data_root}/media")"
+  f_locks="$(find "${f_media_root}"/*/locks "${f_media_root}"/*/*/locks \
+    -maxdepth 1 -type f -newermt "-15 minutes" -print -quit 2>/dev/null)"
+  [[ -n "$f_locks" ]]
+}
+
+# True for the playbook that recreates the receiving SFTP server. Shared by
+# every update path so the guard cannot drift between them.
+function f_backup_receiver_playbook {
+  [[ "${1:-}" == "services/sftp-share.yml" ]]
+}
+
+# Remember a playbook skipped because an incoming backup was active. The
+# state lives in the config dir (writable through the container's /config
+# mount) and is consumed by the next update run, even when git has no new
+# commit - otherwise the skipped change would be lost forever.
+function f_defer_playbook {
+  local f_pb="$1"
+  [[ -n "$f_pb" ]] || return 0
+  mkdir -p "$(dirname "$g_deferred_playbooks_file")" 2>/dev/null || true
+  if [[ -r "$g_deferred_playbooks_file" ]] \
+    && grep -Fxq "$f_pb" "$g_deferred_playbooks_file"
+  then
+    return 0
+  fi
+  printf '%s\n' "$f_pb" >> "$g_deferred_playbooks_file"
+}
+
+# Print deferred playbooks, one per line. Usage: f_deferred_playbooks
+function f_deferred_playbooks {
+  [[ -r "$g_deferred_playbooks_file" ]] || return 0
+  grep -v '^[[:space:]]*$' "$g_deferred_playbooks_file" 2>/dev/null || true
+}
+
+# Clear the defer list after its entries have been picked up for a new run.
+function f_clear_deferred_playbooks {
+  : > "$g_deferred_playbooks_file"
 }
 
 # Determine whether a reboot is currently required. Sets g_reboot_reason to a

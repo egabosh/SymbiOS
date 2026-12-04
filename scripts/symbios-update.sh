@@ -43,6 +43,7 @@ fi
 g_symbios_dir="${SYMBIOS_DIR:-${g_git_root}}"
 g_repo_url="https://github.com/egabosh/SymbiOS.git"
 g_failed=""
+g_deferred_now=""
 g_dry_run=false
 
 function f_usage {
@@ -55,7 +56,9 @@ Options:
 
 Pull latest changes from GitHub and run any updated playbooks. Playbooks
 newly listed in install.sh are installed once as well, so existing hosts
-receive new base services without a manual step.
+receive new base services without a manual step. A playbook skipped because
+a backup was writing into this host is retried on the next run, even when git
+has no new commit.
 EOF
 }
 
@@ -107,6 +110,21 @@ do
   shift
 done
 
+# Playbooks skipped by earlier runs while a backup was writing into this host
+# must survive even when git has no new commit. Read them before the
+# up-to-date shortcut below.
+g_deferred_playbooks=()
+while read -r f_pb
+do
+  [[ -n "$f_pb" ]] || continue
+  if [[ -f "${g_git_root}/${f_pb}" ]]
+  then
+    g_deferred_playbooks+=("$f_pb")
+  else
+    g_echo_warn "Deferred playbook not found: ${f_pb} - dropping it"
+  fi
+done < <(f_deferred_playbooks)
+
 if [[ "${g_dry_run}" == true ]]
 then
   g_echo_note "Dry run mode - checking changes only"
@@ -129,26 +147,39 @@ g_head_before=$(git rev-parse HEAD 2>/dev/null)
 # Fetch the latest changes from GitHub
 git fetch origin
 
+g_head_target=$(git rev-parse origin/main 2>/dev/null)
+g_repo_changed=true
+
+# Nothing changed: normally nothing to do, but a deferred playbook still
+# needs its run (its change was already pulled in an earlier update).
+if [[ "${g_head_before}" == "${g_head_target}" ]]
+then
+  if [[ ${#g_deferred_playbooks[@]} -eq 0 ]]
+  then
+    g_echo_note "Repository already up-to-date"
+    g_echo_note "Update completed at $(date)"
+    exit 0
+  fi
+  g_repo_changed=false
+  g_echo_note "Repository already up-to-date - running ${#g_deferred_playbooks[@]} deferred playbook(s)"
+fi
+
 if [[ "${g_dry_run}" == true ]]
 then
   # Dry run: never touch the working tree - compare HEAD against the
   # freshly fetched origin/main (read-only check).
-  g_head_after=$(git rev-parse origin/main 2>/dev/null)
+  g_head_after="${g_head_target}"
   g_changed_files=$(git diff --name-only "${g_head_before}" "${g_head_after}" 2>/dev/null)
 else
-  # Discard any local changes and sync to GitHub
-  git reset --hard origin/main
-  git clean -fd
+  # Discard any local changes and sync to GitHub. When only deferred
+  # playbooks remain, the tree is already at the target revision.
+  if [[ "${g_repo_changed}" == true ]]
+  then
+    git reset --hard origin/main
+    git clean -fd
+  fi
 
   g_head_after=$(git rev-parse HEAD 2>/dev/null)
-fi
-
-# Nothing changed
-if [[ "${g_head_before}" == "${g_head_after}" ]]
-then
-  g_echo_note "Repository already up-to-date"
-  g_echo_note "Update completed at $(date)"
-  exit 0
 fi
 
 # Change to SymbiOS directory
@@ -265,6 +296,17 @@ function f_order_playbooks {
   done
 }
 
+# Retry playbooks deferred by earlier runs. They are part of the same ordered
+# set, so a receiver update never overtakes a base-service dependency.
+if [[ ${#g_deferred_playbooks[@]} -gt 0 ]]
+then
+  for f_pb in "${g_deferred_playbooks[@]}"
+  do
+    g_echo_note "  ${f_pb} - deferred from a previous update"
+    g_updated_playbooks+=("$f_pb")
+  done
+fi
+
 if [[ ${#g_updated_playbooks[@]} -gt 0 ]]
 then
   mapfile -t g_updated_playbooks < <(f_order_playbooks "${g_updated_playbooks[@]}")
@@ -285,8 +327,20 @@ else
   then
     g_echo_note "Dry run: Skipping actual updates"
   else
+    # The defer list has been picked up; clear it before running. A playbook
+    # skipped again below writes itself back into the list.
+    f_clear_deferred_playbooks
     for g_playbook in "${g_updated_playbooks[@]}"
     do
+      # Recreating the receiving SFTP server cuts a long-lived backup upload.
+      # Skip that playbook and remember it for the next update.
+      if f_backup_receiver_playbook "${g_playbook}" && f_backup_incoming
+      then
+        g_echo_note "  Skipping ${g_playbook} - a backup into this host is running (deferred)"
+        f_defer_playbook "${g_playbook}"
+        g_deferred_now="${g_deferred_now}${g_deferred_now:+, }${g_playbook}"
+        continue
+      fi
       g_echo_note "Running ${g_playbook}"
       g_echo "ansible-playbook --connection=local --limit localhost --inventory \"${g_inventory}\" \"${g_playbook}\""
       if ansible-playbook --connection=local --limit localhost --inventory "${g_inventory}" "${g_playbook}"
@@ -309,6 +363,10 @@ then
 else
   g_echo_error "FAILED playbooks:${g_failed}"
   g_echo_error "Fix the issues and run again, or reboot to retry."
+fi
+if [[ -n "${g_deferred_now}" ]]
+then
+  g_echo_note "Deferred playbooks:${g_deferred_now}"
 fi
 
 g_echo_note "Update completed at $(date)"

@@ -313,6 +313,10 @@ def settings_backup(request):
                    f" --servers {shlex.quote(json.dumps(servers))}"
                    f' --enabled {enabled}'
                    ' --exclude-stdin')
+        # Time budget of the nightly backup phase; empty keeps the stored value.
+        max_runtime = (request.POST.get('backup_max_runtime') or '').strip()
+        if max_runtime != '':
+            set_cmd += f' --max-runtime {shlex.quote(max_runtime)}'
         stdin_data = request.POST.get('backup_exclude', '')
         try:
             if is_ajax:

@@ -319,6 +319,10 @@ function f_run_restic_backup {
 # Target label used by the interrupt handler below.
 g_bk_cur_target="local"
 
+# Set by the TERM handler; the retry helper stops instead of starting another
+# attempt (a maintenance time budget must actually end the run).
+g_bk_terminated=0
+
 # gaboshlib's g_echo_error_exit raises SIGHUP on fatal errors. The default
 # SIGHUP action kills the script instantly - no EXIT trap, status JSON would
 # stay "running" forever and locks/tmp dirs leak. Intercept it instead.
@@ -328,6 +332,19 @@ function f_bk_on_hup {
   exit 1
 }
 trap f_bk_on_hup HUP
+
+# The maintenance time budget stops the phase with SIGTERM (whole process
+# group, so restic is cancelled and releases its repository lock). Record the
+# stop in the status JSON instead of leaving "running" behind.
+function f_bk_on_term {
+  g_bk_terminated=1
+  f_write_status "error" "$g_bk_cur_target" "" \
+    "Backup was terminated by SIGTERM (maintenance time budget or manual stop) - see syslog." \
+    "$(f_errors_json)"
+  g_echo_error "Backup terminated - stopping."
+  exit 1
+}
+trap f_bk_on_term TERM
 
 # Collect all configured restic targets (TSV lines name|host|port|user|path|kd|kw|km).
 g_bk_targets=()

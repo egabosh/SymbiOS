@@ -270,7 +270,9 @@ Groups; only empty shares can be deleted.
 ### Maintenance (`/settings/maintenance/`)
 One configurable daily window for both maintenance phases: backup first
 (when enabled), then all update modules. One cron job starts
-`symbios-maintenance.sh`, so the phases can never overlap. The page shows
+`symbios-maintenance.sh`, so the phases can never overlap. The backup phase
+is bounded by `backup_max_runtime` (backup settings), so a stalled remote
+target cannot starve the update phase. The page shows
 the effective schedule, both last-run results and a run-now button.
 - Playbook: `base-services/maintenance.yml`
 - Scripts: `scripts/symbios-maintenance.sh`,
@@ -289,7 +291,8 @@ window (`Settings -> Maintenance`).
   `scripts/symbios-backup-list.sh`, `scripts/symbios-restore.sh`
 - Vars: `backup_servers` (unified target list, plus the legacy
   `backup_server_host/port/user/path` primary keys), `backup_exclude`,
-  `backup_keep_daily/weekly/monthly`
+  `backup_keep_daily/weekly/monthly`, `backup_max_runtime` (seconds, default
+  `21600`, `0` = no limit; a stopped run never blocks the update phase)
 - Healthcheck: `backup`
 
 ---
