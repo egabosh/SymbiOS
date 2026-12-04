@@ -463,24 +463,55 @@ function f_reboot_needed {
 # path written here is shredded on exit (see f_secret_cleanup_register).
 declare -ag g_secret_files=()
 
-# Shred all transient secret files registered during this process.
+# Shred the transient secret files created in THIS scope. A forked subshell
+# inherits a copy of the parent's array, so only entries added after the
+# scope's start index are ours to shred - the parent's live files must stay.
 function f_cleanup_secret_files {
-  local f_file
-  for f_file in "${g_secret_files[@]:-}"
+  local f_file f_i
+  local f_start="${g_secret_scope_start:-0}"
+  for (( f_i=f_start; f_i<${#g_secret_files[@]}; f_i++ ))
   do
+    f_file="${g_secret_files[f_i]}"
     if [[ -n "${f_file}" && -f "${f_file}" ]]
     then
       shred -u "${f_file}" 2>/dev/null || rm -f "${f_file}"
     fi
   done
-  g_secret_files=()
+  g_secret_files=("${g_secret_files[@]:0:f_start}")
 }
 
-# Append secret cleanup to an existing EXIT trap instead of replacing it.
+# Make sure the EXIT trap of THIS scope runs f_cleanup_secret_files. Bash
+# does not run an EXIT trap that was set in a parent shell when a forked
+# subshell exits (command substitution, ( ... ), background jobs), and each
+# scope keeps its own copy of g_secret_files - so every scope that creates
+# transient files must register the cleanup itself. A plain variable guard
+# would be inherited from the parent and defeat that, so the per-scope flag
+# is keyed by BASH_SUBSHELL: a re-registration in the same scope is a no-op,
+# while any forked subshell (higher level) always registers again.
 function f_secret_cleanup_register {
   local f_line f_body
+  [[ "${g_secret_registered_level:-}" == "${BASH_SUBSHELL}" ]] && return 0
+  g_secret_registered_level="${BASH_SUBSHELL}"
+  # Files created before this scope existed are inherited copies; remember
+  # the split so the cleanup only touches this scope's own files. Every
+  # creator appends exactly one file right before registering, so on first
+  # registration of a scope the last entry is this scope's own (a direct
+  # early registration with an empty array starts at 0).
+  if [[ ${#g_secret_files[@]} -gt 0 ]]
+  then
+    g_secret_scope_start=$(( ${#g_secret_files[@]} - 1 ))
+  else
+    g_secret_scope_start=0
+  fi
+  # In a forked subshell only the cleanup itself belongs to this scope:
+  # gaboshlib's trap body (rm -r $g_tmp, kill background jobs) is owned by
+  # the top-level process and must not run while it is still using them.
+  if [[ "${BASH_SUBSHELL}" -gt 0 ]]
+  then
+    trap 'f_cleanup_secret_files' EXIT
+    return 0
+  fi
   f_line=$(trap -p EXIT 2>/dev/null || true)
-  [[ "${f_line}" == *f_cleanup_secret_files* ]] && return 0
   if [[ -z "${f_line}" ]]
   then
     trap 'f_cleanup_secret_files' EXIT
@@ -496,14 +527,19 @@ function f_secret_cleanup_register {
     f_body="${f_body#\"}"
     f_body="${f_body%\"}"
   fi
-  trap -- "${f_body}; f_cleanup_secret_files" EXIT
+  # Prepend the cleanup to the existing trap instead of replacing it. It must
+  # run FIRST: a later statement in the inherited body can abort the shell
+  # mid-trap (e.g. set -u plus $1 inside gaboshlib's g_kill_all_background_jobs),
+  # and the secret files have to be shredded no matter what.
+  [[ "${f_body}" == *f_cleanup_secret_files* ]] || f_body="f_cleanup_secret_files; ${f_body}"
+  trap -- "${f_body}" EXIT
 }
 
 # Write a secret to a transient 0600 file and set g_secret_file_path to its
 # path. The value is read from stdin so it never appears in argv. Call this
-# function directly, NOT inside $(...): f_secret_cleanup_register modifies the
-# EXIT trap, and a command-substitution subshell would fire that trap on exit
-# and shred the file before the caller can use it.
+# function directly, NOT inside $(...): g_secret_file_path would be set in
+# the subshell only, and the EXIT trap of that scope shreds the file when the
+# substitution finishes - before the caller can use it.
 function f_write_secret_file {
   local f_type="${1:-secret}"
   local f_path
@@ -522,8 +558,8 @@ function f_write_secret_file {
 }
 
 # Read a secret from the central store into a transient 0600 file. The path is
-# returned in g_secret_file_path and shredded when the CALLING process exits.
-# Call directly (not in $(...)): f_secret_cleanup_register changes the trap.
+# returned in g_secret_file_path and shredded when the scope that created it
+# exits (also safe inside $(...), where the subshell's own EXIT trap fires).
 function f_secret_get_to_file {
   local f_name="${1:-}" f_path f_lib_dir
   g_secret_file_path=""
@@ -561,8 +597,9 @@ function f_secret_var {
 
 # Write a curl config containing an Authorization: Bearer header to a
 # transient 0600 file. The path is returned via g_curl_cfg_path and shredded
-# on exit, so the token never appears in curl's argv or the process list.
-# Call directly (not in $(...)); f_secret_cleanup_register changes the trap.
+# when the scope that created it exits, so the token never appears in curl's
+# argv or the process list. Read g_curl_cfg_path directly (not in $(...)),
+# where it would be set in the subshell only.
 function f_bearer_curl_config {
   local f_token="${1:-}"
   g_curl_cfg_path=""
