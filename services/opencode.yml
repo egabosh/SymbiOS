@@ -278,7 +278,18 @@
 
     # OpenCode 2 native config shape: providers (not provider), package (not
     # npm), settings/body (not options/parameters), capabilities (not
-    # modalities/reasoning) and compaction.keep (not tail_turns).
+    # modalities/reasoning), compatibility.reasoningField (not interleaved)
+    # and compaction.keep (not tail_turns). llama.cpp specifics: reasoning is
+    # streamed into reasoning_content and the output limit goes to max_tokens.
+    #
+    # Variants replace the auto-generated low/medium/high set (whose "high"
+    # value breaks this model's chat template, which only accepts xhigh /
+    # medium / low). Each variant merges on top of provider and model values:
+    # settings.reasoningEffort becomes the request body field reasoning_effort
+    # (llama.cpp passes it to the Jinja template, "none" disables thinking),
+    # body.reasoning_budget_tokens is a hard per-request cap on thinking tokens
+    # (server default 1024). Ladder: none < low < medium < high (= xhigh, same
+    # as Default which sends no field and gets the template's xhigh default).
     - name: /symbios/services/opencode/opencode-config/opencode.json
       copy:
         content: |
@@ -298,12 +309,13 @@
                   "llamacpp-default": {
                     "name": "llamacpp-default",
                     "family": "llama",
-                    "interleaved": {
-                      "field": "reasoning_content"
+                    "compatibility": {
+                      "reasoningField": "reasoning_content",
+                      "maxTokensField": "max_tokens"
                     },
                     "capabilities": {
                       "tools": true,
-                      "input": ["text", "image", "video", "pdf"],
+                      "input": ["text", "image"],
                       "output": ["text"]
                     },
                     "limit": {
@@ -311,10 +323,44 @@
                       "output": 8192
                     },
                     "body": {
-                      "max_tokens": 8192,
                       "temperature": 0.7,
                       "top_p": 0.8
-                    }
+                    },
+                    "variants": [
+                      {
+                        "id": "none",
+                        "settings": {
+                          "reasoningEffort": "none"
+                        }
+                      },
+                      {
+                        "id": "low",
+                        "settings": {
+                          "reasoningEffort": "low"
+                        },
+                        "body": {
+                          "reasoning_budget_tokens": 256
+                        }
+                      },
+                      {
+                        "id": "medium",
+                        "settings": {
+                          "reasoningEffort": "medium"
+                        },
+                        "body": {
+                          "reasoning_budget_tokens": 768
+                        }
+                      },
+                      {
+                        "id": "high",
+                        "settings": {
+                          "reasoningEffort": "xhigh"
+                        },
+                        "body": {
+                          "reasoning_budget_tokens": 1024
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -330,8 +376,7 @@
             },
             "experimental": {
               "todo": true
-            },
-            "model": "ai/llamacpp-default"
+            }
           }
         dest: /symbios/services/opencode/opencode-config/opencode.json
         mode: 0440
