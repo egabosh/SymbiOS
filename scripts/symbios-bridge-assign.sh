@@ -205,8 +205,24 @@ do
   g_echo "Assigning ${f_iface} to bridge ${f_bridge}"
   if ! ip link set "${f_iface}" master "${f_bridge}"
   then
-    g_echo_error "Failed to assign ${f_iface} to bridge ${f_bridge}"
-    g_error="yes"
+    # A wireless interface in station mode cannot be enslaved. If a WLAN
+    # access point is configured for it, start hostapd first: the mac80211
+    # AP mode allows bridging, and this keeps the apply independent of boot
+    # order (bridge assignments run before the hostapd rc.local block).
+    if iw dev "${f_iface}" info >/dev/null 2>&1 && \
+       [[ "$(f_symbios_var ap_configured false)" == "true" ]] && \
+       [[ "$(f_symbios_var ap_enabled true)" == "true" ]] && \
+       [[ "$(f_symbios_var ap_interface wlan0)" == "${f_iface}" ]]
+    then
+      g_echo_note "Starting hostapd so ${f_iface} can be bridged in AP mode"
+      systemctl start hostapd 2>/dev/null || true
+      sleep 2
+    fi
+    if ! ip link set "${f_iface}" master "${f_bridge}"
+    then
+      g_echo_error "Failed to assign ${f_iface} to bridge ${f_bridge}"
+      g_error="yes"
+    fi
   fi
 done < "${g_pairs_file}"
 

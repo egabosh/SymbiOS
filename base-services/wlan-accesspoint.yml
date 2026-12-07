@@ -76,7 +76,6 @@
           - iw
         state: present
         update_cache: true
-      changed_when: true
 
     - name: Unmask hostapd service (managed by SymbiOS)
       ansible.builtin.systemd:
@@ -147,6 +146,17 @@
         line: 'DAEMON_CONF="{{ ap_conf_file }}"'
         create: true
       notify: restart hostapd
+
+    # The packaged unit carries ConditionFileNotEmpty=/etc/hostapd/hostapd.conf
+    # and skips every start while that path is missing - our config lives below
+    # base_services_root instead. A symlink satisfies the condition once the
+    # data partition is mounted (hostapd starts post-mount via rc.local) and
+    # keeps the rendered passphrase on the encrypted volume.
+    - name: Satisfy unit ConditionFileNotEmpty with a symlink
+      ansible.builtin.file:
+        src: "{{ ap_conf_file }}"
+        dest: /etc/hostapd/hostapd.conf
+        state: link
 
     # The data partition (/symbios, fstab noauto) is unlocked after boot via the
     # LUKS boot-unlock page. hostapd is therefore NOT auto-started by systemd
