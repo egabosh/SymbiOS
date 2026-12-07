@@ -160,6 +160,7 @@ urlpatterns = [
     path('settings/disk/adopt/', views_settings.settings_disk_adopt, name='settings_disk_adopt'),
     path('settings/disk/prepare-member/', views_settings.settings_disk_prepare_member,
          name='settings_disk_prepare_member'),
+    path('settings/disk-tools/', views_settings.settings_disk_tools, name='settings_disk_tools'),
     path('settings/raid-md/', views_settings.settings_raid_md, name='settings_raid_md'),
     path('settings/raid-md/status/', views_settings.settings_raid_md_status, name='settings_raid_md_status'),
     path('settings/raid-btrfs/', views_settings.settings_raid_btrfs, name='settings_raid_btrfs'),

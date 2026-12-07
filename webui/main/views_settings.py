@@ -1257,9 +1257,13 @@ def settings_disk_prepare_member(request):
     if not re.match(r'^/dev/[A-Za-z0-9/_.-]+$', device):
         return JsonResponse({'ok': False, 'error': 'Invalid device path'})
 
+    volume = request.POST.get('volume', 'media').strip().lower()
+    if volume not in ('media', 'data'):
+        volume = 'media'
     cmd = f'{_MEDIA_PART_SCRIPT} prepare-member {shlex.quote(device)}'
     if force:
         cmd += ' --force'
+    cmd += f' --volume={shlex.quote(volume)}'
 
     is_ajax = is_ajax_request(request)
     if is_ajax:
@@ -1319,6 +1323,24 @@ def settings_raid_btrfs(request):
 
 
 @login_required
+def settings_disk_tools(request):
+    """Disk tools page: wipe, locate, LUKS unlock/lock for inspection."""
+    config = _get_inventory_config()
+    vars_ = config.get('all', {}).get('vars', {})
+    badge = get_page_badge('disk-tools', vars_)
+    return render(request, 'main/settings_disk_tools.html', {
+        'vars': vars_,
+        'page_key': 'disk-tools',
+        'page_icon': 'bi-tools',
+        'page_title': 'Disk Tools',
+        'page_explain': PAGE_EXPLAIN.get('disk-tools', ''),
+        'page_status': badge[0],
+        'page_status_label': badge[1],
+        'page_status_text': badge[2],
+    })
+
+
+@login_required
 def settings_raid_md_status(request):
     """AJAX GET - mdadm arrays as JSON."""
     ok, stdout, stderr = run_command(f'{_RAID_MD_SCRIPT} status', timeout=30)
@@ -1353,30 +1375,56 @@ def settings_raid_action(request, kind):
                'scrub', 'balance'}
     if action not in allowed:
         return JsonResponse({'ok': False, 'error': 'Invalid action'})
-    # Order matters: scripts take positional args
-    # (e.g. md create <level> <dev...>, replace <array> <old> <new>).
-    args = []
-    # Multi-select posts several `devices` values - collect them all, last.
-    extra_devices = []
-    for val in request.POST.getlist('devices'):
-        for part in re.split(r'[,\s]+', val.strip()):
-            if part.startswith('/dev/'):
-                extra_devices.append(shlex.quote(part))
-    for key in ('array', 'mountpoint', 'level', 'op',
-                'old', 'new', 'device', 'seconds'):
-        val = request.POST.get(key, '').strip()
-        if not val:
-            continue
-        if key in ('array', 'mountpoint', 'old', 'new', 'device'):
-            # `old` additionally accepts a bare devid: the source of a
-            # replace whose disk is already gone has no path left.
-            if not val.startswith('/') and not (key == 'old' and val.isdigit()):
-                return JsonResponse({'ok': False, 'error': f'Invalid path: {val}'})
-            args.append(shlex.quote(val))
-        else:
-            args.append(shlex.quote(val))
-    args.extend(extra_devices)
-    cmd = ' '.join([script, action] + args)
+    # btrfs create: target level dev1 dev2 [--encrypt --password-file=...]
+    if action == 'create' and kind == 'btrfs':
+        target = request.POST.get('target', '').strip()
+        level = request.POST.get('level', 'raid1').strip()
+        devs = []
+        for val in request.POST.getlist('devices'):
+            for part in re.split(r'[,\s]+', val.strip()):
+                if part.startswith('/dev/'):
+                    devs.append(part)
+        if target not in ('data', 'media'):
+            return JsonResponse({'ok': False, 'error': 'Invalid target'})
+        if level != 'raid1' or len(devs) != 2:
+            return JsonResponse({'ok': False, 'error': 'Select exactly 2 disks for RAID1'})
+        if devs[0] == devs[1]:
+            return JsonResponse({'ok': False, 'error': 'Two different disks are required'})
+        encrypt = request.POST.get('encrypt') == 'yes'
+        args = [shlex.quote(target), shlex.quote(level), shlex.quote(devs[0]), shlex.quote(devs[1])]
+        pw_file = ''
+        if encrypt:
+            pw = request.POST.get('password', '')
+            if not pw:
+                return JsonResponse({'ok': False, 'error': 'Passphrase required for encrypted create'})
+            pw_file = f_write_secret(pw)
+            args += ['--encrypt', f'--password-file={shlex.quote(pw_file)}']
+        cmd = ' '.join([script, action] + args)
+    else:
+        # Order matters: scripts take positional args
+        # (e.g. md create <level> <dev...>, replace <array> <old> <new>).
+        args = []
+        # Multi-select posts several `devices` values - collect them all, last.
+        extra_devices = []
+        for val in request.POST.getlist('devices'):
+            for part in re.split(r'[,\s]+', val.strip()):
+                if part.startswith('/dev/'):
+                    extra_devices.append(shlex.quote(part))
+        for key in ('array', 'mountpoint', 'level', 'op',
+                    'old', 'new', 'device', 'seconds', 'target'):
+            val = request.POST.get(key, '').strip()
+            if not val:
+                continue
+            if key in ('array', 'mountpoint', 'old', 'new', 'device'):
+                # `old` additionally accepts a bare devid: the source of a
+                # replace whose disk is already gone has no path left.
+                if not val.startswith('/') and not (key == 'old' and val.isdigit()):
+                    return JsonResponse({'ok': False, 'error': f'Invalid path: {val}'})
+                args.append(shlex.quote(val))
+            else:
+                args.append(shlex.quote(val))
+        args.extend(extra_devices)
+        cmd = ' '.join([script, action] + args)
     is_ajax = is_ajax_request(request)
     if is_ajax:
         from .utils.jobs import create_job

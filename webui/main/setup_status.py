@@ -103,8 +103,14 @@ PAGE_EXPLAIN = {
     ),
     'raid-btrfs': (
         'Modern btrfs multi-device storage (usually RAID1 for data and '
-        'metadata). Replace disks, add or remove devices, run scrubs '
-        'and balances, and watch per-device error counters.'
+        'metadata). Create a new RAID1 for /symbios or /symbios/media, '
+        'or manage an existing one: replace disks, add or remove devices, '
+        'run scrubs and balances, and watch per-device error counters.'
+    ),
+    'disk-tools': (
+        'Tools for individual disks: identify a disk by its activity LED, '
+        'wipe a disk for reuse, or unlock/lock an encrypted LUKS volume '
+        'for inspection (without mounting or formatting).'
     ),
     'localization': (
         'Timezone, keyboard and language are used so that times and input '

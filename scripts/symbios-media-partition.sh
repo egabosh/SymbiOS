@@ -882,25 +882,47 @@ EOF
 
   # ------------------------------------------------------------------
   prepare-member)
-    # Turn a whole disk into an encrypted member of the media volume: the
-    # disks of a multi-device (RAID1) media volume are one LUKS container
-    # each, so a replacement disk needs the same header and the same boot
-    # keyfile before btrfs may take it over. The mapper stays empty (no
-    # filesystem) - it is the target of a btrfs replace/add.
-    local f_device="${1:-}" f_force="no" f_unmount="no" f_arg
+    # Turn a whole disk into an encrypted member of a volume: the disks of
+    # a multi-device (RAID1) btrfs volume are one LUKS container each, so a
+    # disk needs the same header and boot keyfile before btrfs may take it
+    # over. The mapper stays empty (no filesystem) - target for btrfs
+    # replace/add/create. --volume selects labels/keyfile/mount (media or
+    # data; default media for backward compat).
+    local f_device="${1:-}" f_force="no" f_unmount="no" f_volume="media" f_arg
     shift 2>/dev/null || true
     for f_arg in "$@"
     do
       case "${f_arg}" in
         --force) f_force="yes" ;;
         --unmount) f_unmount="yes" ;;
+        --volume=*) f_volume="${f_arg#--volume=}" ;;
+        --volume=*) f_volume="${f_arg#--volume=}" ;;
         *) f_json_error "Unknown option for prepare-member: ${f_arg}" ;;
       esac
     done
     [[ -z "${f_device}" ]] && \
-      f_json_error "Usage: $0 prepare-member <device> [--force] [--unmount]"
+      f_json_error "Usage: $0 prepare-member <device> [--force] [--unmount] [--volume media|data]"
     [[ "${f_device}" == /dev/* ]] || f_json_error "Invalid device path"
     [[ -b "${f_device}" ]] || f_json_error "${f_device} is not a block device"
+
+    local f_prep_luks_label f_prep_fs_label f_prep_mapper_base f_prep_mount
+    case "${f_volume}" in
+      media)
+        f_prep_luks_label="${g_luks_label}"
+        f_prep_fs_label="${g_data_label}"
+        f_prep_mapper_base="${g_mapper_base}"
+        f_prep_mount="${g_mountpoint}"
+        ;;
+      data)
+        f_prep_luks_label="CRYPT_LUKS_SYMBIOS_DATA"
+        f_prep_fs_label="SYMBIOS_DATA"
+        f_prep_mapper_base="symbios-data"
+        f_prep_mount="/symbios"
+        ;;
+      *)
+        f_json_error "Unknown volume '${f_volume}' (expected media or data)"
+        ;;
+    esac
     [[ -s "${g_keyfile}" ]] || \
       f_json_error "No boot keyfile at ${g_keyfile} - a new member could not be unlocked at boot."
 
@@ -980,11 +1002,11 @@ EOF
     # The boot keyfile is the only keyslot (like the existing members); a
     # passphrase can be added later with change-password.
     local f_idx=1 f_mapper
-    while [[ -e "/dev/mapper/${g_mapper_base}-${f_idx}" ]]
+    while [[ -e "/dev/mapper/${f_prep_mapper_base}-${f_idx}" ]]
     do
       f_idx=$((f_idx + 1))
     done
-    f_mapper="${g_mapper_base}-${f_idx}"
+    f_mapper="${f_prep_mapper_base}-${f_idx}"
     cryptsetup open --key-file "${g_keyfile}" "${f_device}" "${f_mapper}" 2>&1 || \
       f_json_error "Could not open ${f_device} as ${f_mapper}"
     btrfs device scan >/dev/null 2>&1 || true

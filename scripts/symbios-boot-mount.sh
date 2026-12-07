@@ -282,19 +282,39 @@ function f_boot_manifest {
         then
           "${g_unlock}" || g_echo_warn "boot unlock failed"
         fi
+        btrfs device scan >/dev/null 2>&1 || true
         if ! mountpoint -q /symbios 2>/dev/null
         then
-          mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-            mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-            g_echo_warn "could not mount /symbios"
+          local f_dtype
+          f_dtype="$(blkid -s TYPE -o value -L SYMBIOS_DATA 2>/dev/null || true)"
+          if [[ "${f_dtype}" == "btrfs" ]]
+          then
+            mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2 LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2,degraded LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              g_echo_warn "could not mount /symbios"
+          else
+            mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              g_echo_warn "could not mount /symbios"
+          fi
         fi
         ;;
       SYMBIOS_DATA)
+        btrfs device scan >/dev/null 2>&1 || true
         if ! mountpoint -q /symbios 2>/dev/null
         then
-          mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-            mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
-            g_echo_warn "could not mount /symbios"
+          local f_dtype
+          f_dtype="$(blkid -s TYPE -o value -L SYMBIOS_DATA 2>/dev/null || true)"
+          if [[ "${f_dtype}" == "btrfs" ]]
+          then
+            mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2 LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2,degraded LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              g_echo_warn "could not mount /symbios"
+          else
+            mount -t ext4 -o defaults,noatime,prjquota LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              mount LABEL=SYMBIOS_DATA /symbios 2>/dev/null || \
+              g_echo_warn "could not mount /symbios"
+          fi
         fi
         ;;
       CRYPT_LUKS_SYMBIOS_MEDIA|SYMBIOS_MEDIA)

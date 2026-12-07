@@ -18,31 +18,8 @@
       <div class="card-body" id="home-status">
         <span class="spinner-border spinner-border-sm"></span> Checking...
       </div>
-      <div class="card-body border-top" id="unlock-box" style="display:none">
-        <div class="small text-muted mb-2">Unlock opens the device for inspection only - nothing is mounted or formatted. Afterwards look inside via the <a href="{% url "settings_raid_btrfs" %}">btrfs</a> or <a href="{% url "settings_raid_md" %}">mdadm</a> pages.</div>
-        <form id="unlock-form" data-exec="true" method="POST" action="{% url "settings_disk_unlock" %}">
-          {% csrf_token %}
-          <input type="hidden" name="volume" value="data" class="volume-field">
-          <div class="row g-2 align-items-end">
-            <div class="col-md-5">
-              <label class="form-label fw-semibold">Encrypted device</label>
-              <select class="form-select" id="unlock-device" name="device" required>
-                <option value="">-- select LUKS device --</option>
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label fw-semibold">Passphrase</label>
-              <input type="password" class="form-control" name="password" required
-                     placeholder="Passphrase for the selected device" autocomplete="off">
-            </div>
-            <div class="col-md-3">
-              <button type="submit" class="btn btn-warning">
-                <i class="bi bi-unlock"></i> Unlock
-              </button>
-            </div>
-          </div>
-        </form>
-        <div id="luks-open-list" class="mt-2 small"></div>
+      <div class="card-body border-top small text-muted">
+        Diagnostic tools (wipe, locate, unlock for inspection) moved to <a href="{% url "settings_disk_tools" %}">Disk Tools</a>.
       </div>
     </div>
   </div>
@@ -90,102 +67,6 @@
         volume or filesystem, but this cannot be verified while locked.
         Unlock first, then check the <a href="{% url "settings_raid_btrfs" %}">btrfs</a>
         or <a href="{% url "settings_raid_md" %}">mdadm</a> pages.
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Wipe a disk for reuse -->
-<div class="row mb-3">
-  <div class="col-md-12">
-    <div class="card border-danger">
-      <div class="card-header">
-        <i class="bi bi-trash"></i> Wipe a Disk (erase for reuse)
-      </div>
-      <div class="card-body">
-        <div class="alert alert-danger small">
-          <i class="bi bi-exclamation-triangle-fill"></i>
-          Destroys <strong>everything</strong> on the selected whole disk.
-          Afterwards it shows up as
-          <span class="badge bg-secondary">Available</span> (e.g. for Move Data).
-          Offered are whole disks that belong to no RAID array and are not the
-          system/data disk (break arrays up on the RAID pages first), never
-          single partitions. A disk that still carries the filesystems of an
-          earlier life is offered too - then tick
-          <em>Unmount it first</em> to release its mounts as part of the wipe.
-        </div>
-        <form id="wipe-form" data-exec="true" method="POST" action="{% url "settings_disk_wipe" %}">
-          {% csrf_token %}
-          <div class="row g-2">
-            <div class="col-md-5">
-              <label class="form-label fw-semibold">Disk / partition</label>
-              <select class="form-select" id="wipe-device" name="device" required>
-                <option value="">-- select a disk --</option>
-              </select>
-              <div class="form-text" id="wipe-info"></div>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label fw-semibold">Method</label>
-              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="quick" checked id="wipe-quick">
-                <label class="form-check-label" for="wipe-quick">Quick <span class="text-muted">(signatures + first 10MiB, seconds)</span></label></div>
-              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="zero" id="wipe-zero">
-                <label class="form-check-label" for="wipe-zero">Full zeros <span class="text-muted">(whole disk, slow on TB)</span></label></div>
-              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="random" id="wipe-random">
-                <label class="form-check-label" for="wipe-random">Full random <span class="text-muted">(whole disk urandom, slowest)</span></label></div>
-              <div class="form-check mt-2">
-                <input class="form-check-input" type="checkbox" name="unmount" value="yes" id="wipe-unmount" disabled>
-                <label class="form-check-label small" for="wipe-unmount">Unmount it first <span class="text-muted">(the disk is currently mounted)</span></label>
-              </div>
-            </div>
-            <div class="col-md-3 d-flex flex-column justify-content-end gap-2">
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="wipe-confirm">
-                <label class="form-check-label" for="wipe-confirm">I know all data on it is lost</label>
-              </div>
-              <button type="submit" class="btn btn-danger" id="wipe-btn" disabled>
-                <i class="bi bi-trash"></i> Wipe
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Locate a disk -->
-<div class="row mb-3">
-  <div class="col-md-12">
-    <div class="card">
-      <div class="card-header">
-        <i class="bi bi-search"></i> Locate a Disk
-      </div>
-      <div class="card-body">
-        <div class="alert alert-info small mb-3">
-          <i class="bi bi-info-circle"></i>
-          Sustained reads for N seconds - watch the activity LED or listen to find
-          the physical disk. Max 120s. Works for any disk, RAID member or not.
-        </div>
-        <form id="locate-form" data-exec="true" method="POST" action="{% url "settings_disk_locate" %}">
-          {% csrf_token %}
-          <div class="row g-2 align-items-end">
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Disk</label>
-              <select class="form-select" id="locate-device" name="device" required>
-                <option value="">-- select a disk --</option>
-              </select>
-            </div>
-            <div class="col-md-3">
-              <label class="form-label fw-semibold">Seconds</label>
-              <input class="form-control" name="seconds" value="30">
-            </div>
-            <div class="col-md-3">
-              <button type="submit" class="btn btn-outline-secondary">
-                <i class="bi bi-search"></i> Locate
-              </button>
-            </div>
-          </div>
-        </form>
       </div>
     </div>
   </div>
@@ -436,9 +317,15 @@ function checkRebuildLock() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-  setVolume('data');
-  loadDisks();
-  checkRebuildLock();
+  try {
+    setVolume('data');
+    loadDisks();
+    checkRebuildLock();
+  } catch (e) {
+    var el = document.getElementById('home-status');
+    if (el) el.innerHTML = '<div class="text-danger">Page script error: ' + e.message + '</div>';
+    console.error(e);
+  }
 });
 
 function volumeTarget() {
@@ -455,12 +342,10 @@ function setVolume(v) {
   document.getElementById('setup-target-label').textContent = '(' + volumeTarget() + ')';
   document.getElementById('adopt-target-label').textContent = '(' + volumeTarget() + ')';
   loadStatus();
-  loadLuks();
 }
 
 function refreshAll() {
   loadStatus();
-  loadLuks();
   loadDisks();
   checkRebuildLock();
 }
@@ -481,37 +366,7 @@ function findModelForDevice(devPath) {
   return search(diskData);
 }
 
-function loadLuks() {
-  fetchTimeout('{% url "settings_disk_luks" %}?volume=' + activeVolume)
-    .then(function(data) {
-      var sel = document.getElementById('unlock-device');
-      var openBox = document.getElementById('luks-open-list');
-      var unlockBox = document.getElementById('unlock-box');
-      sel.innerHTML = '<option value="">-- select LUKS device --</option>';
-      openBox.innerHTML = '';
-      var devs = (data && data.ok && data.devices) || [];
-      var locked = 0;
-      devs.forEach(function(d) {
-        var gb = d.size_bytes ? (d.size_bytes / 1073741824).toFixed(1) + 'G' : '';
-        if (!d.open) {
-          locked++;
-          var opt = document.createElement('option');
-          opt.value = d.device;
-          var where = d.serial || d.byid || '';
-          if (!where && d.model) where = d.model;
-          if (d.parent && where.indexOf(d.parent) === -1) where = (where ? where + ' on ' : '') + d.parent;
-          opt.textContent = d.device + (gb ? ' (' + gb + ')' : '') + (where ? ' [' + where + ']' : '') + (d.label ? ' {' + d.label + '}' : '');
-          sel.appendChild(opt);
-        } else {
-          var map = d.mapper ? '/dev/mapper/' + d.mapper : '';
-          openBox.innerHTML += '<span class="badge bg-success me-1">' + d.device + ' open as ' + map + '</span> ' +
-            '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="lockDevice(\'' + map + '\')">Lock again</button> ';
-        }
-      });
-      unlockBox.style.display = locked ? '' : 'none';
-    })
-    .catch(function() {});
-}
+/* LUKS unlock/lock UI moved to Disk Tools page. */
 
 /* All manual POSTs need the CSRF token (else Django answers 403 HTML,
    which breaks the JSON parsing - "unexpected character at line 1"). */
@@ -520,15 +375,7 @@ function csrfToken() {
   return el ? el.value : '';
 }
 
-function lockDevice(mapper) {
-  var fd = new FormData();
-  fd.append('csrfmiddlewaretoken', csrfToken());
-  fd.append('target', mapper);
-  fd.append('volume', activeVolume);
-  fetch('{% url "settings_disk_lock" %}', {method: 'POST', body: fd, headers: {'X-Requested-With': 'XMLHttpRequest'}})
-    .then(function(r) { return r.json(); })
-    .then(function() { loadLuks(); loadDisks(); });
-}
+/* lockDevice moved to Disk Tools page. */
 
 /* Fetches never hang forever: after a host reboot the exec gateway can
    stall until the container restarts - show an error with retry instead
@@ -716,20 +563,12 @@ function loadDisks() {
       /* Build select options */
       select.innerHTML = '<option value="">-- select a disk --</option>';
       adoptSelect.innerHTML = '<option value="">-- select a partition --</option>';
-      document.getElementById('locate-device').innerHTML = '<option value="">-- select a disk --</option>';
-      document.getElementById('wipe-device').innerHTML = '<option value="">-- select a disk --</option>';
 
       diskData.forEach(function(dev) {
         html += renderPhysicalDisk(dev);
         addDeviceOptions(dev, select);
         addAdoptOptions(dev, adoptSelect);
-        addLocateOption(dev);
-        addWipeOptions(dev, document.getElementById('wipe-device'));
       });
-      addBtrfsAdoptOptions(adoptSelect);
-      addArraySetupOptions(select);
-      addArrayAdoptOptions(adoptSelect);
-      refreshWipeInfo();
 
       html += '</tbody></table></div>';
       el.innerHTML = html;
@@ -1057,310 +896,6 @@ function devIdentLabel(dev) {
   if (ident) t += ' [' + ident + ']';
   return t;
 }
-
-function addLocateOption(dev) {
-  if (!isDiskLike(dev)) return;
-  var sel = document.getElementById('locate-device');
-  var opt = document.createElement('option');
-  opt.value = dev.path;
-  opt.textContent = devIdentLabel(dev);
-  sel.appendChild(opt);
-}
-
-/* Wipe select: whole disks only (never single partitions - wiping one
-   partition of a shared disk is a footgun). Offered are disks with no
-   RAID involvement (those are managed on the RAID pages - break up
-   arrays there first), no active swap and never the system/data disk.
-   A disk that still carries the filesystems of an earlier life stays
-   offered even while mounted: the wipe then needs the explicit
-   "Unmount it first" consent (the script refuses mounted disks). */
-function wipeContentOf(dev) {
-  var parts = [];
-  function walk(d) {
-    if (d.fstype && parts.indexOf(d.fstype) === -1) parts.push(d.fstype);
-    (d.children || []).forEach(walk);
-  }
-  walk(dev);
-  return parts.join(', ') || 'unformatted';
-}
-
-/* All mountpoints below a disk (a mounted child keeps the disk busy). */
-function wipeMountsOf(dev) {
-  var mounts = [];
-  function walk(d) {
-    if (d.mountpoint) mounts.push(d.mountpoint);
-    (d.children || []).forEach(walk);
-  }
-  walk(dev);
-  return mounts;
-}
-
-function subtreeHasSwap(dev) {
-  var found = false;
-  function walk(d) {
-    if ((raidData.active_swaps || []).indexOf(d.path) !== -1) found = true;
-    (d.children || []).forEach(walk);
-  }
-  walk(dev);
-  return found;
-}
-
-function addWipeOptions(dev, select) {
-  if (!isDiskLike(dev)) return;
-  if (getStatus(dev) === 'system' || getStatus(dev) === 'data') return;
-  if (hasRaidInTree(dev)) return;
-  if (subtreeHasSwap(dev)) return;
-  var mounts = wipeMountsOf(dev);
-  var opt = document.createElement('option');
-  opt.value = dev.path;
-  var t = dev.path + (dev.size ? ' (' + dev.size + ')' : '');
-  var ident = dev.serial || dev.byid || dev.model || '';
-  if (ident) t += ' ' + ident;
-  t += ' - holds: ' + wipeContentOf(dev);
-  if (mounts.length) t += ' - mounted at ' + mounts.join(', ');
-  opt.textContent = t;
-  opt.dataset.content = wipeContentOf(dev);
-  opt.dataset.mounts = mounts.join(', ');
-  select.appendChild(opt);
-}
-
-function refreshWipeInfo() {
-  var sel = document.getElementById('wipe-device');
-  var info = document.getElementById('wipe-info');
-  var opt = sel.options[sel.selectedIndex];
-  var mounts = (opt && opt.dataset.mounts) || '';
-  if (opt && opt.dataset.content) {
-    info.innerHTML = 'Currently holds: <code>' + opt.dataset.content + '</code> - all of it will be destroyed.' +
-      (mounts ? '<br><span class="text-danger">Mounted at <code>' + mounts + '</code> - tick "Unmount it first" to release the mount.</span>' : '');
-  } else {
-    info.textContent = '';
-  }
-  syncWipeGate();
-}
-
-/* The wipe only runs on a mounted disk when the unmount consent is
-   ticked; the Wipe button mirrors that (second line of defense is the
-   submit validator, the third the script itself). */
-function syncWipeGate() {
-  var sel = document.getElementById('wipe-device');
-  var opt = sel.options[sel.selectedIndex];
-  var mounted = !!(opt && opt.dataset.mounts);
-  var unmountEl = document.getElementById('wipe-unmount');
-  unmountEl.disabled = !mounted;
-  if (!mounted) unmountEl.checked = false;
-  var ready = document.getElementById('wipe-confirm').checked &&
-    (!mounted || unmountEl.checked);
-  document.getElementById('wipe-btn').disabled = !ready;
-}
-
-function hasMountedChildren(dev) {
-  for (var i = 0; i < (dev.children || []).length; i++) {
-    var child = dev.children[i];
-    if (child.mountpoint) return true;
-    if (hasMountedChildren(child)) return true;
-  }
-  return false;
-}
-
-function findDeviceByPath(devs, path) {
-  for (var i = 0; i < devs.length; i++) {
-    if (devs[i].path === path) return devs[i];
-    if (devs[i].children) {
-      var found = findDeviceByPath(devs[i].children, path);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function parseSizeBytes(sizeStr) {
-  var match = sizeStr.match(/^([\d.]+)\s*(G|M|T|K)?/i);
-  if (!match) return 0;
-  var num = parseFloat(match[1]);
-  var unit = (match[2] || '').toUpperCase();
-  if (unit === 'T') return num * 1024 * 1024 * 1024 * 1024;
-  if (unit === 'G') return num * 1024 * 1024 * 1024;
-  if (unit === 'M') return num * 1024 * 1024;
-  if (unit === 'K') return num * 1024;
-  return num;
-}
-
-function toggleEncrypt() {
-  var show = document.getElementById('setup-encrypt').checked;
-  document.getElementById('encrypt-password-group').style.display = show ? '' : 'none';
-  if (!show) {
-    document.getElementById('setup-password').value = '';
-    document.getElementById('setup-password-confirm').value = '';
-    document.getElementById('password-mismatch').style.display = 'none';
-  }
-}
-
-function checkPasswords() {
-  var pw = document.getElementById('setup-password').value;
-  var pw2 = document.getElementById('setup-password-confirm').value;
-  var mismatch = document.getElementById('password-mismatch');
-  if (pw2 && pw !== pw2) {
-    mismatch.style.display = '';
-  } else {
-    mismatch.style.display = 'none';
-  }
-}
-
-function checkLukspasswords() {
-  var pw = document.getElementById('luks-new-password').value;
-  var pw2 = document.getElementById('luks-new-password-confirm').value;
-  var mismatch = document.getElementById('luks-password-mismatch');
-  if (pw2 && pw !== pw2) {
-    mismatch.style.display = '';
-  } else {
-    mismatch.style.display = 'none';
-  }
-}
-
-function adoptCheck() {
-  var device = document.getElementById('adopt-device').value;
-  var res = document.getElementById('adopt-result');
-  if (!device) {
-    SymbiOS.exec.showAlert('Please select a partition.', 'danger');
-    return;
-  }
-  var copy = document.getElementById('adopt-copy').checked ? 'yes' : 'no';
-  var fd = new FormData();
-  fd.append('csrfmiddlewaretoken', csrfToken());
-  fd.append('device', device);
-  fd.append('copy', copy);
-  fd.append('volume', activeVolume);
-  fd.append('check_only', '1');
-  fetch('{% url "settings_disk_adopt" %}', {method: 'POST', body: fd, headers: {'X-Requested-With': 'XMLHttpRequest'}})
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      res.textContent = data.ok ? (data.message || 'Check passed.') : ('Check failed: ' + (data.error || 'unknown'));
-      res.className = 'align-self-center small ' + (data.ok ? 'text-success' : 'text-danger');
-    })
-    .catch(function(err) { res.textContent = 'Check failed: ' + err.message; });
-}
-
-/* Frontend validation for LUKS password change form */
-document.getElementById('luks-password-form').addEventListener('submit', function(e) {
-  var current = document.getElementById('luks-current-password').value;
-  var newPw = document.getElementById('luks-new-password').value;
-  var newPw2 = document.getElementById('luks-new-password-confirm').value;
-
-  if (!current) {
-    blockSubmit(e);
-    SymbiOS.exec.showAlert('Please enter the current passphrase.', 'danger');
-    return;
-  }
-  if (!newPw) {
-    blockSubmit(e);
-    SymbiOS.exec.showAlert('Please enter a new passphrase.', 'danger');
-    return;
-  }
-  if (newPw !== newPw2) {
-    blockSubmit(e);
-    SymbiOS.exec.showAlert('New passphrases do not match.', 'danger');
-    return;
-  }
-});
-
-/* Frontend validation before the exec-modal interceptor fires */
-document.getElementById('setup-form').addEventListener('submit', function(e) {
-  var device = document.getElementById('setup-device').value;
-  var encrypt = document.getElementById('setup-encrypt').checked;
-  var password = document.getElementById('setup-password').value;
-
-  if (!device) {
-    blockSubmit(e);
-    SymbiOS.exec.showAlert('Please select a disk.', 'danger');
-    return;
-  }
-
-  if (encrypt && !password) {
-    blockSubmit(e);
-    SymbiOS.exec.showAlert('Please enter a passphrase.', 'danger');
-    return;
-  }
-
-  if (encrypt) {
-    var pw2 = document.getElementById('setup-password-confirm').value;
-    if (password !== pw2) {
-      blockSubmit(e);
-      SymbiOS.exec.showAlert('Passphrases do not match.', 'danger');
-      return;
-    }
-  }
-
-  /* Frontend size check (against the selected volume) */
-  var devInfo = findDeviceByPath(window._diskData || [], device);
-  if (devInfo) {
-    var devBytes = parseSizeBytes(devInfo.size);
-    var volSize = activeVolume === 'media' ? (window._mediaSize || '0') : (window._dataSize || '0');
-    var homeBytes = parseSizeBytes(volSize);
-    if (devBytes > 0 && homeBytes > 0 && devBytes < homeBytes * 1.1) {
-      blockSubmit(e);
-      var devLabel = devInfo.model ? devInfo.model + ' (' + devInfo.size + ')' : devInfo.size;
-      SymbiOS.exec.showAlert('Disk (' + devLabel + ') may be too small for your data (' + volSize + ').', 'warning');
-      return;
-    }
-  }
-
-  /* Get friendly label for the selected disk */
-  var devLabel = device;
-  if (devInfo) {
-    devLabel = devInfo.model ? devInfo.model + ' (' + devInfo.size + ')' : devInfo.size;
-  }
-
-  if (!confirm('WARNING: All data on ' + devLabel + ' will be erased!\n\nThis will:\n1. Format the disk' +
-      (encrypt ? '\n2. Encrypt with a passphrase' : '') +
-      '\n' + (encrypt ? '3' : '2') + '. Copy your data to the new disk' +
-      '\n' + (encrypt ? '4' : '3') + '. Switch ' + volumeTarget() + ' to the new disk\n\nContinue?')) {
-    blockSubmit(e);
-  }
-});
-
-/* Block a data-exec submit so hard the exec-modal interceptor (which
-   listens on document and ignores preventDefault) never fires. */
-function blockSubmit(e) {
-  blockSubmit(e);
-  e.stopImmediatePropagation();
-}
-
-document.getElementById('wipe-device').addEventListener('change', refreshWipeInfo);
-document.getElementById('wipe-unmount').addEventListener('change', syncWipeGate);
-
-/* The Wipe button stays disabled until the confirmation (and, on a
-   mounted disk, the unmount consent) is ticked - the submit validator
-   below is only the second line of defense. */
-document.getElementById('wipe-confirm').addEventListener('change', syncWipeGate);
-
-document.getElementById('wipe-form').addEventListener('submit', function(e) {
-  var device = document.getElementById('wipe-device').value;
-  if (!device) {
-    SymbiOS.exec.showAlert('Please select a disk.', 'danger');
-    blockSubmit(e);
-    return;
-  }
-  if (!document.getElementById('wipe-confirm').checked) {
-    SymbiOS.exec.showAlert('Please confirm that all data on it is lost.', 'danger');
-    blockSubmit(e);
-    return;
-  }
-  var opt = document.getElementById('wipe-device').selectedOptions[0];
-  var mounts = (opt && opt.dataset.mounts) || '';
-  if (mounts && !document.getElementById('wipe-unmount').checked) {
-    SymbiOS.exec.showAlert('The disk is mounted (' + mounts + ') - tick "Unmount it first".', 'danger');
-    blockSubmit(e);
-    return;
-  }
-  var mode = 'quick';
-  var checked = document.querySelector('#wipe-form input[name=mode]:checked');
-  if (checked) mode = checked.value;
-  var holds = opt && opt.dataset.content ? ' (currently holds: ' + opt.dataset.content + ')' : '';
-  var extra = mounts ? '\n\nIt is mounted at ' + mounts + ' and will be unmounted first.' : '';
-  if (!confirm('ERASE ' + device + holds + ' with method "' + mode + '"?' + extra + '\n\nALL data on it will be DESTROYED. This cannot be undone.\n\nContinue?')) {
-    blockSubmit(e);
-  }
-});
 
 document.getElementById('adopt-form').addEventListener('submit', function(e) {
   var device = document.getElementById('adopt-device').value;

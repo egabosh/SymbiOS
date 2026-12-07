@@ -553,6 +553,130 @@ function f_main {
     f_json_ok '"message":"Balance finished."'
     ;;
 
+  create)
+    f_need_btrfs
+    # create <target> <level> <dev1> <dev2> [--encrypt] [--password-file=PATH]
+    # target: data|media (determines label/mount/keyfile). level: raid1.
+    local f_target="${1:-}" f_level="${2:-}" f_dev1="${3:-}" f_dev2="${4:-}"
+    shift 4 2>/dev/null || true
+    local f_encrypt="no" f_pwfile="" f_arg
+    for f_arg in "$@"
+    do
+      case "${f_arg}" in
+        --encrypt) f_encrypt="yes" ;;
+        --password-file=*) f_pwfile="${f_arg#--password-file=}" ;;
+        *) ;;
+      esac
+    done
+    [[ -z "${f_target}" || -z "${f_level}" || -z "${f_dev1}" || -z "${f_dev2}" ]] &&       f_json_error "Usage: $0 create <data|media> <raid1> <dev1> <dev2> [--encrypt --password-file=PATH]"
+    [[ "${f_level}" == "raid1" ]] || f_json_error "Only raid1 is supported for btrfs create"
+    [[ "${f_dev1}" == /dev/* && "${f_dev2}" == /dev/* ]] || f_json_error "Invalid device path"
+    [[ -b "${f_dev1}" ]] || f_json_error "${f_dev1} is not a block device"
+    [[ -b "${f_dev2}" ]] || f_json_error "${f_dev2} is not a block device"
+    [[ "${f_dev1}" != "${f_dev2}" ]] || f_json_error "Two different disks are required"
+
+    local f_label f_luks_label f_mount f_mapper_base f_keyfile f_register_vol
+    case "${f_target}" in
+      media)
+        f_label="SYMBIOS_MEDIA"; f_luks_label="CRYPT_LUKS_SYMBIOS_MEDIA"
+        f_mount="/symbios/media"; f_mapper_base="symbios-media"
+        f_keyfile="/symbios/.keys/media-volume.key"; f_register_vol="media" ;;
+      data)
+        f_label="SYMBIOS_DATA"; f_luks_label="CRYPT_LUKS_SYMBIOS_DATA"
+        f_mount="/symbios"; f_mapper_base="symbios-data"
+        f_keyfile=""; f_register_vol="data" ;;
+      *)
+        f_json_error "Unknown target '${f_target}' (expected data or media)" ;;
+    esac
+
+    # refuse mounted / system-critical devices
+    local f_d
+    for f_d in "${f_dev1}" "${f_dev2}"
+    do
+      if findmnt -n -o TARGET "${f_d}" 2>/dev/null | grep -q .; then
+        f_json_error "${f_d} is mounted - unmount it first"
+      fi
+      local f_root; f_root=$(findmnt -n -o SOURCE / 2>/dev/null || true)
+      [[ -n "${f_root}" && "${f_d}" == *"${f_root}"* ]] && f_json_error "Cannot use root device ${f_d}"
+    done
+
+    local f_pw=""
+    if [[ "${f_encrypt}" == "yes" ]]
+    then
+      [[ -n "${f_pwfile}" && -f "${f_pwfile}" ]] || f_json_error "Password file required for encrypted create"
+      IFS= read -rs f_pw < "${f_pwfile}" || true
+      rm -f "${f_pwfile}" 2>/dev/null || true
+      [[ -n "${f_pw}" ]] || f_json_error "Passphrase is required"
+      if [[ "${f_target}" == "media" ]]
+      then
+        [[ -s "${f_keyfile}" ]] || { mkdir -p /symbios/.keys && chmod 700 /symbios/.keys; printf '%s' "$f_pw" > "${f_keyfile}"; chmod 600 "${f_keyfile}"; }
+      fi
+    fi
+
+    local f_m1 f_m2 f_t1 f_t2
+    if [[ "${f_encrypt}" == "yes" ]]
+    then
+      f_log "Formatting ${f_dev1} and ${f_dev2} as LUKS (${f_luks_label})"
+      for f_d in "${f_dev1}" "${f_dev2}"; do
+        wipefs --all --force "${f_d}" >/dev/null 2>&1 || true
+        printf '%s' "${f_pw}" | cryptsetup luksFormat --batch-mode --type luks2 --label "${f_luks_label}" "${f_d}" >/dev/null 2>&1 ||           f_json_error "LUKS format failed on ${f_d}"
+      done
+      # ensure keyfile can unlock (media: keyfile; data: passphrase only, but add keyfile if exists)
+      if [[ -s "${f_keyfile}" ]]
+      then
+        for f_d in "${f_dev1}" "${f_dev2}"; do
+          printf '%s' "${f_pw}" | cryptsetup luksAddKey --key-file - "${f_d}" "${f_keyfile}" >/dev/null 2>&1 || true
+        done
+      fi
+      # open as mapper-base-1/2 (free names)
+      local f_idx=1
+      for f_d in "${f_dev1}" "${f_dev2}"; do
+        local f_map="${f_mapper_base}-${f_idx}"
+        while [[ -e "/dev/mapper/${f_map}" ]]; do f_idx=$((f_idx+1)); f_map="${f_mapper_base}-${f_idx}"; done
+        if [[ -s "${f_keyfile}" ]]; then
+          cryptsetup open --key-file "${f_keyfile}" "${f_d}" "${f_map}" >/dev/null 2>&1 ||             printf '%s' "${f_pw}" | cryptsetup open "${f_d}" "${f_map}" >/dev/null 2>&1 || f_json_error "Could not open ${f_d}"
+        else
+          printf '%s' "${f_pw}" | cryptsetup open "${f_d}" "${f_map}" >/dev/null 2>&1 || f_json_error "Could not open ${f_d}"
+        fi
+        if [[ -z "${f_m1:-}" ]]; then f_m1="/dev/mapper/${f_map}"; else f_m2="/dev/mapper/${f_map}"; fi
+        f_idx=$((f_idx+1))
+      done
+      f_t1="${f_m1}"; f_t2="${f_m2}"
+    else
+      wipefs --all --force "${f_dev1}" >/dev/null 2>&1 || true
+      wipefs --all --force "${f_dev2}" >/dev/null 2>&1 || true
+      f_t1="${f_dev1}"; f_t2="${f_dev2}"
+    fi
+    f_pw=""
+
+    f_log "Creating btrfs RAID1 (${f_label}) on ${f_t1} ${f_t2}"
+    mkfs.btrfs -f -L "${f_label}" -d raid1 -m raid1 "${f_t1}" "${f_t2}" >/dev/null 2>&1 ||       f_json_error "mkfs.btrfs failed"
+
+    mkdir -p "${f_mount}" 2>/dev/null || true
+    # Mount the new filesystem (for media: mount now; for data: only if not already the live root migration - but create means fresh assignment)
+    if ! mountpoint -q "${f_mount}" 2>/dev/null
+    then
+      mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2 LABEL="${f_label}" "${f_mount}" 2>/dev/null ||         mount -t btrfs -o relatime,noatime,commit=60,space_cache=v2 LABEL="${f_label}" "${f_mount}" 2>/dev/null || true
+    fi
+
+    # register for boot wait
+    if [[ -x /usr/local/sbin/symbios-boot-mount.sh ]]
+    then
+      local f_reg_dev="${f_dev1}"
+      [[ "${f_encrypt}" == "yes" ]] && f_reg_dev="label:${f_luks_label}"
+      /usr/local/sbin/symbios-boot-mount.sh register "${f_register_vol}" "${f_reg_dev}" >/dev/null 2>&1 || true
+    fi
+
+    local f_next
+    if [[ "${f_target}" == "media" ]]
+    then
+      f_next="Mounted at ${f_mount}. Recreate media consumers to use it."
+    else
+      f_next="Filesystem created. Use Adopt/Migrate flow to move /symbios onto it if needed."
+    fi
+    f_json_ok "\"message\":\"btrfs RAID1 created (${f_label}) on ${f_dev1} + ${f_dev2}. ${f_next}\",\"label\":\"${f_label}\""
+    ;;
+
   locate)
     local f_dev="${1:-}" f_secs="${2:-30}"
     [[ -z "${f_dev}" ]] && f_json_error "Usage: $0 locate <device> [seconds]"

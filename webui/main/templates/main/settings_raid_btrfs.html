@@ -5,6 +5,49 @@
 
 <div class="row mb-3">
   <div class="col-md-12">
+    <div class="card border-primary">
+      <div class="card-header"><i class="bi bi-plus-square"></i> Create New btrfs RAID1</div>
+      <div class="card-body">
+        <div class="alert alert-info small">
+          Builds a new btrfs RAID1 from exactly two disks (data + metadata mirrored). Optionally encrypts each disk individually with LUKS (keyfile for boot unlock on media volumes; data-volume members use the entered passphrase). <strong>All data on both disks will be destroyed.</strong>
+        </div>
+        <form id="create-raid1-form" data-exec="true" method="POST" action="{% url "settings_raid_action" kind="btrfs" %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Target</label>
+              <select class="form-select" name="target" required>
+                <option value="media">Media volume (/symbios/media)</option>
+                <option value="data">Data volume (/symbios)</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Disk 1</label>
+              <select class="form-select" name="devices" id="create-dev1" required></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Disk 2</label>
+              <select class="form-select" name="devices" id="create-dev2" required></select>
+            </div>
+            <div class="col-md-3">
+              <input type="hidden" name="level" value="raid1">
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="encrypt" value="yes" id="create-encrypt">
+                <label class="form-check-label" for="create-encrypt">Encrypt (LUKS per disk)</label>
+              </div>
+              <input type="password" class="form-control form-control-sm mb-2" name="password" id="create-pass" placeholder="Passphrase (if encrypted)" autocomplete="new-password">
+              <button type="submit" class="btn btn-primary w-100" id="create-btn"><i class="bi bi-hdd-stack-fill"></i> Create RAID1</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mb-3">
+  <div class="col-md-12">
     <div class="card">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-hdd-stack-fill"></i> btrfs Filesystems (mounted + unmounted)</span>
@@ -38,8 +81,8 @@
   </div>
 </div>
 
-<div class="row">
-  <div class="col-md-6">
+<div class="row mt-3">
+  <div class="col-md-12">
     <div class="card">
       <div class="card-header"><i class="bi bi-arrow-repeat"></i> Replace a Disk</div>
       <div class="card-body">
@@ -66,7 +109,12 @@
         </form>
       </div>
     </div>
-    <div class="card mt-3">
+  </div>
+</div>
+
+<div class="row mt-3">
+  <div class="col-md-12">
+    <div class="card">
       <div class="card-header"><i class="bi bi-plus-circle"></i> Add / Remove / Balance</div>
       <div class="card-body">
         <div class="alert alert-info small">Add, remove and replace rebalance automatically - no manual step needed. Manual balance below is only for profile conversion or cleanup.</div>
@@ -104,32 +152,40 @@
       </div>
     </div>
   </div>
-  <div class="col-md-6">
+</div>
+
+<div class="row mt-3">
+  <div class="col-md-12">
     <div class="card">
       <div class="card-header"><i class="bi bi-shield-check"></i> Scrub</div>
       <div class="card-body">
         <div class="alert alert-info small">Starting a scrub records its result for the health check when it finishes - a successful run also clears an "aborted" entry, so the monthly scan resumes. A scrub only reads data and verifies it against the RAID1 mirror copy; it repairs nothing by itself, but it makes a silent bit rot visible (and fixes it when a good copy exists).</div>
-        <form data-exec="true" method="POST" action="{% url "settings_raid_action" kind="btrfs" %}" class="mb-2">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="scrub">
-          <input type="hidden" name="op" value="start">
-          <div class="row g-2 align-items-end">
-            <div class="col-10"><label class="form-label">Mounted filesystem</label><select class="form-select scrub-mnt" name="mountpoint" required></select></div>
-            <div class="col-2"><button class="btn btn-outline-primary" type="submit">Start</button></div>
+        <div class="row">
+          <div class="col-md-6">
+            <form data-exec="true" method="POST" action="{% url "settings_raid_action" kind="btrfs" %}" class="mb-2">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="scrub">
+              <input type="hidden" name="op" value="start">
+              <div class="row g-2 align-items-end">
+                <div class="col-9"><label class="form-label">Mounted filesystem</label><select class="form-select scrub-mnt" name="mountpoint" required></select></div>
+                <div class="col-3"><button class="btn btn-outline-primary w-100" type="submit">Start</button></div>
+              </div>
+            </form>
           </div>
-        </form>
-        <form data-exec="true" method="POST" action="{% url "settings_raid_action" kind="btrfs" %}">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="scrub">
-          <input type="hidden" name="op" value="cancel">
-          <div class="row g-2 align-items-end">
-            <div class="col-10"><label class="form-label">Mounted filesystem</label><select class="form-select scrub-mnt" name="mountpoint" required></select></div>
-            <div class="col-2"><button class="btn btn-outline-danger" type="submit">Cancel</button></div>
+          <div class="col-md-6">
+            <form data-exec="true" method="POST" action="{% url "settings_raid_action" kind="btrfs" %}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="scrub">
+              <input type="hidden" name="op" value="cancel">
+              <div class="row g-2 align-items-end">
+                <div class="col-9"><label class="form-label">Mounted filesystem</label><select class="form-select scrub-mnt" name="mountpoint" required></select></div>
+                <div class="col-3"><button class="btn btn-outline-danger w-100" type="submit">Cancel</button></div>
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
       </div>
     </div>
-
   </div>
 </div>
 
@@ -206,6 +262,20 @@ function fillSelect(id, items, emptyLabel) {
     var o = document.createElement('option');
     o.value = it.value;
     o.textContent = it.label;
+    sel.appendChild(o);
+  });
+}
+
+function fillDiskSelect(id, items) {
+  var sel = document.getElementById(id);
+  if (!sel) return;
+  sel.innerHTML = '';
+  var ph = document.createElement('option');
+  ph.value = ''; ph.textContent = items.length ? '-- select disk --' : '-- no free disks --';
+  sel.appendChild(ph);
+  items.forEach(function(it) {
+    var o = document.createElement('option');
+    o.value = it.value; o.textContent = it.label;
     sel.appendChild(o);
   });
 }
@@ -428,6 +498,8 @@ function loadAll() {
     fillSelect('rep-new', freeItems, '-- no unused devices --');
     fillSelect('add-dev', freeItems, '-- no unused devices --');
     fillSelect('prep-dev', prepDevs.map(function(d) { return {value: d.path, label: d.label}; }), '-- no unused disk --');
+    fillDiskSelect('create-dev1', prepDevs.map(function(d) { return {value: d.path, label: d.label}; }));
+    fillDiskSelect('create-dev2', prepDevs.map(function(d) { return {value: d.path, label: d.label}; }));
   }).catch(function(err) { el.innerHTML = '<div class="text-danger">Failed: ' + err.message + '</div>'; });
 }
 document.querySelectorAll('.fs-sel').forEach(function(sel) {

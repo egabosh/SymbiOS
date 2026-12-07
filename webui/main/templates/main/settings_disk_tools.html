@@ -1,0 +1,343 @@
+{% extends "main/base.html" %}
+{% load static %}
+{% block content %}
+{% include "main/_page_header.html" %}
+
+<div id="rebuild-lock-alert" class="d-none"></div>
+
+<!-- Locate a disk -->
+<div class="row mb-3">
+  <div class="col-md-12">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-search"></i> Locate a Disk
+      </div>
+      <div class="card-body">
+        <div class="alert alert-info small mb-3">
+          <i class="bi bi-info-circle"></i>
+          Sustained reads for N seconds - watch the activity LED or listen to find
+          the physical disk. Max 120s. Works for any disk, RAID member or not.
+        </div>
+        <form id="locate-form" data-exec="true" method="POST" action="{% url "settings_disk_locate" %}">
+          {% csrf_token %}
+          <div class="row g-2 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Disk</label>
+              <select class="form-select" id="locate-device" name="device" required>
+                <option value="">-- select a disk --</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Seconds</label>
+              <input class="form-control" name="seconds" value="30">
+            </div>
+            <div class="col-md-3">
+              <button type="submit" class="btn btn-outline-secondary">
+                <i class="bi bi-search"></i> Locate
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Wipe a disk -->
+<div class="row mb-3">
+  <div class="col-md-12">
+    <div class="card border-danger">
+      <div class="card-header text-danger">
+        <i class="bi bi-trash"></i> Wipe a Disk
+      </div>
+      <div class="card-body">
+        <div class="alert alert-warning small mb-3">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <strong>Erases data.</strong> Pick a whole disk or one partition.
+          Mounted devices and the running system are refused. A quick wipe
+          removes signatures + the first 10MiB (fast) - enough to reuse the
+          disk. A full wipe overwrites the whole disk with zeros or random
+          bytes and takes a long time on large disks. After wiping, the disk
+          is ready for a new setup or to become a RAID1 mirror.
+        </div>
+        <form id="wipe-form" data-exec="true" method="POST" action="{% url "settings_disk_wipe" %}">
+          {% csrf_token %}
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Disk / partition</label>
+              <select class="form-select" id="wipe-device" name="device" required>
+                <option value="">-- select a disk --</option>
+              </select>
+              <div class="form-text" id="wipe-info"></div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Method</label>
+              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="quick" checked id="wipe-quick">
+                <label class="form-check-label" for="wipe-quick">Quick <span class="text-muted">(signatures + first 10MiB, seconds)</span></label></div>
+              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="zero" id="wipe-zero">
+                <label class="form-check-label" for="wipe-zero">Full zeros <span class="text-muted">(whole disk, slow on TB)</span></label></div>
+              <div class="form-check"><input class="form-check-input" type="radio" name="mode" value="random" id="wipe-random">
+                <label class="form-check-label" for="wipe-random">Full random <span class="text-muted">(whole disk urandom, slowest)</span></label></div>
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" name="unmount" value="yes" id="wipe-unmount" disabled>
+                <label class="form-check-label small" for="wipe-unmount">Unmount it first <span class="text-muted">(the disk is currently mounted)</span></label>
+              </div>
+            </div>
+            <div class="col-md-3 d-flex flex-column justify-content-end gap-2">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="wipe-confirm">
+                <label class="form-check-label" for="wipe-confirm">I know all data on it is lost</label>
+              </div>
+              <button type="submit" class="btn btn-danger" id="wipe-btn" disabled>
+                <i class="bi bi-trash"></i> Wipe
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Unlock encrypted volume for inspection -->
+<div class="row mb-3">
+  <div class="col-md-12">
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-unlock"></i> Unlock Encrypted Volume (inspection only)
+      </div>
+      <div class="card-body">
+        <div class="small text-muted mb-2">Unlock opens the device for inspection only - nothing is mounted or formatted. Afterwards look inside via the <a href="{% url "settings_raid_btrfs" %}">btrfs</a> or <a href="{% url "settings_raid_md" %}">mdadm</a> pages.</div>
+        <form id="unlock-form" data-exec="true" method="POST" action="{% url "settings_disk_unlock" %}">
+          {% csrf_token %}
+          <input type="hidden" name="volume" value="data">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Encrypted device</label>
+              <select class="form-select" id="unlock-device" name="device" required>
+                <option value="">-- select LUKS device --</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Passphrase</label>
+              <input type="password" class="form-control" name="password" required
+                     placeholder="Passphrase for the selected device" autocomplete="off">
+            </div>
+            <div class="col-md-3">
+              <button type="submit" class="btn btn-warning">
+                <i class="bi bi-unlock"></i> Unlock
+              </button>
+            </div>
+          </div>
+        </form>
+        <div id="luks-open-list" class="mt-2 small"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="{% static 'main/blockdev.js' %}?v=2"></script>
+<script>
+var diskData = [];
+var raidData = {btrfs: [], mdadm: [], active_swaps: [], luks_pairs: [], luks_singles: []};
+
+function loadLuks() {
+  fetchTimeout('{% url "settings_disk_luks" %}?volume=data')
+    .then(function(data) {
+      var sel = document.getElementById('unlock-device');
+      var openBox = document.getElementById('luks-open-list');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">-- select LUKS device --</option>';
+      var open = [];
+      if (!data.ok) {
+        openBox.textContent = '';
+        return;
+      }
+      (data.devices || []).forEach(function(d) {
+        var label = d.device;
+        if (d.size_bytes) label += ' (' + (d.size_bytes / 1073741824).toFixed(1) + ' GiB)';
+        if (d.label) label += ' - ' + d.label;
+        if (d.parent) label += ' [' + d.parent + (d.model ? ' ' + d.model : '') + (d.serial ? ' S/N:' + d.serial : '') + ']';
+        if (d.open) {
+          label += ' (open as ' + d.mapper + ')';
+          open.push(d);
+        }
+        var opt = document.createElement('option');
+        opt.value = d.device;
+        opt.textContent = label;
+        opt.disabled = !!d.open;
+        sel.appendChild(opt);
+      });
+      if (open.length) {
+        var h = '<div class="fw-semibold mb-1">Open volumes</div>';
+        open.forEach(function(d) {
+          h += '<div class="d-flex align-items-center gap-2 mb-1"><code>' + d.device + '</code> -> <code>/dev/mapper/' + d.mapper + '</code>';
+          h += '<form data-exec="true" method="POST" action="{% url "settings_disk_lock" %}" class="d-inline">{% csrf_token %}';
+          h += '<input type="hidden" name="volume" value="data"><input type="hidden" name="mapper" value="' + d.mapper + '">';
+          h += '<button class="btn btn-outline-secondary btn-sm py-0" type="submit">Lock</button></form></div>';
+        });
+        openBox.innerHTML = h;
+      } else {
+        openBox.textContent = '';
+      }
+    })
+    .catch(function() {});
+}
+
+function fmtBytes(bytes) {
+  var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var i = 0; var v = bytes;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return v.toFixed(i > 0 ? 1 : 0) + ' ' + units[i];
+}
+function btrfsDevSize(fs, devPath) {
+  var list = (fs && fs.devices) || [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].path === devPath) return list[i].size || 0;
+  }
+  return 0;
+}
+function devFromPath(p) { return (p || '').replace(/^\/dev\//, ''); }
+function wipeRelevantMount(mnt) {
+  if (!mnt) return false;
+  if (mnt === '/') return true;
+  if (mnt === '/boot' || mnt.indexOf('/boot/') === 0) return true;
+  if (mnt === '/symbios' || mnt.indexOf('/symbios/') === 0) return true;
+  return false;
+}
+function wipeMounts(dev) {
+  var out = [];
+  (function walk(n) {
+    if (wipeRelevantMount(n.mountpoint)) out.push(n.mountpoint);
+    (n.children || []).forEach(walk);
+  })(dev);
+  return out;
+}
+function addWipeOptions(dev, select) {
+  if (!isDiskLike(dev)) return;
+  var mounts = wipeMounts(dev);
+  function addOpt(name, size) {
+    var path = '/dev/' + name;
+    var opt = document.createElement('option');
+    opt.value = path;
+    var m = mounts.length ? ' [mounted: ' + mounts.join(', ') + ']' : '';
+    opt.textContent = path + ' (' + fmtBytes(size) + ')' + m;
+    opt.dataset.mounted = mounts.length ? '1' : '0';
+    opt.dataset.mounts = mounts.join(', ');
+    select.appendChild(opt);
+  }
+  addOpt(dev.name, dev.size);
+  (dev.children || []).forEach(function(ch) {
+    if (ch.type === 'part') addOpt(ch.name, ch.size);
+  });
+}
+function addLocateOption(dev) {
+  if (!isDiskLike(dev)) return;
+  var sel = document.getElementById('locate-device');
+  var opt = document.createElement('option');
+  opt.value = dev.path;
+  opt.textContent = SymbiOS.blockdev.label(dev);
+  sel.appendChild(opt);
+}
+function refreshWipeInfo() {
+  var sel = document.getElementById('wipe-device');
+  var info = document.getElementById('wipe-info');
+  var unmount = document.getElementById('wipe-unmount');
+  var opt = sel.options[sel.selectedIndex];
+  var mounted = opt && opt.dataset && opt.dataset.mounted === '1';
+  if (mounted) {
+    info.textContent = 'Mounted at ' + opt.dataset.mounts + '. Enable "Unmount it first" to wipe anyway.';
+    unmount.disabled = false;
+  } else {
+    info.textContent = '';
+    unmount.checked = false;
+    unmount.disabled = true;
+  }
+}
+function updateWipeButton() {
+  var sel = document.getElementById('wipe-device');
+  var cb = document.getElementById('wipe-confirm');
+  document.getElementById('wipe-btn').disabled = !(sel.value && cb.checked);
+}
+
+function loadDisks() {
+  Promise.all([
+    fetchTimeout('{% url "settings_disk_list" %}'),
+    fetchTimeout('{% url "settings_disk_raid" %}').catch(function() { return {ok: false}; })
+  ]).then(function(res) {
+    var data = res[0];
+    if (res[1] && res[1].ok) raidData = res[1];
+    var select = document.getElementById('wipe-device');
+    var locate = document.getElementById('locate-device');
+    select.innerHTML = '<option value="">-- select a disk --</option>';
+    locate.innerHTML = '<option value="">-- select a disk --</option>';
+    if (!data.ok) return;
+    diskData = data.devices || [];
+    window._diskData = diskData;
+    SymbiOS.blockdev.index(diskData);
+    diskData.forEach(function(dev) {
+      addLocateOption(dev);
+      addWipeOptions(dev, select);
+    });
+    refreshWipeInfo();
+  }).catch(function() {});
+}
+
+function checkRebuildLock() {
+  Promise.all([
+    fetch('{% url "settings_raid_btrfs_status" %}').then(function(r) { return r.json(); }).catch(function() { return {ok: false}; }),
+    fetch('{% url "settings_raid_md_status" %}').then(function(r) { return r.json(); }).catch(function() { return {ok: false}; })
+  ]).then(function(res) {
+      var fs = (res[0].ok && res[0].filesystems) || [];
+      var rebuilding = fs.filter(function(f) { return f.replace_running; });
+      var arrays = (res[1].ok && res[1].arrays) || [];
+      var syncing = arrays.filter(function(a) { return a.sync && a.sync.length; });
+      var locked = rebuilding.length > 0 || syncing.length > 0;
+      document.querySelectorAll('form[data-exec]').forEach(function(form) {
+        form.querySelectorAll('button, select, input').forEach(function(el) { el.disabled = locked; });
+      });
+      var el = document.getElementById('rebuild-lock-alert');
+      if (locked) {
+        var ops = [];
+        rebuilding.forEach(function(f) { ops.push('btrfs rebuild on ' + (f.label || f.uuid.slice(0, 8))); });
+        syncing.forEach(function(a) { ops.push('mdadm resync on ' + a.device); });
+        el.innerHTML = '<div class="alert alert-info py-2"><i class="bi bi-arrow-repeat"></i> ' + ops.join('; ') + ' - actions locked until done. See <a href="{% url "settings_raid_btrfs" %}">RAID (btrfs)</a>.</div>';
+        el.classList.remove('d-none');
+      } else {
+        el.classList.add('d-none');
+        el.innerHTML = '';
+      }
+  }).catch(function() {});
+}
+
+function fetchTimeout(url, opts, ms) {
+  var ctrl = new AbortController();
+  var t = setTimeout(function() { ctrl.abort(); }, ms || 20000);
+  var o = Object.assign({}, opts || {}, {signal: ctrl.signal});
+  return fetch(url, o).then(function(r) { clearTimeout(t); return r.json(); })
+    .catch(function(e) { clearTimeout(t); throw e; });
+}
+function timedOut(err) { return err && err.name === 'AbortError'; }
+
+document.addEventListener('DOMContentLoaded', function() {
+  loadDisks();
+  loadLuks();
+  checkRebuildLock();
+  var wipeSel = document.getElementById('wipe-device');
+  var wipeCb = document.getElementById('wipe-confirm');
+  wipeSel.addEventListener('change', function() { refreshWipeInfo(); updateWipeButton(); });
+  wipeCb.addEventListener('change', updateWipeButton);
+  document.getElementById('wipe-form').addEventListener('submit', function(e) {
+    var sel = wipeSel;
+    var path = sel.value;
+    var mounted = sel.options[sel.selectedIndex].dataset.mounted === '1';
+    var unmount = document.getElementById('wipe-unmount').checked;
+    if (!confirm('Really wipe ' + path + '? This destroys all data on it.')) { e.preventDefault(); return; }
+    if (mounted && !unmount) { alert('Device is mounted. Tick "Unmount it first" to continue.'); e.preventDefault(); return; }
+    if (!/quick/i.test(document.querySelector('input[name="mode"]:checked').value)) {
+      if (!confirm('Full wipe of ' + path + ' can take a long time. Continue?')) { e.preventDefault(); }
+    }
+  });
+});
+</script>
+{% endblock %}
