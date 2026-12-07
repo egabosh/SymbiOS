@@ -144,11 +144,16 @@ then
 fi
 
 # Filesystems that were force-remounted read-only after I/O errors (C).
-# Fire only when the mount is NOT explicitly ro in /etc/fstab.
+# Fire only when the mount is NOT explicitly ro in /etc/fstab. Bind mounts
+# (mountinfo root != /) are skipped: they inherit their source filesystem, so
+# a read-only source is already reported at its own mountpoint, while a
+# deliberate ro bind mount of a single file is no defect - SymbiOS mounts
+# /etc/nsswitch.conf read-only this way (see symbios-after-mount.sh).
 if command -v findmnt >/dev/null 2>&1
 then
-  while read -r g_fs_mnt g_fs_type
+  while read -r g_fs_mnt g_fs_root g_fs_type
   do
+    [[ "$g_fs_root" == "/" ]] || continue
     case "$g_fs_type" in
       ext2|ext3|ext4|btrfs|xfs|f2fs|nilfs2|jfs|reiserfs|ocfs2)
         g_fs_opts=$(findmnt -n -o OPTIONS "$g_fs_mnt" 2>/dev/null)
@@ -162,7 +167,7 @@ then
         fi
         ;;
     esac
-  done < <(awk '{print $2, $3}' /proc/mounts 2>/dev/null)
+  done < <(awk '{ for (f_i = 7; f_i <= NF; f_i++) if ($f_i == "-") { print $5, $4, $(f_i + 1); break } }' /proc/self/mountinfo 2>/dev/null)
 fi
 
 # Without smartctl there is nothing more to check. Use return (not exit) so
