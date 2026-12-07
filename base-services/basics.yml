@@ -656,9 +656,12 @@
           if $hostname != '{{ ansible_facts['hostname'] }}' and $msg contains 'CGPrecv: socket 0x' and $programname contains 'citrix-wfica' then stop
           if $hostname != '{{ ansible_facts['hostname'] }}' and $msg contains 'doEncryptData inbuffersize: ' and $programname contains 'citrix-wfica' then stop
           if $hostname != '{{ ansible_facts['hostname'] }}' and $msg contains 'SSLPutDataFn inbuffersize: ' and $programname contains 'citrix-wfica' then stop
-          
+
+          # OpenWrt routers (openwrt-*) and the local OpenWrt VM (hostname OpenWrt).
           if $hostname startswith 'openwrt-' then /var/log/openwrt.log
           if $hostname startswith 'openwrt-' then stop
+          if $hostname == 'OpenWrt' then /var/log/openwrt.log
+          if $hostname == 'OpenWrt' then stop
         backup: yes
       when: nocontainer.stat.exists == true
       notify:

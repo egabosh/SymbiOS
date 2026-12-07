@@ -654,6 +654,24 @@ def services_external_params(request, playbook):
             f_name = param.get('name')
             if f_alias and f_name and f_name not in values and f_alias in values:
                 values[f_name] = values[f_alias]
+        # Convenience prefill for the master bundle: when SMTP is selected and
+        # SymbiOS mail is configured, supply the local SMTP password so the form
+        # is ready to run. The password is read on demand (never stored in
+        # host_vars/playbook_vars) and only returned to the authenticated admin.
+        if playbook_name == 'openwrt_master.yml':
+            services_sel = str(values.get('services', ''))
+            selected = [s.strip() for s in services_sel.split(',') if s.strip()]
+            if 'smtp' in selected and not values.get('password'):
+                ok_pw, out_pw, _err_pw = run_command(
+                    'symbios-inventory.py get smtp_password --json 2>/dev/null || true',
+                    timeout=10)
+                if ok_pw:
+                    try:
+                        pw_val = json.loads(out_pw.strip() or '""')
+                    except ValueError:
+                        pw_val = ''
+                    if isinstance(pw_val, str) and pw_val:
+                        values['password'] = pw_val
         return JsonResponse({'vars': values})
     if request.method != 'POST':
         return JsonResponse({'error': 'POST required'}, status=400)
@@ -663,10 +681,14 @@ def services_external_params(request, playbook):
         return JsonResponse({'error': 'Invalid parameters'}, status=400)
     if not isinstance(values, dict):
         return JsonResponse({'error': 'Invalid parameters'}, status=400)
+    # Never persist secrets: drop password-typed fields before saving.
+    secret_names = {p.get('name') for p in (item.get('docs') or {}).get('params') or []
+                    if p.get('type') == 'password' and p.get('name')}
+    save_values = {k: v for k, v in values.items() if k not in secret_names}
     ok, stdout, stderr = run_command(
         'symbios-external-params.sh set %s %s --json-stdin'
         % (shlex.quote(system_id), shlex.quote(playbook_name)),
-        timeout=30, stdin_data=json.dumps(values))
+        timeout=30, stdin_data=json.dumps(save_values))
     if not ok:
         return JsonResponse({'error': (stderr or stdout or 'Save failed').strip()}, status=400)
     return JsonResponse({'ok': True, 'message': 'Parameters saved for %s.' % system_id})

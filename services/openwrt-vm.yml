@@ -1122,6 +1122,102 @@
         group: root
       when: kvm_capable | bool
 
+    # Seed host vars for the external-services/openwrt_* playbooks. The
+    # master bundle (and the other OpenWrt playbooks) default to the
+    # physical-router addressing (192.168.1.x / 192.168.142-143 / fd12:...),
+    # which does not match this VM (172.18.x / fd00:18::). Merging the real VM
+    # topology into host_vars makes the values pre-filled on the WebUI form and
+    # used by symbios-run-remote-playbook.sh for every OpenWrt playbook on this
+    # target. Only the topology keys are set; unrelated keys are preserved.
+    - name: Seed openwrt-vm host vars for external OpenWrt playbooks
+      ansible.builtin.shell: |
+        {{ git_root }}/scripts/symbios-config.py --file external-systems/host_vars/openwrt-vm.yml merge <<'JSON'
+        {{ ow_vm_host_vars | to_json }}
+        JSON
+      vars:
+        ow_vm_host_vars:
+          # LAN / foundation (namespaced keys: per-record playbooks also use ip/ip6)
+          lan_ip: "{{ lan_ip }}"
+          lan_mask: "{{ lan_netmask }}"
+          lan_ip6: "{{ lan_ip6 }}"
+          lan_device: "{{ lan_device }}"
+          bridges: "{{ lan_device }}"
+          upstream_dns: "{{ vm_dns }}"
+          timezone: "CET-1CEST,M3.5.0,M10.5.0/3"
+          ntp_server: "192.53.103.108"
+          ipv6_uplink: false
+          # Syslog: the SymbiOS host receives remote syslog on 192.168.41.1:514/udp
+          # (base-services bridge gateway; rsyslog + UFW allow private nets by default).
+          logserver: "{{ vm_gateway }}"
+          # IoT segment
+          iot_device: "br-iot"
+          iot_ip: "172.18.1.1"
+          iot_netmask: "255.255.255.0"
+          iot_subnet: "172.18.1.0/24"
+          iot_v6: "fd00:18:1::1"
+          iot_ip6: "fd00:18:1::1/64"
+          iot_prefix: "fd00:18:1::/64"
+          iot_upstream_dns: "{{ vm_dns }}"
+          # Tor segment (tor_dns is the VM gateway; upstream DNS is the real resolver,
+          # not the dnscrypt listen address, because dnscrypt is not installed by default)
+          tor_device: "br-tor"
+          tor_ip: "{{ tor_ip }}"
+          tor_netmask: "255.255.255.0"
+          tor_subnet: "172.18.2.0/24"
+          tor_v6: "{{ tor_ip6 | regex_replace('/.*$', '') }}"
+          tor_ip6: "{{ tor_ip6 }}/64"
+          tor_prefix: "fd00:18:2::/64"
+          tor_dns: "{{ tor_ip }}"
+          tor_upstream_dns: "{{ vm_dns }}"
+          tor_printer_ip: "172.18.1.1"
+      register: ow_vm_host_vars_result
+      changed_when: "'unchanged' not in (ow_vm_host_vars_result.stdout | lower)"
+      failed_when: ow_vm_host_vars_result.rc != 0
+      when: kvm_capable | bool
+
+    # Pre-fill the optional master-bundle services when the SymbiOS host
+    # already has them configured. SMTP is the common case: if mail is set up
+    # in the SymbiOS inventory, select "smtp" and carry over server/port/user
+    # so the openwrt_master.yml form is ready to run. The password is never
+    # stored (the master bundle applies it at run time). Only missing keys are
+    # seeded, so an explicit user choice in host_vars is never overwritten.
+    - name: Read SymbiOS SMTP config for openwrt-vm master-bundle defaults
+      ansible.builtin.shell: |
+        {{ git_root }}/scripts/symbios-inventory.py get {{ item }} --json 2>/dev/null || true
+      loop:
+        - smtp_server
+        - smtp_port
+        - smtp_user
+      register: ow_vm_smtp_inv
+      changed_when: false
+      when: kvm_capable | bool
+
+    - name: Seed openwrt-vm SMTP defaults for external OpenWrt playbooks
+      ansible.builtin.shell: |
+        {{ git_root }}/scripts/symbios-config.py --file external-systems/host_vars/openwrt-vm.yml merge <<'JSON'
+        {{ ow_vm_smtp_defaults | to_json }}
+        JSON
+      vars:
+        ow_vm_smtp_server: "{{ (ow_vm_smtp_inv.results[0].stdout | default('\"\"') | trim) | from_json | default('', true) }}"
+        ow_vm_smtp_port: "{{ (ow_vm_smtp_inv.results[1].stdout | default('\"\"') | trim) | from_json | default('', true) }}"
+        ow_vm_smtp_user: "{{ (ow_vm_smtp_inv.results[2].stdout | default('\"\"') | trim) | from_json | default('', true) }}"
+        ow_vm_smtp_existing: "{{ lookup('file', inventory_dir + '/external-systems/host_vars/openwrt-vm.yml', errors='ignore') | default('', true) | from_yaml | default({}, true) }}"
+        ow_vm_smtp_defaults: >-
+          {{
+            (
+              ({'services': 'smtp'} if (ow_vm_smtp_server | string | length > 0 and (ow_vm_smtp_existing.services | default('') | string | trim | length) == 0) else {})
+              | combine({'mailserver': ow_vm_smtp_server} if (ow_vm_smtp_server | string | length > 0 and (ow_vm_smtp_existing.mailserver | default('') | string | trim | length) == 0) else {})
+              | combine({'mailserver_port': (ow_vm_smtp_port | string)} if (ow_vm_smtp_port | string | length > 0 and (ow_vm_smtp_existing.mailserver_port | default('') | string | trim | length) == 0) else {})
+              | combine({'username': ow_vm_smtp_user} if (ow_vm_smtp_user | string | length > 0 and (ow_vm_smtp_existing.username | default('') | string | trim | length) == 0) else {})
+            )
+          }}
+      register: ow_vm_smtp_seed_result
+      changed_when: "'unchanged' not in (ow_vm_smtp_seed_result.stdout | lower) and (ow_vm_smtp_defaults | length > 0)"
+      failed_when: ow_vm_smtp_seed_result.rc != 0
+      when:
+        - kvm_capable | bool
+        - ow_vm_smtp_defaults | length > 0
+
     # ── Register playbook ────────────────────────────────────────────────
     - name: Register playbook as installed
       include_tasks: ../shared-tasks/state-register.yml

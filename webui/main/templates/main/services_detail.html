@@ -826,7 +826,9 @@ function collectRemoteParams() {
   const params = {};
   document.querySelectorAll('.remote-param').forEach(el => {
     const name = el.dataset.name;
-    if (!name || el.type === 'password') return;
+    if (!name) return;
+    // Include password fields so a run can use them; the save endpoint drops
+    // password-typed fields server-side and never persists secrets.
     if (el.type === 'checkbox') params[name] = el.checked;
     else params[name] = el.value;
   });
@@ -836,7 +838,7 @@ function collectRemoteParams() {
 function applyRemoteParams(values) {
   document.querySelectorAll('.remote-param').forEach(el => {
     const name = el.dataset.name;
-    if (!name || el.type === 'password' || !(name in values)) return;
+    if (!name || !(name in values)) return;
     if (el.type === 'checkbox') el.checked = values[name] === true || values[name] === 'true';
     else el.value = values[name];
   });

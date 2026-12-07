@@ -488,9 +488,14 @@ EOF
 cat << 'EOF' > /etc/resolv.dnsmasq.tor
 nameserver {{ vm_dns }}
 EOF
+# The local resolver points at the lan instance's address, never 127.0.0.1:
+# all three instances exclude the loopback device (only one dnsmasq can own
+# 127.0.0.1:53), so loopback lookups on the VM itself would fail with
+# "bad address" (same rule as external-services/tasks/openwrt/basics.yml).
+# Overlay-backed plain file: netifd only rewrites the /tmp symlink.
 rm -f /etc/resolv.conf
 cat > /etc/resolv.conf << EOF
-nameserver 127.0.0.1
+nameserver ${LAN4}
 search lan iot tor wan misc
 EOF
 chmod 644 /etc/resolv.conf

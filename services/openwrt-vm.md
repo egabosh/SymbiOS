@@ -211,6 +211,16 @@ Values are saved with `symbios-external-params.sh` and merged by
   The main lan/misc resolver initially forwards via `vm_dns`
   (`/etc/resolv.dnsmasq.lan`); the `dnscrypt` component of
   `openwrt_master.yml` repoints it to a local DoH proxy when selected.
+- `/etc/resolv.conf` on the VM points at the lan instance (`172.18.0.1`), never
+  at `127.0.0.1`: all three zone instances exclude `lo` (only one dnsmasq can
+  own `127.0.0.1:53`), so a loopback resolver makes every local lookup fail
+  with `bad address` (for example `ping heise.de` on the VM). Same rule as
+  `external-services/tasks/openwrt/basics.yml`. The file is a plain
+  overlay-backed file, nothing rewrites it on boot or on a dnsmasq restart
+  (every instance has a custom `resolvfile`, so `localuse` stays 0). Existing
+  VMs that still carry `nameserver 127.0.0.1` are repaired with
+  `printf 'nameserver 172.18.0.1\nsearch lan iot tor wan misc\n' > /etc/resolv.conf`
+  or by rebuilding the image.
 - The remaining feature playbooks under `services/openwrt-vm/features/`
   (`ddns-ipv6.yml`, `dhcp-hosts.yml`, `dns_a.yml`) cover user-specific DNS
   entries. Configure them via the WebUI Features tab.
