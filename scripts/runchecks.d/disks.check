@@ -177,10 +177,12 @@ command -v smartctl >/dev/null 2>&1 || return 0
 # Collect the ATA attribute table as pipe-separated records.
 # A|<id>|<name>|<value>|<worst>|<raw> for monitored attributes and
 # F|<id>|<name>|<when-failed> for any attribute that has started failing.
+# The 0x flag field is required so ATA error-log command lines (which also
+# start with "<number> <hex>") are not misread as SMART attributes.
 f_get_ata_attributes()
 {
   awk '
-    /^ *[0-9]+ [A-Za-z]/ {
+    /^[[:space:]]*[0-9]+[[:space:]]+[A-Za-z_][A-Za-z0-9_-]*[[:space:]]+0x[0-9A-Fa-f]+[[:space:]]/ {
       id=$1; name=$2; value=$4; when=$9; raw=$10
       sub(/[^0-9].*/, "", raw)
       if (id ~ /^(4|5|9|10|12|177|192|193|194|196|197|198|199|231|232|233|248)$/)
