@@ -1,0 +1,394 @@
+# SymbiOS - Debian-based server management platform
+# Copyright (c) 2026, Oliver Bohlen
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# Samba SMB file share on the standard media root, containerized like
+# sftp-share.yml.
+#
+# Auth model: users log in with their existing LDAP password, there is no
+# second Samba password. smbd authenticates through PAM (the "unix" auth
+# method), which verifies the password against LDAP via nslcd (pam_ldap,
+# simple bind). nslcd also resolves users and groups to their real
+# uidNumber/gidNumber so files created over SMB stay consistent with the
+# SFTP share and the host ACLs (same readuser bind credentials as
+# sftp-share, resolved from the central secret store). The media LDAP group
+# is the single source of truth for who may use the share (valid users =
+# @media); no new groups are created.
+#
+# PAM can only verify a plaintext password (smbd's "unix" method receives
+# the challenge response as an NT hash otherwise), so the share must accept
+# SMB1 with encrypted passwords off: clients send the password in cleartext,
+# which is acceptable on the trusted local network that hosts allow/deny and
+# UFW already restrict it to. Clients need "client min protocol = NT1" and
+# plaintext client auth enabled (smbclient: --option="client ntlmv2 auth=no"
+# --option="client lanman auth=yes" --option="client plaintext auth=yes").
+#
+# Network access: only private (local) IPv4/IPv6 networks may reach port 445,
+# enforced twice - by UFW rules with explicit sources and by smb.conf
+# hosts allow/deny (the same ranges firewall.yml uses for local-only ports).
+#
+# docs:
+#   uses_vars:
+#     - media_gid
+#     - media_root
+#   name: Samba
+#   short_description: Deploy the Samba SMB file share
+#   description: Deploys a containerized Samba server that shares the standard media root over SMB. Users authenticate with their LDAP password via PAM (SMB1, plaintext on the local network); the media group is the single source of truth for access. Only private (local) IPv4/IPv6 networks may connect.
+#   author: Oliver Bohlen
+#   version: '1.0'
+#   license: GPLv3
+#   copyright: Copyright (c) 2026, Oliver Bohlen
+#   min_ansible_version: '2.11'
+#   platforms:
+#   - name: Debian
+#     versions:
+#     - '13'
+#   category: Service
+#   service_control:
+#     services:
+#     - name: samba
+#       type: docker
+#       compose_file: /symbios/services/samba/docker-compose.yml
+#       status: test -d /symbios/services/samba || exit 2; docker compose -f /symbios/services/samba/docker-compose.yml ps | grep -q "Up "
+#     logs:
+#     - name: samba
+#       command: docker compose -f /symbios/services/samba/docker-compose.yml logs -f --tail=100
+#   uninstall:
+#     stop: docker compose -f /symbios/services/samba/docker-compose.yml down
+#     program_paths:
+#       - /symbios/runchecks.d/symbios-healthcheck-samba.check
+#     commands:
+#       - ufw delete allow in to any port 445 proto tcp from 10.0.0.0/8
+#       - ufw delete allow in to any port 445 proto tcp from 172.16.0.0/12
+#       - ufw delete allow in to any port 445 proto tcp from 192.168.0.0/16
+#       - ufw delete allow in to any port 445 proto tcp from fc00::/7
+#   actions:
+#     start: docker compose -f /symbios/services/samba/docker-compose.yml up -d
+#     stop: docker compose -f /symbios/services/samba/docker-compose.yml down
+#     restart: docker compose -f /symbios/services/samba/docker-compose.yml restart
+#     reload: docker compose -f /symbios/services/samba/docker-compose.yml up -d
+#
+
+---
+- name: samba
+  hosts: all
+  vars:
+    service_name: samba
+    # Shared media root exported read-write to every media group member.
+    # Inside the container it is always /smb-share.
+    samba_share_datadir: "{{ media_root | default('/symbios/media') }}"
+    # Group that owns files created over SMB (the standard media group,
+    # matching the setgid + default ACLs managed by base-services/media.yml)
+    samba_share_group: media
+    samba_share_gid: "{{ media_gid | default(31000) }}"
+    # LDAP group that defines which users may access the share
+    samba_share_ldap_group: media
+    # Private (local) networks allowed to reach port 445 - same ranges
+    # firewall.yml uses for its local-only ports. Applied twice: UFW rules
+    # with explicit sources and smb.conf hosts allow/deny.
+    samba_local_networks:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - fc00::/7
+  pre_tasks:
+    # The bind password is authoritative in the central store. On hosts that
+    # still have the legacy plaintext value, seed it once (the stat guard keeps
+    # a rotation from being overwritten on the next run).
+    - name: Check whether the Samba bind password is already stored
+      ansible.builtin.stat:
+        path: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/secrets/samba/ldap_bindpw.age"
+      register: samba_bindpw_stored
+
+    - name: Seed the Samba LDAP bind password into the central secret store
+      ansible.builtin.shell:
+        cmd: '"{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null && grep "^LDAP_READUSER_PASSWORD=" "{{ base_services_root }}/ldap/env.openldap" | cut -d= -f2- | "{{ git_root }}/scripts/symbios-secret.sh" put samba/ldap_bindpw'
+      when: not samba_bindpw_stored.stat.exists
+      changed_when: true
+      no_log: true
+
+    - name: Read the Samba LDAP bind password into a transient file
+      ansible.builtin.command:
+        argv:
+          - "{{ git_root }}/scripts/symbios-secret.sh"
+          - get
+          - samba/ldap_bindpw
+      register: samba_bindpw_get
+      changed_when: false
+      no_log: true
+
+    - name: Load the Samba LDAP bind password and remove the transient file
+      block:
+        - name: Load the transient bind password
+          ansible.builtin.slurp:
+            src: "{{ samba_bindpw_get.stdout | trim }}"
+          register: samba_bindpw_bundle
+          changed_when: false
+          no_log: true
+
+        - name: Set the resolved bind password fact
+          ansible.builtin.set_fact:
+            samba_ldap_readpw_value: "{{ samba_bindpw_bundle.content | b64decode | trim }}"
+          no_log: true
+      always:
+        - name: Remove the transient bind password file
+          ansible.builtin.command:
+            argv:
+              - "{{ git_root }}/scripts/symbios-secret.sh"
+              - cleanup
+              - "{{ samba_bindpw_get.stdout | trim }}"
+          changed_when: false
+
+  tasks:
+
+    # The media group already exists (base-services/media.yml); this only
+    # re-asserts it idempotently so the playbook also works on hosts where
+    # the media layout was created manually.
+    - name: Create LDAP group {{ samba_share_ldap_group }} for Samba access control
+      include_tasks: ../shared-tasks/ldap-single-group.yml
+      vars:
+        service_name: samba
+        ldap_group_name: "{{ samba_share_ldap_group }}"
+        ldap_group_gid: "{{ samba_share_gid }}"
+
+    # Only private (local) networks may reach the share. One rule per range
+    # (UFW rules are single-source); fc00::/7 covers IPv6 ULA clients, so
+    # both stacks stay covered by the same list as smb.conf hosts allow.
+    - name: Allow Samba port 445 from local networks only
+      include_tasks: ../shared-tasks/ufw-allow.yml
+      vars:
+        ufw_port: '445'
+        ufw_src: "{{ item }}"
+      loop: "{{ samba_local_networks }}"
+
+    - name: Create /symbios/services/samba dir
+      ansible.builtin.file:
+        path: /symbios/services/samba
+        owner: root
+        group: docker
+        state: directory
+        mode: '0550'
+
+    - name: Ensure the share directory exists (owned by media.yml, never managed here)
+      ansible.builtin.file:
+        path: "{{ samba_share_datadir }}"
+        state: directory
+
+    - name: /symbios/services/samba/Dockerfile
+      blockinfile:
+        path: /symbios/services/samba/Dockerfile
+        mode: "0440"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          FROM debian:latest
+          RUN apt-get update \
+              && apt-get install -y samba libnss-ldapd libpam-ldapd ldap-utils \
+              && rm -rf /var/lib/apt/lists/*
+          # Drop the system accounts this container never uses. With nsswitch
+          # "passwd files ldap winbind" a local account shadows the LDAP user
+          # of the same name (the login then runs with the wrong uid and the
+          # files in the share belong to the system account, not to the LDAP
+          # user). Kept on purpose: root and nobody (Samba guest fallback).
+          RUN for f_user in daemon bin sys sync games man lp mail news uucp \
+                proxy www-data backup list irc _apt messagebus \
+                systemd-network systemd-timesync; \
+              do \
+                userdel -r "${f_user}" 2>/dev/null || true; \
+              done \
+              && rm -rf /var/backups /var/list /var/www /run/ircd
+          ENV LANG en_US.utf8
+          COPY ./docker-entrypoint.sh /
+          ENTRYPOINT ["/docker-entrypoint.sh"]
+        backup: yes
+      notify:
+      - Restart samba
+
+    # nslcd.conf stays plaintext because nslcd cannot read the age identity.
+    # It is a root-only derived artifact of the store value resolved above.
+    - name: /symbios/services/samba/nslcd.conf (LDAP user/group resolution)
+      blockinfile:
+        path: /symbios/services/samba/nslcd.conf
+        mode: "0600"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          uid nslcd
+          gid nslcd
+          uri ldap://symbios-base-ldap:389
+          base {{ ldap_basedn }}
+          base passwd ou=users,{{ ldap_basedn }}
+          base group ou=groups,{{ ldap_basedn }}
+          base shadow ou=users,{{ ldap_basedn }}
+          ldap_version 3
+          bind_timelimit 3
+          timelimit 3
+          reconnect_retrytime 1
+          binddn cn=readuser,{{ ldap_basedn }}
+          bindpw {{ samba_ldap_readpw_value }}
+        backup: yes
+      no_log: true
+      notify:
+      - Restart samba
+
+    # LDAP first (real uidNumber for file ownership), winbind as fallback so
+    # smbd can resolve accounts it authenticates through.
+    - name: /symbios/services/samba/nsswitch.conf (files + LDAP + winbind)
+      blockinfile:
+        path: /symbios/services/samba/nsswitch.conf
+        mode: "0444"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          passwd: files ldap winbind
+          group: files ldap winbind
+          shadow: files ldap
+        backup: yes
+      notify:
+      - Restart samba
+
+    # The share config. smbd parses it at startup and exits with a clear
+    # error on invalid input (the container then fails its healthcheck), so
+    # no separate validation step is needed. hosts allow/deny mirrors the
+    # UFW rules: only private (local) networks may connect, both stacks.
+    - name: /symbios/services/samba/smb.conf
+      blockinfile:
+        path: /symbios/services/samba/smb.conf
+        mode: "0500"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          [global]
+            workgroup = SYMBIOS
+            server role = standalone server
+            security = user
+            # Only private (local) networks may connect, both stacks.
+            hosts allow = {{ samba_local_networks | join(', ') }}
+            hosts deny = all
+            map to guest = Never
+            # PAM verifies the LDAP password only when it arrives in
+            # cleartext: with encrypted passwords on, smbd's "unix" auth
+            # method never runs (the NTLMv2 challenge response is an NT
+            # hash, not a password). So this share speaks SMB1 and accepts
+            # plaintext passwords - safe here because hosts allow/deny and
+            # UFW keep it to the trusted local network. Clients must enable
+            # NT1 + plaintext client auth (see playbook header).
+            server min protocol = NT1
+            encrypt passwords = no
+            # Bare user names resolve against LDAP via NSS; clients may
+            # also log in qualified as "SYMBIOS\\user".
+            winbind use default domain = yes
+            # Files created over SMB always belong to the media group,
+            # matching the setgid + default ACLs of the media directories.
+            force group = {{ samba_share_group }}
+
+          [media]
+            comment = SymbiOS media share
+            path = /smb-share
+            browseable = yes
+            read only = no
+            valid users = @{{ samba_share_ldap_group }}
+        backup: yes
+      notify:
+      - Restart samba
+
+    - name: /symbios/services/samba/docker-entrypoint.sh
+      blockinfile:
+        path: /symbios/services/samba/docker-entrypoint.sh
+        mode: "0555"
+        owner: root
+        group: root
+        create: yes
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          # Start nslcd so LDAP users/groups resolve (NSS for names, PAM for
+          # authentication). /var/run is a fresh tmpfs on every container
+          # start, so the nslcd socket directory must be recreated at runtime.
+          mkdir -p /var/run/nslcd
+          chown nslcd:nslcd /var/run/nslcd
+          /usr/sbin/nslcd &
+
+          # Wait until LDAP is reachable before serving files: without it,
+          # the media group does not resolve and every login fails.
+          for g_try in 1 2 3 4 5 6
+          do
+            if getent group media >/dev/null 2>&1
+            then
+              break
+            fi
+            sleep 5
+          done
+
+          # smbd must not run as PID 1: as PID 1 its setsid() fails with
+          # EPERM and it exits. Run it as a child of this shell and wait, so
+          # the container follows smbd's lifetime (a crash restarts the
+          # container via compose).
+          /usr/sbin/smbd --foreground &
+          f_smbd=$!
+          wait "$f_smbd"
+        backup: yes
+        validate: /bin/bash -n %s
+      notify:
+      - Restart samba
+
+    - name: /symbios/services/samba/docker-entrypoint.sh shebang
+      lineinfile:
+        path: /symbios/services/samba/docker-entrypoint.sh
+        insertbefore: BOF
+        line: "#!/bin/bash"
+
+    - name: /symbios/services/samba/docker-compose.yml
+      ansible.builtin.template:
+        src: samba/templates/docker-compose.yml.j2
+        dest: /symbios/services/samba/docker-compose.yml
+        mode: "0440"
+        owner: root
+        group: root
+        backup: yes
+      notify:
+      - Restart samba
+
+    - name: Deploy healthcheck
+      include_tasks: ../shared-tasks/runcheck-docker.yml
+      vars:
+        service_name: samba
+
+    - name: Ensure samba is running
+      ansible.builtin.shell: docker compose up -d
+      args:
+        chdir: /symbios/services/samba
+      changed_when: false
+
+    - name: Register playbook as installed
+      include_tasks: ../shared-tasks/state-register.yml
+
+  handlers:
+
+    - name: Restart samba
+      ansible.builtin.shell: |
+        if docker compose build --pull --no-cache --force-rm
+        then
+          docker compose up -d
+        fi
+      args:
+        chdir: /symbios/services/samba
