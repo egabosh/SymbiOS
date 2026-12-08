@@ -133,7 +133,90 @@
         - { path: "", owner: root, group: root, mode: "0755" }
         - { path: "secrets", owner: root, group: root, mode: "0700" }
         - { path: "machine", owner: root, group: root, mode: "0700" }
+        # Parents of the local parser and scenario override files below.
+        - { path: "parsers/s02-enrich", owner: root, group: root, mode: "0755" }
+        - { path: "scenarios", owner: root, group: root, mode: "0755" }
+        # Engine config (hub cache, credentials) and LAPI data (SQLite DB,
+        # enrichment lists) live in the service dir as bind mounts, like all
+        # other SymbiOS container state - no Docker named volumes.
+        - { path: "crowdsec_config", owner: root, group: root, mode: "0755" }
+        - { path: "crowdsec_data", owner: root, group: root, mode: "0755" }
         - { path: "webui-data", owner: "1000", group: "1000", mode: "0770" }
+
+    # --- Auth-aware crawl detection (local parser and scenario override) ---
+    # Desktop sync clients (mirall and friends) answer with 2xx/3xx while they
+    # fetch many distinct files at once, which the hub crawl scenario counts
+    # as a bot. The local enrich parser copies Traefik's ClientUsername into
+    # evt.Parsed, and the scenario override only counts unauthenticated
+    # requests (no username AND status >= 400), so authenticated sync bursts
+    # stay out of the bucket while anonymous crawlers are still detected at
+    # the original capacity. Both files are bind-mounted read-only into the
+    # container: the entrypoint re-runs "cscli collections install" on every
+    # start, and local (non-symlink) files in the engine config dir are
+    # skipped by that install, so the override survives restarts and hub
+    # updates. A copy task replaces the file atomically (new inode), which
+    # invalidates a stale bind mount - hence the recreate on change.
+    - name: Deploy local Traefik ClientUsername enrich parser
+      ansible.builtin.copy:
+        dest: "{{ crowdsec_dir }}/parsers/s02-enrich/traefik-client-username.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # SymbiOS local enrich parser (base-services/crowdsec.yml). Traefik
+          # JSON access logs carry ClientUsername for requests authenticated
+          # through forward-auth or basic auth; the official
+          # crowdsecurity/traefik-logs parser does not extract it. Copy it
+          # into evt.Parsed so scenario filters can tell authenticated
+          # requests apart (they must not count toward crawl scenarios). The
+          # non-syslog raw parser sets program to the acquis label type, so
+          # this filter sees "traefik" for every line of the traefik source;
+          # the Unmarshaled check keeps CLF-format lines out.
+          name: symbios/traefik-client-username
+          description: "Extract Traefik ClientUsername for auth-aware scenario filtering"
+          filter: "evt.Parsed.program startsWith 'traefik' && evt.Unmarshaled.traefik != nil"
+          statics:
+            - parsed: client_username
+              expression: "TrimSpace(evt.Unmarshaled.traefik.ClientUsername ?? '')"
+      notify: Restart CrowdSec stack
+
+    - name: Deploy auth-aware http-crawl-non_statics scenario override
+      ansible.builtin.copy:
+        dest: "{{ crowdsec_dir }}/scenarios/http-crawl-non_statics.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          type: leaky
+          name: crowdsecurity/http-crawl-non_statics
+          description: "Detect aggressive crawl on non static resources"
+          # SymbiOS local override of the hub scenario (base-services/crowdsec.yml):
+          # requests that were already authenticated do not count toward the
+          # crawl, so desktop clients syncing many files at once (mirall and
+          # friends) never trip the bucket. Authenticated means: Traefik
+          # logged a ClientUsername (services behind Authelia forward auth or
+          # basic auth), or the request was answered with a 2xx/3xx status
+          # (services that authenticate on their own, for example Nextcloud -
+          # anonymous requests to protected resources get 401/302).
+          # Unauthenticated requests still count exactly as in the hub scenario.
+          filter: "evt.Meta.log_type in ['http_access-log', 'http_error-log'] && evt.Parsed.static_ressource == 'false' && evt.Parsed.verb in ['GET', 'HEAD'] && (evt.Parsed.client_username == nil || evt.Parsed.client_username in ['', '-']) && (evt.Parsed.status == nil || int(evt.Parsed.status) >= 400)"
+          distinct: "evt.Parsed.file_name"
+          leakspeed: 0.5s
+          capacity: 40
+          #this limits the memory cache (and event_sequences in output) to five events
+          cache_size: 5
+          groupby: "evt.Meta.source_ip + '/' + evt.Meta.target_fqdn"
+          blackhole: 1m
+          labels:
+            confidence: 1
+            spoofable: 0
+            classification:
+              - attack.T1595
+            behavior: "http:crawl"
+            service: http
+            label: "Aggressive Crawl"
+            remediation: true
+      notify: Restart CrowdSec stack
 
     # --- Engine and web UI configuration ---
     # The file is 0644 (not 0444) because service playbooks append their own
@@ -225,8 +308,15 @@
                 # Compose merges that file automatically, so this file stays
                 # untouched by them.
                 - ./acquis.yaml:/etc/crowdsec/acquis.yaml:ro
-                - crowdsec_config:/etc/crowdsec
-                - crowdsec_data:/var/lib/crowdsec/data
+                # Local parser and scenario override (auth-aware crawl
+                # detection); they must shadow the hub-installed files, so
+                # they are mounted before the named volume below.
+                - ./parsers/s02-enrich/traefik-client-username.yaml:/etc/crowdsec/parsers/s02-enrich/traefik-client-username.yaml:ro
+                - ./scenarios/http-crawl-non_statics.yaml:/etc/crowdsec/scenarios/http-crawl-non_statics.yaml:ro
+                # Engine config and LAPI data as service-dir bind mounts (no
+                # named volumes, like all other SymbiOS container state).
+                - ./crowdsec_config:/etc/crowdsec
+                - ./crowdsec_data:/var/lib/crowdsec/data
               networks:
                 symbios_base_services:
                   aliases:
@@ -277,10 +367,6 @@
           networks:
             symbios_base_services:
               external: true
-
-          volumes:
-            crowdsec_config:
-            crowdsec_data:
       notify: Restart CrowdSec stack
 
     # The placeholder stays only until the engine can issue real watcher
