@@ -30,7 +30,10 @@ services:
       - WEBUI_AUTH=true
       - ENABLE_SIGNUP=false
       - ENABLE_OAUTH_SIGNUP=true
-      - ENABLE_OAUTH_ROLE_MAPPING=true
+      # Upstream name since OpenWebUI 0.14: the old ENABLE_OAUTH_ROLE_MAPPING
+      # is not read by the backend, which silently kept the default role and
+      # ignored the openwebui-admins group on every OIDC login.
+      - ENABLE_OAUTH_ROLE_MANAGEMENT=true
       - ENABLE_API_KEYS=true
       # Merge by email: after an LDAP/IdP migration the OIDC sub changes,
       # so returning users would hit "email already registered". Merging
@@ -54,7 +57,11 @@ services:
       - OAUTH_ADMIN_ROLES=openwebui-admins
       - OAUTH_ROLES_CLAIM=groups
       - OAUTH_EMAIL_REQUIRED=false
-      - OAUTH_MAP_EMAIL_TO_USERNAME=true
+      # Identify the account by the unique LDAP identifier: Authelia fills
+      # preferred_username from the LDAP uid. The old OAUTH_MAP_EMAIL_TO_USERNAME
+      # is not read by OpenWebUI 0.14 (dead env, dropped) and the default claim
+      # "name" is the mutable display name (LDAP cn), not the uid.
+      - OAUTH_USERNAME_CLAIM=preferred_username
       - AUTO_APPROVE_OAUTH_ACCOUNTS=true
       - DEFAULT_USER_ROLE=user
       # RAG / Document Processing (Tika server from Settings -> AI Search & RAG)

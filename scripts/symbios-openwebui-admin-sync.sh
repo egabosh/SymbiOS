@@ -8,6 +8,11 @@
 # without an LDAP counterpart (e.g. the local admin@localhost fallback)
 # are never touched, only accounts that exist as posixAccount in LDAP.
 #
+# Matching is by user.name, which the compose env pins to the OIDC
+# preferred_username claim - Authelia fills that from the LDAP uid, the
+# unique identifier. Mail addresses are never used: they only happen to be
+# unique today, and two rows can share one (as happened with admin/olli).
+#
 # Runs from the ldap-groups.d hook (member-added/member-removed on
 # openwebui-admins) deployed by services/openwebui.yml. No arguments.
 #
@@ -68,15 +73,20 @@ function f_openwebui_admin_sync {
   fi
 
   # Desired admins: members of LDAP group openwebui-admins.
-  # OpenWebUI matches the OIDC account by username (preferred_username),
-  # which equals the LDAP uid, so memberUid maps 1:1 to user.name.
+  # OpenWebUI maps the OIDC account by sub and stores the username claim in
+  # user.name. The compose env pins OAUTH_USERNAME_CLAIM=preferred_username,
+  # which Authelia fills from the LDAP uid, so memberUid maps 1:1 to
+  # user.name - the unique LDAP identifier, never the mail address.
   f_desired=$(ldapsearch -x -H ldap://127.0.0.1:389 \
     -D "${f_bind_dn}" -y "${f_ldap_pw_file}" \
     -b "cn=openwebui-admins,ou=groups,${g_ldap_basedn}" memberUid 2>/dev/null \
     | sed -n "s/^memberUid: //p" | sort -u)
 
-  # Current admins: OpenWebUI users with role admin
-  f_current=$(sqlite3 "$f_db" "SELECT name FROM \"user\" WHERE role='admin';" 2>/dev/null | sort -u)
+  # Current admins: OIDC-bound OpenWebUI users with role admin. Rows without
+  # an OIDC binding (local/system accounts such as the admin@localhost
+  # fallback) must never count here: a same-name row would otherwise hide
+  # the real account of that uid from the promotion below.
+  f_current=$(sqlite3 "$f_db" "SELECT name FROM \"user\" WHERE role='admin' AND oauth IS NOT NULL;" 2>/dev/null | sort -u)
 
   if [[ -z "$f_desired" && -z "$f_current" ]]
   then
@@ -100,13 +110,13 @@ function f_openwebui_admin_sync {
     then
       continue
     fi
-    if ! sqlite3 "$f_db" "SELECT 1 FROM \"user\" WHERE name='$f_uid';" 2>/dev/null | grep -q 1
+    if ! sqlite3 "$f_db" "SELECT 1 FROM \"user\" WHERE name='$f_uid' AND oauth IS NOT NULL;" 2>/dev/null | grep -q 1
     then
       g_echo_note "Skipping $f_uid: no OpenWebUI account yet (created on first OIDC login)"
       continue
     fi
     g_echo_note "Promoting $f_uid to OpenWebUI admin"
-    f_sqlite "UPDATE \"user\" SET role='admin' WHERE name='$f_uid';" || f_rc=1
+    f_sqlite "UPDATE \"user\" SET role='admin' WHERE name='$f_uid' AND oauth IS NOT NULL;" || f_rc=1
   done
 
   # Demote ex-members (never touch rows without LDAP counterpart)
@@ -124,7 +134,7 @@ function f_openwebui_admin_sync {
     if [[ "${f_in_ldap:-0}" -gt 0 ]]
     then
       g_echo_note "Demoting $f_uid from OpenWebUI admin"
-      f_sqlite "UPDATE \"user\" SET role='user' WHERE name='$f_uid';" || f_rc=1
+      f_sqlite "UPDATE \"user\" SET role='user' WHERE name='$f_uid' AND oauth IS NOT NULL;" || f_rc=1
     else
       g_echo_note "Keeping $f_uid: no LDAP account (system row)"
     fi
