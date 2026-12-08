@@ -101,6 +101,35 @@ then
   f_host_label="$(hostname)"
 fi
 
+# Derive a subject for callers that do not pass -s. gaboshlib log lines look
+# like "<ts> <host> <script>[<pid>] WARNING: <text>"; plain system mails have
+# no prefix. Severity and script name make the mail sortable, so the inbox no
+# longer shows a bare "notification".
+function f_default_subject {
+  local f_line="${1%%$'\n'*}" f_sev="" f_src="" f_text=""
+  case "${f_line}" in
+    *"ERROR:"*) f_sev="ERROR" ;;
+    *"WARNING:"*) f_sev="WARNING" ;;
+  esac
+  if [[ "${f_line}" =~ /([^/[:space:]]+)\[[0-9]+\] ]]
+  then
+    f_src="${BASH_REMATCH[1]}"
+  fi
+  case "${f_sev}" in
+    ERROR) f_text="${f_line#*ERROR: }" ;;
+    WARNING) f_text="${f_line#*WARNING: }" ;;
+    *) f_text="${f_line}" ;;
+  esac
+  [[ -n "${f_text}" ]] || f_text="${f_line}"
+  [[ -z "${f_src}" ]] || f_text="${f_src}: ${f_text}"
+  [[ -z "${f_sev}" ]] || f_text="${f_sev} ${f_text}"
+  # One line, collapsed whitespace, bounded length for the header.
+  f_text="$(printf '%s' "${f_text}" | tr -s '[:space:]' ' ')"
+  f_text="${f_text# }"
+  f_text="${f_text% }"
+  printf '%s' "${f_text:0:110}"
+}
+
 # Severity of this message: gaboshlib prefixes piped lines with
 # "ERROR:" or "WARNING:". System mails carry no prefix and always pass.
 f_sev="info"
@@ -140,7 +169,8 @@ then
   if [[ -n "${f_recipients}" ]]
   then
     # Header-safe subject (no CR/LF injection into sendmail headers).
-    f_safe_subj="${f_subj:-notification}"
+    f_safe_subj="${f_subj:-$(f_default_subject "${f_orig_message}")}"
+    [[ -n "${f_safe_subj}" ]] || f_safe_subj="notification"
     f_safe_subj="${f_safe_subj//$'\n'/ }"
     f_safe_subj="${f_safe_subj//$'\r'/ }"
     # Absolute paths: the postfix alias pipe runs with a minimal PATH.
@@ -150,7 +180,7 @@ then
     {
       # The host label goes in as a printf argument: command substitution
       # inside the single-quoted format string would never expand.
-      printf 'From: root\nTo: %s\nSubject: SymbiOS %s notify: %s\nX-SymbiOS-Notify: 1\n\n' \
+      printf 'From: root\nTo: %s\nSubject: SymbiOS %s: %s\nX-SymbiOS-Notify: 1\n\n' \
         "${f_env_to}" "${f_host_label}" "${f_safe_subj}"
       printf '%s\n' "${f_message}"
       # shellcheck disable=SC2086

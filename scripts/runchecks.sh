@@ -137,10 +137,15 @@ do
     # Extract metadata from the check file (before sourcing, so it works
     # even if the script returns early or fails). CHECK_TITLE/DESC are
     # single-line strings; CHECK_DETAIL uses | as line separator.
-    g_check_title=$(grep '^CHECK_TITLE=' "$g_check" 2>/dev/null | head -1 | sed 's/^CHECK_TITLE=//; s/^"//; s/"$//')
-    g_check_desc=$(grep '^CHECK_DESC=' "$g_check" 2>/dev/null | head -1 | sed 's/^CHECK_DESC=//; s/^"//; s/"$//')
-    g_check_detail=$(grep '^CHECK_DETAIL=' "$g_check" 2>/dev/null | head -1 | sed 's/^CHECK_DETAIL=//; s/^"//; s/"$//')
-    g_check_category=$(grep '^CHECK_CATEGORY=' "$g_check" 2>/dev/null | head -1 | sed 's/^CHECK_CATEGORY=//; s/^"//; s/"$//')
+    # -m1 instead of "| head -1": head closes the pipe early and grep then
+    # logs "write error: Broken pipe" into the syslog on every cycle.
+    g_check_title=$(grep -m1 '^CHECK_TITLE=' "$g_check" 2>/dev/null | sed 's/^CHECK_TITLE=//; s/^"//; s/"$//')
+    g_check_desc=$(grep -m1 '^CHECK_DESC=' "$g_check" 2>/dev/null | sed 's/^CHECK_DESC=//; s/^"//; s/"$//')
+    g_check_detail=$(grep -m1 '^CHECK_DETAIL=' "$g_check" 2>/dev/null | sed 's/^CHECK_DETAIL=//; s/^"//; s/"$//')
+    g_check_category=$(grep -m1 '^CHECK_CATEGORY=' "$g_check" 2>/dev/null | sed 's/^CHECK_CATEGORY=//; s/^"//; s/"$//')
+    # Checks opt in to the six-hour reminder with CHECK_REMIND=1 (a pending
+    # kernel reboot must stay visible, a known cosmetic warning must not).
+    g_check_remind=$(grep -m1 '^CHECK_REMIND=' "$g_check" 2>/dev/null | sed 's/^CHECK_REMIND=//; s/^"//; s/"$//')
     # JSON-escape: backslash first, then double quotes
     g_check_title=$(echo "$g_check_title" | sed 's/\\/\\\\/g; s/"/\\"/g')
     g_check_desc=$(echo "$g_check_desc" | sed 's/\\/\\\\/g; s/"/\\"/g')
@@ -188,9 +193,10 @@ do
     # /usr/local/bin/notify.sh, deployed by base-services/notifications.yml):
     # error on failed checks, warning on warnings (only when
     # notify_level=warn), recovery note on ok after a notified failure.
-    # An unchanged state is re-sent every six hours: without the reminder a
-    # long-running issue would vanish from the inbox after the first mail.
-    # The state file's mtime is the timestamp of the last notification.
+    # Checks that declare CHECK_REMIND=1 re-send an unchanged state every six
+    # hours, so a long-running issue that must not be forgotten (a pending
+    # kernel reboot) stays visible. All other checks notify on state changes
+    # only. The state file's mtime is the timestamp of the last notification.
     if [[ "$g_notify_active" -eq 1 && -x /usr/local/bin/notify.sh ]]
     then
       g_notify_state_file="${g_notify_state_dir}/${g_check_name}"
@@ -203,10 +209,13 @@ do
         [[ "${g_notify_last_ts}" =~ ^[0-9]+$ ]] || g_notify_last_ts=0
       fi
       # The 5-minute loop delivers the reminder on the first cycle after
-      # six hours, so a persistent problem stays visible without spam.
+      # six hours. Only checks that opted in are reminded repeatedly.
       g_notify_now_ts="$(date +%s)"
       g_notify_remind=0
-      (( g_notify_now_ts - g_notify_last_ts >= 6 * 60 * 60 )) && g_notify_remind=1
+      if [[ "${g_check_remind}" == "1" ]] && (( g_notify_now_ts - g_notify_last_ts >= 6 * 60 * 60 ))
+      then
+        g_notify_remind=1
+      fi
       if [[ "$g_current_check_failed" -eq 1 ]]
       then
         if [[ "$g_notify_last" != "error" ]]

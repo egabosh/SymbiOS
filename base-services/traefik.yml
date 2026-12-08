@@ -329,7 +329,7 @@
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
-          @daily root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/traefik-qualys-ssl-labs-check.sh ]] && traefik-qualys-ssl-labs-check.sh
+          @daily root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/traefik-qualys-ssl-labs-check.sh ]] && symbios-cron-run.sh traefik-qualys-ssl-labs-check.sh
         backup: yes
 
     - name: Allow http from all clients

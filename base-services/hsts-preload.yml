@@ -115,7 +115,7 @@
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
-          17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-hsts-preload.sh ]] && symbios-hsts-preload.sh run
+          17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-hsts-preload.sh ]] && symbios-cron-run.sh symbios-hsts-preload.sh run
         backup: yes
 
     - name: Register playbook as installed

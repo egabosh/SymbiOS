@@ -1,7 +1,10 @@
 CHECK_CATEGORY="system"
 CHECK_TITLE="Reboot Required"
 CHECK_DESC="Reports a pending system reboot, e.g. after a kernel update."
-CHECK_DETAIL="Reads the Debian reboot marker /run/reboot-required and its package list.|Compares the running kernel (uname -r) with the installed kernel image packages.|This check only reports; a reboot comes from the opt-in uptime policy or an explicit WebUI action."
+CHECK_DETAIL="Reads the Debian reboot marker /run/reboot-required and its package list.|Compares the running kernel (uname -r) with the installed kernel image packages.|Repeats the reminder every six hours while the reboot is pending.|This check only reports; a reboot comes from the opt-in uptime policy or an explicit WebUI action."
+# A pending kernel reboot must stay visible until it happens, so this is one
+# of the few checks that opts in to the repeating reminder.
+CHECK_REMIND=1
 
 # Shared detection from symbios-lib.sh: apt marker plus kernel comparison,
 # because trixie may not write the marker after a kernel update. This check

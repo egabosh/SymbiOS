@@ -601,6 +601,16 @@ Layout, sharing and syntax rules for every playbook in `services/` and
   `-h/--help`, `bash -n` clean). Every `shell/command` needs
   `changed_when`/`failed_when` (plus `creates:`/`removes:` where possible).
   Secrets never travel as argv (stdin JSON or env + `no_log: true`).
+- **Cron jobs**: a cron entry with an hourly or rarer schedule runs its
+  command through `symbios-cron-run.sh` (`scripts/`, on PATH via
+  `git_root/scripts`). The wrapper captures stdout/stderr, stays completely
+  silent on success (so cron sends no mail) and prints the captured output
+  plus the exit code on failure (so the failure still reaches the inbox).
+  Never append `>/dev/null 2>&1` to such a job - that hides failures as
+  well. Jobs that run every few minutes (`*/5`, every minute) keep
+  `>/dev/null 2>&1`: a persistent failure would mail on every tick, so they
+  are covered by a healthcheck instead. Keep the `[[ -x <script> ]] &&`
+  guard for jobs below `/symbios` (pre-mount ticks).
 - **File modules**: default `blockinfile` (marker
   `# {mark} ANSIBLE MANAGED BLOCK <name>`); `copy` only for 1:1 static
   files; `template` + `.j2` only where loops/multi-line conditions are
@@ -1266,6 +1276,10 @@ inline with the same 5-minute cooldown wrapper and CHECK_* metadata:
   playbook filename without `.yml`, or the sidebar icon will not appear)
 - Set `CHECK_CATEGORY`, `CHECK_TITLE`, `CHECK_DESC` and `CHECK_DETAIL` so the
   check shows up categorized on the /health/ page (see `load.check`)
+- Add `CHECK_REMIND=1` only for issues that must stay visible until they are
+  fixed (for example a pending kernel reboot): runchecks.sh then repeats an
+  unchanged FAILED/WARNING mail every six hours. Without the marker a check
+  notifies on state changes only.
 - Mode `0400` (checks are sourced by runchecks.sh as root, never executed)
 - **Never call `exit` in a `.check` script** - runchecks.sh sources every
   check, so an `exit` kills the whole health daemon mid-loop

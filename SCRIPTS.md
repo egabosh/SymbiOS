@@ -646,6 +646,7 @@ texts opportunistically).
 | Script | Purpose | Usage |
 |--------|---------|-------|
 | `symbios-exec.sh` | SSH exec gateway: audit-logs and runs WebUI host commands | `<command>` |
+| `symbios-cron-run.sh` | Cron wrapper: captures output and stays silent on success, prints it on failure (no mail for successful jobs) | `<command> [args...]` |
 | `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` (`--tags <tags>` narrows to tagged tasks) |
 | `symbios-external-params-validate.sh` | Reject shell-unsafe parameter values (JSON on stdin) before saving or running external playbooks | `--json-stdin` |
 | `symbios-reapply.sh` | Re-run installed playbooks in background (from state file); skips `services/sftp-share.yml` while a backup writes into this host and defers it to the next update | `[--only [--force] <playbook> ...]` |
@@ -733,7 +734,7 @@ texts opportunistically).
 
 | Script | Purpose | Usage |
 |--------|---------|-------|
-| `runchecks.sh` | Health daemon: `runchecks.d/*.check` every 5 min -> JSON; repeats unchanged alerts every 6 h | no args |
+| `runchecks.sh` | Health daemon: `runchecks.d/*.check` every 5 min -> JSON; repeats unchanged alerts every 6 h for checks with `CHECK_REMIND=1` | no args |
 | `runchecks.d/` | 46 check scripts (basic + per-service healthchecks) | via `runchecks.sh` |
 | `runchecks.d/symbios-healthcheck-ssl-labs.check` | Reports daily Qualys TLS grades from the snapshot | via `runchecks.sh` |
 | `runchecks.d/symbios-healthcheck-hsts-preload.check` | Reports the opted-in domain's HSTS preload status from the snapshot | via `runchecks.sh` |
@@ -819,7 +820,7 @@ texts opportunistically).
 | `symbios-file-manager.sh` | Web file manager host ops (list/stat/read/write/...) | verb subcommands |
 | `symbios-file-rename.pl` | Apply Perl substitution rules to files and dirs, with undo log | `-p <path> -r <regex-file> [-v] [-s]` / `-p <path> -R <name[,name...]> [-v] [-s]` / `-u <undo-file>` / `--help` |
 | `symbios-file-sort-az.sh` | Sort directory entries into a-z/0-9 buckets, preserving hardlinked directory contents | `<directory> [-i]` / `--help` |
-| `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe | `[-s subject] [-m mail] ...`, stdin |
+| `symbios-notify.sh` | Notification dispatcher (mail + Matrix), stdin pipe; without `-s` the subject is derived from severity, source script and first message line | `[-s subject] [-m mail] ...`, stdin |
 | `symbios-auth-report.sh` | Central auth-failure reporter for the auth healthchecks; audit plus 15-minute deduplicated notification, no firewall action (CrowdSec bans) | `[--audit-only] <source> <ip> <failures> [user [domain [path]]]` |
 | `symbios-ssh-log-forward.sh` | Mirrors sshd journal entries as classic syslog lines into a log file on the encrypted data volume (CrowdSec input, replaces the fail2ban journal jail); runs with `LC_ALL=C`, self-rotates at 10 MiB | `[log-file]` |
 | `symbios-mailcow-log-forward.sh` | Mirrors the stdout of Mailcow's postfix and dovecot containers as classic syslog lines into log files on the encrypted data volume (CrowdSec input, registered via shared-tasks/crowdsec-source.yml); resumes at the persisted per-container offset after restarts, self-rotates each file at 10 MiB | `[log-dir]` |
