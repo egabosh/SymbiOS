@@ -614,12 +614,16 @@ ciphers (`aes-xts-plain64`), unlocked through Argon2id and a SHA-256 digest, so
 there is no asymmetric key exchange to replace. A future migration to
 `aes-gcm`/`cbc-essiv` or larger keys is a separate hardening decision.
 
-Post-quantum **authentication** is not available yet: OpenSSH has no PQ host key
-format, and Let's Encrypt does not issue PQ certificates in production (targeting
-2027 as of December 2026). Other asymmetric keys (for example the Authelia OIDC
-signing key) remain classical as well. Hybrid KEX addresses
-harvest-now-decrypt-later for session confidentiality, not long-term signature
-validity.
+Post-quantum **authentication** exists but is not deployed here yet: OpenSSH 10.6
+(October 2026) enables the hybrid `ssh-mldsa44-ed25519` host and user key format
+(ML-DSA-44 + Ed25519, both signatures must verify; experimental since 10.4), but
+Debian trixie still ships OpenSSH 10.0p1, so a standard install keeps `ssh-ed25519`
+keys until the distro update brings 10.6 - then generating an `mldsa44-ed25519`
+key alongside the existing one is the migration path. Let's Encrypt does not issue
+PQ certificates in production (targeting 2027 as of December 2026), and other
+asymmetric keys (for example the Authelia OIDC signing key) remain classical as
+well. Hybrid KEX addresses harvest-now-decrypt-later for session confidentiality,
+not long-term signature validity.
 
 ---
 
