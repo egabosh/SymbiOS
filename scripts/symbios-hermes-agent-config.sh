@@ -16,8 +16,8 @@ Usage: $(basename "$0") <subcommand>
   llm    Sync the local-llm LLM provider in the hermes container from
          HERMES_LLM_BASE_URL (required), HERMES_LLM_API_KEY, optional
          HERMES_LLM_PROVIDER (default local-llm), HERMES_LLM_MODEL
-         (default llamacpp-default) and HERMES_LLM_CONTEXT_LENGTH
-         (default 64000).
+         (default llamacpp-default), HERMES_LLM_CONTEXT_LENGTH
+         (default 64000) and HERMES_LLM_TIMEOUT (default 3600).
 
 Output: last line is a machine-readable token:
   hermes-agent-llm-changed    provider settings were updated
@@ -74,9 +74,11 @@ function f_apply_llm {
   f_hermes_config set "model.context_length" "${f_context_length}" || return 1
   # Clear a model-level base_url so the provider-level one applies.
   f_hermes_config set "model.base_url" "" || return 1
-  # Give local LLMs (and WoL wake-ups) more headroom for the first response;
-  # best effort because the key may not exist in every hermes version.
-  f_hermes_config set "model.timeout" 180 || g_echo_warn "model.timeout not accepted by this hermes version (skipped)"
+  # Give local LLMs (and WoL wake-ups / queued parallel-1 slots) more headroom.
+  # best effort because key names differ across hermes versions.
+  local f_timeout="${HERMES_LLM_TIMEOUT:-3600}"
+  f_hermes_config set "model.timeout" "${f_timeout}" || g_echo_warn "model.timeout not accepted by this hermes version (skipped)"
+  f_hermes_config set "providers.${f_provider}.request_timeout_seconds" "${f_timeout}" || true
 }
 
 function f_sync_llm {
@@ -86,6 +88,7 @@ function f_sync_llm {
   local f_api_key="${HERMES_LLM_API_KEY:-}"
   # Variable for Drift
   local f_context_length="${HERMES_LLM_CONTEXT_LENGTH:-64000}"
+  local f_timeout="${HERMES_LLM_TIMEOUT:-3600}"
   local f_wait=0
   local f_cur f_key f_want f_changed=0
 
@@ -114,7 +117,8 @@ function f_sync_llm {
                 "providers.${f_provider}.api_key|${f_api_key}" \
                 "model.provider|${f_provider}" \
                 "model.default|${f_provider}/${f_model}" \
-                "model.context_length|${f_context_length}"
+                "model.context_length|${f_context_length}" \
+                "model.timeout|${f_timeout}"
   do
     f_key="${f_pair%%|*}"
     f_want="${f_pair#*|}"

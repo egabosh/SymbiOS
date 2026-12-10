@@ -74,8 +74,8 @@
     # 256K context as requested; reduce to 131072 if VRAM pressure/OOM occurs.
     context_length: 262144
     cache_type: "q4_0"
-    # Two parallel slots share the unified KV pool.
-    parallel_slots: 2
+    # Single slot avoids KV contention on 262k shared context with large prompts.
+    parallel_slots: 1
     reasoning_budget: 1024
     # Speculative decoding (embedded MTP drafter in the model).
     spec_draft_n_max: 2

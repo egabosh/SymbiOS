@@ -235,6 +235,8 @@
         HERMES_LLM_API_KEY: "{{ ai_apikey | default('', true) }}"
         HERMES_LLM_PROVIDER: "{{ hermes_llm_provider }}"
         HERMES_LLM_MODEL: "{{ hermes_llm_model }}"
+        HERMES_LLM_CONTEXT_LENGTH: "128000"
+        HERMES_LLM_TIMEOUT: "3600"
       register: hermes_llm_result
       changed_when: "'hermes-agent-llm-changed' in hermes_llm_result.stdout"
       no_log: true
