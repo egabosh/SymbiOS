@@ -1,7 +1,8 @@
 # docs:
 #   name: llama.cpp ROCm (Chat)
 #   description: >
-#     Installiert llama.cpp Server mit AMD ROCm GPU Support und Qwen3.5-27B Modell.
+#     Installiert llama.cpp Server mit AMD ROCm GPU Support und
+#     AtomicChat Qwen4-35B-A3B Uncensored (GGUF, recompute AD-IQ4_XS).
 #     Laeuft als Systemd Service auf Port 8080.
 #   category: linux-mint
 #   target:
@@ -21,20 +22,38 @@
     llama_dir: "/opt/llama.cpp"
     models_dir: "/opt/llama-models"
     server_port: 8080
+    model_alias: "qwen4-35b-a3b-uncensored"
+    service_name: "llama-server"
     rocm_path: "/opt/rocm"
-    # Defaults for AMD Radeon RX 7900 XTX 24G
-    #model_file: "Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q4_K_M.gguf"
-    #model_url: "https://huggingface.co/llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF/resolve/main/{{ model_file}}"
-    #mmproj_file: "Qwen3.6-27B-mmproj-BF16.gguf"
-    #mmproj_url: "https://huggingface.co/llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF/resolve/main/{{ mmproj_file}}"
-    model_file: "Qwen3.6-35B-A3B-uncensored-heretic-IQ4_NL.gguf"
-    #model_file: "Qwen3.6-35B-A3B-uncensored-heretic-Q4_K_M.gguf"
-    model_url: "https://huggingface.co/jorge-erdb/Qwen3.6-35B-A3B-uncensored-heretic-GGUF/resolve/main/{{ model_file }}"
-    mmproj_file: "mmproj-Qwen3.6-35B-A3B-Q6_K.gguf"
-    mmproj_url: "https://huggingface.co/batiai/Qwen3.6-35B-A3B-GGUF/resolve/main/{{ mmproj_file }}"
-    #context_length: 133120
+
+    # AtomicChat Qwen4-35B-A3B Uncensored (AD-IQ4_XS)
+    # MoE 35B/A3B, uncensored/abliterated, Apache-2.0.
+    # 2-shard GGUF: shard 2 carries per_layer_token_embd.weight (PLE) and must
+    # sit next to shard 1; llama-server is pointed at shard 1.
+    # Size: IQ4_XS shards 33.0 GB + F16 mmproj 0.84 GB = ~33.8 GB weights.
+    # Tighter fit on 2x RX 7900 XTX (48 GB) at 256K context than IQ3_S; reduce
+    # context to 131072 if VRAM pressure/OOM occurs.
+    # MTP: the drafter is embedded in shard 1 (blk.40.nextn.*) and is active
+    # with --spec-type draft-mtp (no external -md). n-max 2 is the sweet spot
+    # on this hardware (n=3 can be slower when chat acceptance drops); verify
+    # after deploy with a benchmark.
+    model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/main/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf"
+    model_file: "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf"
+    model_url_2: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/main/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00002-of-00002.gguf"
+    model_file_2: "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00002-of-00002.gguf"
+    # Vision projector (F16, from model repo root)
+    mmproj_file: "mmproj-Qwen4-35B-A3B-F16.gguf"
+    mmproj_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-F16.gguf"
+
+    # 256K context as requested; reduce to 131072 if VRAM pressure/OOM occurs.
     context_length: 262144
     cache_type: "q4_0"
+    # Two parallel slots share the unified KV pool.
+    parallel_slots: 2
+    reasoning_budget: 1024
+    # Speculative decoding (embedded MTP drafter in the model).
+    spec_draft_n_max: 2
+
     ansible_remote_tmp: /opt/tmp/ansible_$$
 
   tasks:
@@ -54,6 +73,7 @@
           - wget
           - curl
           - pkg-config
+          - pwgen
           - ufw
         state: present
 
@@ -62,15 +82,6 @@
         name: "{{ llama_user }}"
         groups: video,render
         append: yes
-
-    - name: Clone/Update llama.cpp repository
-      ansible.builtin.git:
-        repo: https://github.com/ggerganov/llama.cpp.git
-        dest: "{{ llama_dir }}"
-        version: master
-        force: no
-        update: yes
-      notify: Rebuild llama.cpp with ROCm support
 
     - name: Create llama directories
       ansible.builtin.file:
@@ -81,20 +92,73 @@
         - "{{ llama_dir }}"
         - "{{ models_dir }}"
 
-    - name: Check for existing GGUF model
+    - name: Clone/Update llama.cpp repository
+      ansible.builtin.git:
+        repo: https://github.com/ggerganov/llama.cpp.git
+        dest: "{{ llama_dir }}"
+        version: master
+        force: no
+        update: yes
+      register: llama_git
+
+    - name: Check if llama-server binary exists
+      ansible.builtin.stat:
+        path: "{{ llama_dir }}/build/bin/llama-server"
+      register: llama_binary
+
+    # Rebuild when binary is missing, source changed, or force_rebuild=true.
+    # RAM-aware job count avoids OOM during HIP compilation.
+    - name: Rebuild llama.cpp with ROCm support
+      ansible.builtin.shell: |
+        rm -rf build/
+        cmake -B build \
+          -DGGML_HIP=ON \
+          -DGGML_HIP_ROCWMMA_FATTN=ON \
+          -DCMAKE_PREFIX_PATH={{ rocm_path }} \
+          -DAMDGPU_TARGETS=gfx1100 \
+          -DCMAKE_BUILD_TYPE=Release
+        jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
+        jobs=$(( jobs < 1 ? 1 : jobs ))
+        nproc=$(nproc)
+        jobs=$(( jobs > nproc ? nproc : jobs ))
+        cmake --build build -j${jobs}
+      args:
+        chdir: "{{ llama_dir }}"
+      environment:
+        HIP_PATH: "{{ rocm_path }}"
+        PATH: "{{ rocm_path }}/bin:{{ rocm_path }}/llvm/bin:{{ ansible_env.PATH | default('/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', true) }}"
+      register: build_result
+      changed_when: build_result.rc == 0
+      when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
+      notify: Restart llama-server
+
+    - name: Check for existing GGUF model (shard 1)
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}"
       register: model_stat
 
-    - name: Download GGUF model (if not present)
+    - name: Download GGUF model shard 1 (if not present)
       ansible.builtin.get_url:
         url: "{{ model_url }}"
         dest: "{{ models_dir }}/{{ model_file }}"
         mode: "0644"
-        #owner: "{{ llama_user }}"
         timeout: 7200
         force: no
       when: not model_stat.stat.exists
+
+    - name: Check for existing GGUF model (shard 2, PLE)
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file_2 }}"
+      register: model_stat_2
+
+    - name: Download GGUF model shard 2 (if not present)
+      ansible.builtin.get_url:
+        url: "{{ model_url_2 }}"
+        dest: "{{ models_dir }}/{{ model_file_2 }}"
+        mode: "0644"
+        timeout: 7200
+        force: no
+      when: not model_stat_2.stat.exists
 
     - name: Check for existing Vision Projector
       ansible.builtin.stat:
@@ -108,76 +172,115 @@
         mode: "0644"
         timeout: 7200
         force: no
-      when: not mmproj_stat.stat.exists
+      when: not mmproj_stat.stat.exists and mmproj_file | length > 0
+
+    # API key auth: generated once on the server, referenced by clients.
+    - name: Create llama API key directory
+      ansible.builtin.file:
+        path: /etc/llama-server
+        state: directory
+        owner: root
+        group: "{{ llama_user }}"
+        mode: "0750"
+
+    - name: Generate llama API key (idempotent)
+      ansible.builtin.shell: |
+        [ -s /etc/llama-server/api-key ] || \
+        printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > /etc/llama-server/api-key
+      changed_when: false
+
+    - name: Secure llama API key file
+      ansible.builtin.file:
+        path: /etc/llama-server/api-key
+        owner: root
+        group: "{{ llama_user }}"
+        mode: "0640"
 
     - name: Deploy systemd service file
       ansible.builtin.copy:
         content: |
           [Unit]
-          Description=llama.cpp ROCm Inference Server
+          Description=llama.cpp ROCm Inference Server (Uncensored)
           After=network.target
 
           [Service]
           Type=simple
-          User=llama
-          Group=llama
+          User={{ llama_user }}
+          Group={{ llama_user }}
 
-          # ROCm environment
+          # ROCm environment.
+          # NOTE: HSA_OVERRIDE_GFX_VERSION must NOT be set - it makes hipGetDeviceCount()
+          # return 0 ('no ROCm-capable device is detected') on this ROCm, even for gfx1100.
           Environment=HSA_ENABLE_SDMA=0
-          Environment=HSA_OVERRIDE_GFX_VERSION=11.0.0
-          Environment=ROCR_VISIBLE_DEVICES=0
-          Environment=HIP_VISIBLE_DEVICES=0
+          # Use both GPUs (2x RX 7900 XTX = 48 GB VRAM); llama.cpp splits layers automatically.
+          # --device ROCm0,ROCm1 restricts offloading to the two 7900 XTX (excludes the iGPU).
           Environment=LD_LIBRARY_PATH={{ rocm_path }}/lib:{{ rocm_path }}/lib64:/usr/lib/x86_64-linux-gnu
           Environment=PATH={{ rocm_path }}/bin:{{ rocm_path }}/llvm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-          # HIP/ROCm JIT benötigt Lese-/Schreibzugriff auf /tmp und /var/tmp
+          # API key auth: systemd loads the key file and expands it into ExecStart.
+          EnvironmentFile=/etc/llama-server/api-key
+
+          # HIP/ROCm JIT needs read/write access to /tmp and /var/tmp.
           PrivateTmp=false
           ProtectSystem=full
           ProtectHome=read-only
 
-          # Keine restriktiven Privilegien- oder Device-Filter (blockieren oft HIP)
+          # No restrictive privilege or device filters (often block HIP).
           NoNewPrivileges=no
 
-          ExecStart=/opt/llama.cpp/build/bin/llama-server \
+          ExecStart={{ llama_dir }}/build/bin/llama-server \
             -m {{ models_dir }}/{{ model_file }} \
             --mmproj {{ models_dir }}/{{ mmproj_file }} \
             -c {{ context_length }} \
             -ngl 99 \
-            --no-kv-offload \
+            --split-mode layer \
+            --device ROCm0,ROCm1 \
+            -mg 0 \
             --kv-unified \
-            -cram -1 \
-            --cache-type-k {{cache_type}} \
-            --cache-type-v {{cache_type}} \
+            -cram 4096 \
+            --cache-type-k {{ cache_type }} \
+            --cache-type-v {{ cache_type }} \
+            --flash-attn on \
+            --spec-type draft-mtp \
+            --spec-draft-n-max {{ spec_draft_n_max }} \
+            --jinja \
             --reasoning on \
+            --reasoning-budget {{ reasoning_budget }} \
             --n-predict 32768 \
-            --reasoning-budget 4096 \
-            --port 8080 \
+            --temp 0.7 \
+            --top-p 0.8 \
+            --top-k 20 \
+            --presence-penalty 1.5 \
+            --repeat-penalty 1.0 \
+            --api-key ${LLAMA_API_KEY} \
+            --alias {{ model_alias }} \
+            --port {{ server_port }} \
             --host 0.0.0.0 \
-            --parallel 2 \
-            -b 2048 \
-            -ub 256 \
-            -lv 2
-          
-          # --flash-attn on \
+            --parallel {{ parallel_slots }} \
+            --metrics \
+            -b 1024 \
+            -ub 512 \
+            -lv 3
+
           Restart=on-failure
           RestartSec=10
           StandardOutput=journal
           StandardError=journal
-          SyslogIdentifier=llama-server
+          SyslogIdentifier={{ service_name }}
 
-          ReadWritePaths=/opt/llama.cpp {{ models_dir }} /tmp /var/tmp
+          ReadWritePaths={{ llama_dir }} {{ models_dir }} /tmp /var/tmp
 
           [Install]
           WantedBy=multi-user.target
-        dest: /etc/systemd/system/llama-server.service
+        dest: /etc/systemd/system/{{ service_name }}.service
         owner: root
         group: root
         mode: "0644"
       notify: Restart llama-server
 
-    - name: Enable and start llama-server service
+    - name: Enable and start service
       ansible.builtin.systemd:
-        name: llama-server
+        name: "{{ service_name }}"
         enabled: yes
         state: started
         daemon_reload: yes
@@ -185,7 +288,7 @@
     - name: Allow llama port through UFW
       community.general.ufw:
         rule: allow
-        port: "8080"
+        port: "{{ server_port }}"
         proto: tcp
       notify: reload ufw
 
@@ -194,27 +297,8 @@
     - name: reload ufw
       ansible.builtin.command: ufw reload
 
-    - name: Rebuild llama.cpp with ROCm support
-      ansible.builtin.shell: |
-        rm -rf build/
-        cmake -B build \
-          -DGGML_HIP=ON \
-          -DGGML_HIP_ROCWMMA_FATTN=ON \    
-          -DCMAKE_PREFIX_PATH={{ rocm_path }} \
-          -DAMDGPU_TARGETS=gfx1100 \
-          -DCMAKE_BUILD_TYPE=Release
-        cmake --build build -j$(nproc)
-      args:
-        chdir: "{{ llama_dir }}"
-      environment:
-        HIP_PATH: "{{ rocm_path }}"
-        PATH: "{{ rocm_path }}/bin:{{ rocm_path }}/llvm/bin:{{ ansible_env.PATH | default('/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', true) }}"
-      register: build_result
-      changed_when: build_result.rc == 0
-      notify: Restart llama-server
-
     - name: Restart llama-server
       ansible.builtin.systemd:
-        name: llama-server
+        name: "{{ service_name }}"
         state: restarted
         daemon_reload: yes
