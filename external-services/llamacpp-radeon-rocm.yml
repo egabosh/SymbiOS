@@ -1,13 +1,14 @@
 # docs:
-#   name: llama.cpp ROCm (Chat)
+#   name: llama.cpp ROCm (Chat, rdna-boosts)
 #   description: >
-#     Installiert llama.cpp Server mit AMD ROCm GPU Support und
-#     AtomicChat Qwen4-35B-A3B Uncensored (GGUF, recompute AD-IQ4_XS).
-#     Laeuft als Systemd Service auf Port 8080.
+#     Installiert llama.cpp Server (rdna-boosts Patch-Set fuer RDNA3/gfx1100)
+#     mit AMD ROCm 10.x (TheRock, gfx110X Tarball) und AtomicChat
+#     Qwen4-35B-A3B Uncensored (GGUF, recompute AD-IQ4_XS). Laeuft als
+#     Systemd Service auf Port 8080.
 #   category: linux-mint
 #   target:
 #     type: linux-mint
-#     description: llama.cpp Chat mit ROCm
+#     description: llama.cpp Chat mit ROCm (rdna-boosts)
 #   healthcheck:
 #     command: systemctl is-active llama-server
 #   actions:
@@ -22,12 +23,34 @@
 
   vars:
     llama_user: "llama"
-    llama_dir: "/opt/llama.cpp"
+    # Separate dir from classic /opt/llama.cpp so the classic build stays as fallback.
+    llama_dir: "/opt/llama.cpp-rdna"
+    llama_legacy_dir: "/opt/llama.cpp"
     models_dir: "/opt/llama-models"
     server_port: 8080
     model_alias: "qwen4-35b-a3b-uncensored"
     service_name: "llama-server"
-    rocm_path: "/opt/rocm"
+
+    # ROCm 10.x (TheRock) side-by-side tarball install. This keeps the legacy
+    # apt ROCm (7.2.4 at /opt/rocm-7.2.4, classic build dir "build") untouched
+    # as a fallback. To roll back to classic+ROCm10: point ExecStart to
+    # /opt/llama.cpp/build-rocm10/bin/llama-server. To roll back to classic+7.2.4:
+    # restore the saved .bak.rocm724 unit.
+    rocm_version: "10.2.0"
+    rocm_path: "/opt/rocm-{{ rocm_version }}"
+    rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
+    rocm_tarball_url: "https://stable.repo.amd.com/rocm/core/tarball/therock-dist-linux-gfx110X-all-{{ rocm_version }}.tar.gz"
+    rocm_tarball: "/opt/tmp/therock-dist-linux-gfx110X-all-{{ rocm_version }}.tar.gz"
+    # Fallback (known-good legacy install, do not remove):
+    rocm_legacy_path: "/opt/rocm-7.2.4"
+    llama_legacy_build_dir: "build"
+
+    # rdna-boosts (stew675) patch set for RDNA3/gfx1100, applied on top of a
+    # pinned upstream llama.cpp base. Reproducible: base comes from release.json.
+    rdna_boosts_repo: "https://github.com/stew675/llama-cpp-rdna-boosts.git"
+    rdna_boosts_dir: "/opt/rdna-boosts-src"
+    llama_repo: "https://github.com/ggml-org/llama.cpp.git"
+    llama_build_dir: "build"
 
     # AtomicChat Qwen4-35B-A3B Uncensored (AD-IQ4_XS)
     # MoE 35B/A3B, uncensored/abliterated, Apache-2.0.
@@ -94,45 +117,139 @@
       loop:
         - "{{ llama_dir }}"
         - "{{ models_dir }}"
+        - /opt/tmp
 
-    - name: Clone/Update llama.cpp repository
+    # ROCm 10.x TheRock tarball (side-by-side, no apt/dkms/driver changes).
+    # The legacy apt ROCm at rocm_legacy_path is left intact for fallback.
+    - name: Check for existing ROCm tarball install
+      ansible.builtin.stat:
+        path: "{{ rocm_path }}/lib/llvm/bin/clang++"
+      register: rocm_tarball_stat
+
+    - name: Download ROCm TheRock tarball (gfx110X)
+      ansible.builtin.get_url:
+        url: "{{ rocm_tarball_url }}"
+        dest: "{{ rocm_tarball }}"
+        mode: "0644"
+        timeout: 7200
+        force: no
+      when: not rocm_tarball_stat.stat.exists
+
+    - name: Create ROCm install directory
+      ansible.builtin.file:
+        path: "{{ rocm_path }}"
+        state: directory
+        mode: "0755"
+      when: not rocm_tarball_stat.stat.exists
+
+    - name: Extract ROCm TheRock tarball (side-by-side)
+      ansible.builtin.unarchive:
+        src: "{{ rocm_tarball }}"
+        dest: "{{ rocm_path }}"
+        remote_src: yes
+      when: not rocm_tarball_stat.stat.exists
+
+    - name: Verify ROCm tarball install
+      ansible.builtin.command:
+        argv:
+          - "{{ rocm_path }}/bin/rocminfo"
+          - "--version"
+      register: rocm_verify
+      changed_when: false
+      failed_when: rocm_verify.rc != 0
+
+    # rdna-boosts: pinned patch set on top of upstream llama.cpp (gfx1100/RDNA3).
+    - name: Clone/Update rdna-boosts patch repository
       ansible.builtin.git:
-        repo: https://github.com/ggerganov/llama.cpp.git
+        repo: "{{ rdna_boosts_repo }}"
+        dest: "{{ rdna_boosts_dir }}"
+        update: yes
+        version: main
+      register: rdna_git
+
+    - name: Read rdna-boosts pinned base commit
+      ansible.builtin.shell: |
+        jq -r '.base' "{{ rdna_boosts_dir }}/release.json"
+      args:
+        executable: /bin/bash
+      register: rdna_base
+      changed_when: false
+
+    # Ensure the llama.cpp repo exists and has the pinned base available.
+    # HEAD is intentionally NOT forced to the base here: the patched rdna-boosts
+    # commits sit on top of base, and forcing would discard them on every run.
+    - name: Clone llama.cpp repository (rdna-boosts)
+      ansible.builtin.git:
+        repo: "{{ llama_repo }}"
         dest: "{{ llama_dir }}"
+        update: yes
         version: master
         force: no
-        update: yes
       register: llama_git
+      failed_when: false
+
+    - name: Configure llama.cpp git safe.directory
+      ansible.builtin.shell: |
+        git config --global --get-all safe.directory | grep -Fxq "{{ llama_dir }}" || \
+        git config --global --add safe.directory "{{ llama_dir }}"
+      args:
+        executable: /bin/bash
+      changed_when: false
 
     - name: Check if llama-server binary exists
       ansible.builtin.stat:
-        path: "{{ llama_dir }}/build/bin/llama-server"
+        path: "{{ llama_dir }}/{{ llama_build_dir }}/bin/llama-server"
       register: llama_binary
 
-    # Rebuild when binary is missing, source changed, or force_rebuild=true.
-    # RAM-aware job count avoids OOM during HIP compilation.
-    - name: Rebuild llama.cpp with ROCm support
+    # Re-apply rdna-boosts patches and rebuild when binary is missing, the
+    # rdna-boosts repo changed, or force_rebuild=true. apply-all.sh expects a
+    # clean checkout at the pinned base, so we reset before applying.
+    # The classic /opt/llama.cpp builds are left untouched as fallback.
+    - name: Apply rdna-boosts patches (clean base)
       ansible.builtin.shell: |
-        rm -rf build/
-        cmake -B build \
+        set -e
+        git fetch --all --tags
+        git checkout --detach "{{ rdna_base.stdout | trim }}"
+        git reset --hard "{{ rdna_base.stdout | trim }}"
+        git clean -fd
+        git branch -D rdna-boosts 2>/dev/null || true
+        bash "{{ rdna_boosts_dir }}/scripts/apply-all.sh" .
+      args:
+        chdir: "{{ llama_dir }}"
+        executable: /bin/bash
+      register: rdna_apply
+      changed_when: true
+      when: (not llama_binary.stat.exists) or (rdna_git.changed | default(false)) or (force_rebuild | default(false) | bool)
+      notify: Restart llama-server
+
+    # RAM-aware job count avoids OOM during HIP compilation.
+    - name: Rebuild llama.cpp with ROCm support (rdna-boosts)
+      ansible.builtin.shell: |
+        rm -rf {{ llama_build_dir }}/
+        cmake -B {{ llama_build_dir }} \
           -DGGML_HIP=ON \
           -DGGML_HIP_ROCWMMA_FATTN=ON \
           -DCMAKE_PREFIX_PATH={{ rocm_path }} \
           -DAMDGPU_TARGETS=gfx1100 \
-          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_BUILD_TYPE=Release \
+          -DGGML_NATIVE=ON \
+          -DGGML_HIP_MMQ_MFMA=ON \
+          -DGGML_HIP_NO_VMM=ON \
+          -DGGML_HIP_GRAPHS=ON \
+          -DLLAMA_BUILD_SERVER=ON
         jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
         jobs=$(( jobs < 1 ? 1 : jobs ))
         nproc=$(nproc)
         jobs=$(( jobs > nproc ? nproc : jobs ))
-        cmake --build build -j${jobs}
+        cmake --build {{ llama_build_dir }} -j${jobs}
       args:
         chdir: "{{ llama_dir }}"
       environment:
         HIP_PATH: "{{ rocm_path }}"
-        PATH: "{{ rocm_path }}/bin:{{ rocm_path }}/llvm/bin:{{ ansible_env.PATH | default('/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', true) }}"
+        PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:{{ ansible_env.PATH | default('/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', true) }}"
       register: build_result
       changed_when: build_result.rc == 0
-      when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
+      when: (not llama_binary.stat.exists) or (rdna_git.changed | default(false)) or (force_rebuild | default(false) | bool)
       notify: Restart llama-server
 
     - name: Check for existing GGUF model (shard 1)
@@ -218,7 +335,7 @@
           # Use both GPUs (2x RX 7900 XTX = 48 GB VRAM); llama.cpp splits layers automatically.
           # --device ROCm0,ROCm1 restricts offloading to the two 7900 XTX (excludes the iGPU).
           Environment=LD_LIBRARY_PATH={{ rocm_path }}/lib:{{ rocm_path }}/lib64:/usr/lib/x86_64-linux-gnu
-          Environment=PATH={{ rocm_path }}/bin:{{ rocm_path }}/llvm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          Environment=PATH={{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
           # API key auth: systemd loads the key file and expands it into ExecStart.
           EnvironmentFile=/etc/llama-server/api-key
@@ -231,7 +348,7 @@
           # No restrictive privilege or device filters (often block HIP).
           NoNewPrivileges=no
 
-          ExecStart={{ llama_dir }}/build/bin/llama-server \
+          ExecStart={{ llama_dir }}/{{ llama_build_dir }}/bin/llama-server \
             -m {{ models_dir }}/{{ model_file }} \
             --mmproj {{ models_dir }}/{{ mmproj_file }} \
             -c {{ context_length }} \
