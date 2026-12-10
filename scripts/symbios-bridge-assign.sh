@@ -240,6 +240,52 @@ do
 done < "${g_pairs_file}"
 f_rc_update "${g_rc_block}"
 
+# 4. Keep assigned interfaces unmanaged by NetworkManager. Without this NM
+#    may reconfigure a member (or drop it from the bridge) on carrier change
+#    or replug, which breaks the assignment at runtime. The file is owned by
+#    this script (separate from symbios-wlan-ap.conf).
+g_nm_conf="/etc/NetworkManager/conf.d/symbios-bridge-assignments.conf"
+g_nm_unmanaged=""
+while IFS=$'\t' read -r f_iface f_bridge
+do
+  [[ -z "${f_iface}" ]] && continue
+  if [[ -n "${g_nm_unmanaged}" ]]
+  then
+    g_nm_unmanaged="${g_nm_unmanaged};interface-name:${f_iface}"
+  else
+    g_nm_unmanaged="interface-name:${f_iface}"
+  fi
+done < "${g_pairs_file}"
+if [[ -n "${g_nm_unmanaged}" ]]
+then
+  g_nm_new="# SymbiOS bridge members - see Settings -> Network Bridges"$'\n'"[keyfile]"$'\n'"unmanaged-devices=${g_nm_unmanaged}"$'\n'
+  g_nm_old=""
+  [[ -f "${g_nm_conf}" ]] && g_nm_old="$(cat "${g_nm_conf}")"
+  if [[ "${g_nm_old}" != "${g_nm_new}" ]]
+  then
+    printf '%s' "${g_nm_new}" > "${g_nm_conf}"
+    if command -v nmcli >/dev/null 2>&1 && nmcli -t -f RUNNING general status 2>/dev/null | grep -qx 'running'
+    then
+      nmcli general reload conf >/dev/null 2>&1 || true
+      # Mark currently managed members unmanaged so NM stops touching them now.
+      while IFS=$'\t' read -r f_iface f_bridge
+      do
+        [[ -z "${f_iface}" ]] && continue
+        nmcli device set "${f_iface}" managed no >/dev/null 2>&1 || true
+      done < "${g_pairs_file}"
+    fi
+  fi
+else
+  if [[ -f "${g_nm_conf}" ]]
+  then
+    rm -f "${g_nm_conf}"
+    if command -v nmcli >/dev/null 2>&1 && nmcli -t -f RUNNING general status 2>/dev/null | grep -qx 'running'
+    then
+      nmcli general reload conf >/dev/null 2>&1 || true
+    fi
+  fi
+fi
+
 if [[ -n "${g_error}" ]]
 then
   exit 1
