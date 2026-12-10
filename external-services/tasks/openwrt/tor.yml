@@ -108,8 +108,12 @@
       # odhcpd RA flags (dnsmasq's legacy ra_management is ignored since 24.10):
       # managed-config sets the M flag so clients use stateful DHCPv6
       - { key: "dhcp.tor.ra_flags", value: "managed-config" }
-      # Only the resolver advertises a v6 default route, see openwrt_basics.yml.
-      - { key: "dhcp.tor.ra_default", value: "{{ '1' if resolver_role.stdout | trim == 'resolver' and (ipv6_uplink | bool) else '0' }}" }
+      # The Tor segment always needs an IPv6 default route on the resolver so
+      # clients send global IPv6 traffic to this router, where the transparent
+      # proxy DNATs it to the local Tor TransPort. Without it clients get
+      # "Network is unreachable" for global IPv6 (even on a ULA-only lab host
+      # that has no real IPv6 uplink, the proxy is the local sink).
+      - { key: "dhcp.tor.ra_default", value: "{{ '1' if resolver_role.stdout | trim == 'resolver' else '0' }}" }
       - { key: "dhcp.tor.ra_lifetime", value: '1800' }
       - { key: "dhcp.tor.force", value: "1" }
       - { key: "dhcp.tor.dhcp_option", value: "119,tor,lan" }

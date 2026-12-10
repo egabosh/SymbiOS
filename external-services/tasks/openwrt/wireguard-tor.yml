@@ -127,6 +127,43 @@
       - { key: "firewall.wg_tor_internet_icmp.proto", value: "icmp" }
       - { key: "firewall.wg_tor_internet_icmp.icmp_type", value: "echo-request" }
       - { key: "firewall.wg_tor_internet_icmp.target", value: "ACCEPT" }
+      # IPv6 equivalents for WireGuard Tor clients (same services, ULA addresses).
+      - { key: "firewall.wg_tor_internet_dns6", value: "rule" }
+      - { key: "firewall.wg_tor_internet_dns6.name", value: "ansible_wg_tor_internet_dns6" }
+      - { key: "firewall.wg_tor_internet_dns6.src", value: "tor" }
+      - { key: "firewall.wg_tor_internet_dns6.src_ip", value: "fdaa:a192:b168:cd45::/64" }
+      - { key: "firewall.wg_tor_internet_dns6.dest_ip", value: "fd12:3456:142::1" }
+      - { key: "firewall.wg_tor_internet_dns6.proto", value: "tcp udp" }
+      - { key: "firewall.wg_tor_internet_dns6.dest_port", value: "53" }
+      - { key: "firewall.wg_tor_internet_dns6.family", value: "ipv6" }
+      - { key: "firewall.wg_tor_internet_dns6.target", value: "ACCEPT" }
+      - { key: "firewall.wg_tor_internet_ntp6", value: "rule" }
+      - { key: "firewall.wg_tor_internet_ntp6.name", value: "ansible_wg_tor_internet_ntp6" }
+      - { key: "firewall.wg_tor_internet_ntp6.src", value: "tor" }
+      - { key: "firewall.wg_tor_internet_ntp6.src_ip", value: "fdaa:a192:b168:cd45::/64" }
+      - { key: "firewall.wg_tor_internet_ntp6.dest_ip", value: "fd12:3456:142::1" }
+      - { key: "firewall.wg_tor_internet_ntp6.proto", value: "udp" }
+      - { key: "firewall.wg_tor_internet_ntp6.dest_port", value: "123" }
+      - { key: "firewall.wg_tor_internet_ntp6.family", value: "ipv6" }
+      - { key: "firewall.wg_tor_internet_ntp6.target", value: "ACCEPT" }
+      - { key: "firewall.wg_tor_internet_proxy6", value: "rule" }
+      - { key: "firewall.wg_tor_internet_proxy6.name", value: "ansible_wg_tor_internet_proxy6" }
+      - { key: "firewall.wg_tor_internet_proxy6.src", value: "tor" }
+      - { key: "firewall.wg_tor_internet_proxy6.src_ip", value: "fdaa:a192:b168:cd45::/64" }
+      - { key: "firewall.wg_tor_internet_proxy6.dest_ip", value: "fd12:3456:142::1" }
+      - { key: "firewall.wg_tor_internet_proxy6.proto", value: "tcp" }
+      - { key: "firewall.wg_tor_internet_proxy6.dest_port", value: "9040" }
+      - { key: "firewall.wg_tor_internet_proxy6.family", value: "ipv6" }
+      - { key: "firewall.wg_tor_internet_proxy6.target", value: "ACCEPT" }
+      - { key: "firewall.wg_tor_internet_icmp6", value: "rule" }
+      - { key: "firewall.wg_tor_internet_icmp6.name", value: "ansible_wg_tor_internet_icmp6" }
+      - { key: "firewall.wg_tor_internet_icmp6.src", value: "tor" }
+      - { key: "firewall.wg_tor_internet_icmp6.src_ip", value: "fdaa:a192:b168:cd45::/64" }
+      - { key: "firewall.wg_tor_internet_icmp6.dest_ip", value: "fd12:3456:142::1" }
+      - { key: "firewall.wg_tor_internet_icmp6.proto", value: "icmp" }
+      - { key: "firewall.wg_tor_internet_icmp6.icmp_type", value: "echo-request" }
+      - { key: "firewall.wg_tor_internet_icmp6.family", value: "ipv6" }
+      - { key: "firewall.wg_tor_internet_icmp6.target", value: "ACCEPT" }
 
   tasks:
     - name: update apk db
@@ -332,7 +369,7 @@
     - name: Remove the internet access rules
       ansible.builtin.raw: |
         changed=0
-        for s in firewall.wg_tor_internet_dns firewall.wg_tor_internet_ntp firewall.wg_tor_internet_proxy firewall.wg_tor_internet_icmp
+        for s in firewall.wg_tor_internet_dns firewall.wg_tor_internet_ntp firewall.wg_tor_internet_proxy firewall.wg_tor_internet_icmp firewall.wg_tor_internet_dns6 firewall.wg_tor_internet_ntp6 firewall.wg_tor_internet_proxy6 firewall.wg_tor_internet_icmp6
         do
           if uci -q show "$s" > /dev/null 2>&1
           then
