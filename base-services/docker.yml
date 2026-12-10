@@ -221,6 +221,11 @@
     # https://github.com/nextcloud/docker/issues/1103
     # default-address-pools: hand out only a /24 (10.42.0.0/24, 10.42.1.0/24, ...)
     # per bridge network instead of a whole /16 per bridge.
+    # default-network-opts: every newly created bridge network gets IPv6 with an
+    # auto-assigned ULA /64 (Docker >= 27, moby/moby#47867) plus the automatic
+    # ip6tables MASQUERADE for it, so containers on project networks have IPv6
+    # egress without touching each compose file. Pre-existing networks keep
+    # their config; a network only picks this up when it is recreated.
 
     - name: writing daemon.json (ipv6 settings + data-root + /24 bridge pools)
       ansible.builtin.copy:
@@ -232,6 +237,11 @@
             "default-address-pools": [
               {"base": "{{ docker_bridge_pool }}", "size": {{ docker_bridge_pool_size }}}
             ],
+            "default-network-opts": {
+              "bridge": {
+                "com.docker.network.enable_ipv6": "true"
+              }
+            },
             "ipv6": true,
             "fixed-cidr-v6": "fdab::/64",
             "experimental": true,
