@@ -1,0 +1,306 @@
+# docs:
+#   name: llama.cpp CPU (Coding)
+#   description: >
+#     Installiert llama.cpp als reinen CPU-Inferenzserver fuer Programmierung.
+#     Modell: Inkling 2 Mini (26B MoE, 3.4B aktiv, 79.2% SWE-bench Verified),
+#     UD-Q4_K_XL GGUF, Text only, ohne GPU/ROCm.
+#     Laeuft als Systemd Service auf Port 8086 mit OpenAI-kompatibler API.
+#   category: linux-mint
+#   target:
+#     type: linux-mint
+#     description: llama.cpp Coding CPU
+#   healthcheck:
+#     command: systemctl is-active llama-coder
+---
+- name: Setup & Update llama.cpp CPU coder server with model
+  hosts: all
+
+  environment:
+    TMPDIR: /opt/tmp
+
+  vars:
+    llama_user: "llama"
+    # Own checkout and build dir: the ROCm playbook rebuilds /opt/llama.cpp
+    # with `rm -rf build/` and would wipe a CPU build living there.
+    llama_dir: "/opt/llama.cpp-cpu"
+    models_dir: "/opt/llama-coder-models"
+    server_port: 8086
+    model_alias: "inkling-2-mini-coder"
+    service_name: "llama-coder"
+    # Shared Bearer key of all AI services on the host (the same file the ROCm
+    # chat server and the whisper proxy read); created here if it is missing.
+    api_key_file: "/etc/llama-server/api-key"
+
+    # Inkling 2 Mini (Thinking Machines Lab, released 2026-11-20, Apache-2.0)
+    # is the strongest coding model that still decodes at a usable speed from
+    # the CPU: 26.2B total, but only 3.4B active per token (5.4B effective)
+    # because 8 of 128 experts are routed per layer. A dense 27B model of the
+    # same file size decodes roughly three times slower.
+    # Scores: 79.2% SWE-bench Verified, 73.7% SWE-bench Multilingual,
+    # 77.9% SWE-bench Pro v2 Hard, 82.7% MCP Atlas.
+    # UD-Q4_K_XL is 17.6 GB and, per Unsloth's own KLD table, within 0.0107 of
+    # the Q8 reference (98% identical top token) - the CPU sweet spot: it
+    # leaves ~45 GB of the 64 GB machine for context, page cache and the rest
+    # of the system. Alternatives from the same repo (change url and file):
+    #   UD-IQ4_XS   15.7 GB  smallest useful size
+    #   UD-Q8_K_XL  22.9 GB  best quality, ~40% slower decoding
+    model_url: "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-UD-Q4_K_XL.gguf"
+    model_file: "Inkling-2-Mini-UD-Q4_K_XL.gguf"
+    # No mmproj on purpose: the server is text only. The vision projector
+    # would cost RAM and load time and is never used for coding.
+
+    # 64K context. Prefill is the CPU bottleneck, and 64K costs well under 1 GB
+    # of KV cache on this hybrid-attention model, so there is no reason to
+    # start smaller. The model itself supports up to 1M tokens.
+    context_length: 65536
+    # One slot: coding agents send one request at a time and every additional
+    # slot duplicates the context buffers.
+    parallel_slots: 1
+    # Decoding is memory-bandwidth bound, so one thread per physical core is
+    # the best default (vCPUs include SMT siblings). Prefill (prompt ingestion)
+    # scales better across SMT, so the batch thread count uses all vCPUs.
+    cpu_threads: "{{ [1, (ansible_processor_vcpus | default(4) | int) // 2] | max }}"
+    cpu_threads_batch: "{{ [1, (ansible_processor_vcpus | default(4) | int)] | max }}"
+    cache_type: "q8_0"
+    batch_size: 1024
+    ubatch_size: 512
+    # Cap the thinking tokens: the model card warns about long reasoning loops,
+    # especially while debugging code.
+    reasoning_budget: 8192
+
+    # Optional speculative decoding (CPU analog of the MTP optimization in
+    # commit 445e5f8): the 0.5 GB dspark drafter can lift decode speed when
+    # acceptance is good. Disabled by default because it is not verified on this
+    # host. To enable: set draft_model_file to the filename below, re-run the
+    # playbook, then add these flags to ExecStart:
+    #   --spec-type draft-dspark
+    #   --spec-draft-model {{ models_dir }}/{{ draft_model_file }}
+    #   --spec-draft-n-max {{ spec_draft_n_max }}
+    draft_model_url: "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/main/dspark-Inkling-2-Mini-Q8_0.gguf"
+    draft_model_file: ""
+    spec_draft_n_max: 2
+
+    ansible_remote_tmp: /opt/tmp/ansible_$$
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    # libomp gives the CPU backend its OpenMP worker threads, libcurl keeps
+    # llama-server's own hf:// download support usable for debugging.
+    - name: Install build dependencies
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - cmake
+          - git
+          - libcurl4-openssl-dev
+          - libomp-dev
+          - wget
+          - curl
+          - pkg-config
+          - pwgen
+          - ufw
+        state: present
+
+    - name: Ensure the inference user exists
+      ansible.builtin.user:
+        name: "{{ llama_user }}"
+        state: present
+
+    - name: Create llama directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ llama_dir }}"
+        - "{{ models_dir }}"
+
+    - name: Clone/Update llama.cpp repository
+      ansible.builtin.git:
+        repo: https://github.com/ggerganov/llama.cpp.git
+        dest: "{{ llama_dir }}"
+        version: master
+        force: no
+        update: yes
+      register: llama_git
+
+    - name: Check if llama-server binary exists
+      ansible.builtin.stat:
+        path: "{{ llama_dir }}/build/bin/llama-server"
+      register: llama_binary
+
+    # Rebuild when the binary is missing, the source changed, or
+    # force_rebuild=true. No GPU backend is enabled: this is a pure CPU build,
+    # so plain `cmake` (defaults: Release-native, OpenMP, no offload).
+    # RAM-aware job count avoids OOM while many translation units link.
+    - name: Rebuild llama.cpp for CPU
+      ansible.builtin.shell: |
+        rm -rf build/
+        cmake -B build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DGGML_NATIVE=ON \
+          -DLLAMA_CURL=ON
+        jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
+        jobs=$(( jobs < 1 ? 1 : jobs ))
+        nproc=$(nproc)
+        jobs=$(( jobs > nproc ? nproc : jobs ))
+        cmake --build build -j${jobs} --target llama-server
+      args:
+        chdir: "{{ llama_dir }}"
+      register: build_result
+      changed_when: build_result.rc == 0
+      when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
+      notify: Restart llama-coder
+
+    - name: Check for existing GGUF model
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file }}"
+      register: model_stat
+
+    - name: Download GGUF model (if not present)
+      ansible.builtin.get_url:
+        url: "{{ model_url }}"
+        dest: "{{ models_dir }}/{{ model_file }}"
+        mode: "0644"
+        timeout: 7200
+        force: no
+      when: not model_stat.stat.exists
+
+    # Optional draft model for speculative decoding (disabled by default).
+    - name: Check for existing draft model
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ draft_model_file }}"
+      register: draft_stat
+      when: draft_model_file | length > 0
+
+    - name: Download draft model (if not present)
+      ansible.builtin.get_url:
+        url: "{{ draft_model_url }}"
+        dest: "{{ models_dir }}/{{ draft_model_file }}"
+        mode: "0644"
+        timeout: 1800
+        force: no
+      when: (draft_model_file | length > 0) and (not (draft_stat.stat.exists | default(false)))
+
+    # API key auth: generated once on the server, referenced by all clients.
+    - name: Create llama API key directory
+      ansible.builtin.file:
+        path: "{{ api_key_file | dirname }}"
+        state: directory
+        owner: root
+        group: "{{ llama_user }}"
+        mode: "0750"
+
+    - name: Generate llama API key (idempotent)
+      ansible.builtin.shell: |
+        [ -s {{ api_key_file }} ] || \
+        printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > {{ api_key_file }}
+      args:
+        creates: "{{ api_key_file }}"
+      changed_when: false
+
+    - name: Secure llama API key file
+      ansible.builtin.file:
+        path: "{{ api_key_file }}"
+        owner: root
+        group: "{{ llama_user }}"
+        mode: "0640"
+
+    - name: Deploy systemd service file
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=llama.cpp CPU Coding Server (Inkling 2 Mini)
+          After=network.target
+
+          [Service]
+          Type=simple
+          User={{ llama_user }}
+          Group={{ llama_user }}
+
+          # Pure CPU build: no HIP/CUDA/Metal backend is compiled in and no
+          # layers are offloaded, so no GPU environment belongs here.
+          EnvironmentFile={{ api_key_file }}
+
+          PrivateTmp=false
+          ProtectSystem=full
+          ProtectHome=read-only
+          NoNewPrivileges=no
+
+          # Sampling follows Unsloth's recommendation for this model
+          # (temp 1.0 / top-p 1.0 / top-k 0 / min-p 0.0). For more predictable
+          # code output, lower --temp (e.g. 0.7). To cut the thinking down
+          # further, append:
+          #   --chat-template-kwargs '{"reasoning_effort":"medium"}'
+          # -c must be set explicitly: the model ships a 1M-token window and
+          # llama.cpp would otherwise size the cache from that.
+          ExecStart={{ llama_dir }}/build/bin/llama-server \
+            -m {{ models_dir }}/{{ model_file }} \
+            -c {{ context_length }} \
+            --parallel {{ parallel_slots }} \
+            -t {{ cpu_threads }} \
+            -tb {{ cpu_threads_batch }} \
+            -b {{ batch_size }} \
+            -ub {{ ubatch_size }} \
+            --cache-type-k {{ cache_type }} \
+            --cache-type-v {{ cache_type }} \
+            --flash-attn on \
+            -cram 4096 \
+            --jinja \
+            --reasoning on \
+            --reasoning-budget {{ reasoning_budget }} \
+            --n-predict 32768 \
+            --temp 1.0 \
+            --top-p 1.0 \
+            --top-k 0 \
+            --min-p 0.0 \
+            --api-key ${LLAMA_API_KEY} \
+            --alias {{ model_alias }} \
+            --port {{ server_port }} \
+            --host 0.0.0.0 \
+            --metrics
+
+          Restart=on-failure
+          RestartSec=10
+          StandardOutput=journal
+          StandardError=journal
+          SyslogIdentifier={{ service_name }}
+
+          ReadWritePaths={{ llama_dir }} {{ models_dir }} /tmp /var/tmp
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/{{ service_name }}.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart llama-coder
+
+    - name: Enable and start service
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        enabled: yes
+        state: started
+        daemon_reload: yes
+
+    - name: Allow llama port through UFW
+      community.general.ufw:
+        rule: allow
+        port: "{{ server_port }}"
+        proto: tcp
+      notify: reload ufw
+
+  handlers:
+
+    - name: reload ufw
+      ansible.builtin.command: ufw reload
+
+    - name: Restart llama-coder
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        state: restarted
+        daemon_reload: yes
