@@ -549,9 +549,16 @@ def services_action(request, playbook):
     if request.method != 'POST':
         return JsonResponse({'error': 'Invalid action'}, status=400)
     action = request.POST.get('action')
+    system_id = (request.POST.get('system_id') or '').strip()
     item = get_playbook(playbook)
     if item is None:
         return JsonResponse({'error': 'Playbook not found'}, status=404)
+    # External services must never execute on the local SymbiOS host.
+    if item.get('group') == 'external-services' and action in ({'__playbook__'} | _UNINSTALL_ACTIONS):
+        return JsonResponse(
+            {'error': 'External services run on the selected target system, not on the local SymbiOS host. Use "Run on External System".'},
+            status=400,
+        )
     # (Re)Install always runs the Ansible playbook; it is allowed for every
     # service.
     if action != '__playbook__':
@@ -573,7 +580,19 @@ def services_action(request, playbook):
                 {'error': 'No uninstall metadata defined for this service.'},
                 status=400,
             )
-    cmd = build_action_command(playbook, action)
+    # For external services, run custom actions on the selected remote system
+    # (the docs.actions command executes there, not on the local SymbiOS host).
+    if (
+        item.get('group') == 'external-services'
+        and action != '__playbook__'
+        and action not in _UNINSTALL_ACTIONS
+    ):
+        if not system_id:
+            return JsonResponse({'error': 'Select a target system first (Run on External System).'}, status=400)
+        cmd = 'symbios-run-remote-action.sh {} {} {}'.format(
+            shlex.quote(system_id), shlex.quote(playbook), shlex.quote(action))
+    else:
+        cmd = build_action_command(playbook, action)
     display_cmd = cmd
     # Jobs run detached on the host (symbios-run-detached.sh): a WebUI restart
     # or SSH drop cannot abort a running playbook/action. The playbook run is
@@ -1037,6 +1056,16 @@ def services_status(request, playbook):
     item = get_playbook(playbook)
     if item is None:
         return JsonResponse({'error': 'Playbook not found'}, status=404)
+    # External services run on remote targets; local status would probe the
+    # SymbiOS host and is meaningless/wrong.
+    if item.get('group') == 'external-services':
+        return JsonResponse({
+            'services': [],
+            'overall': 'not-installed',
+            'overall_badge': _state_badge('not-installed'),
+            'installed': False,
+            'external': True,
+        })
     services = item['docs'].get('service_control', {}).get('services', [])
     out = []
     for s in services:

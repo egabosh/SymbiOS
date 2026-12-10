@@ -11,6 +11,9 @@
 #     description: llama.cpp Coding CPU
 #   healthcheck:
 #     command: systemctl is-active llama-coder
+#   actions:
+#     __playbook__: Install/Update
+#     show_api_key: "test -r /etc/llama-server/api-key && sed -n 's/^LLAMA_API_KEY=//p' /etc/llama-server/api-key || echo 'No API key found at /etc/llama-server/api-key on this host'"
 ---
 - name: Setup & Update llama.cpp CPU coder server with model
   hosts: all

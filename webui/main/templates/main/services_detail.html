@@ -84,17 +84,19 @@
     <!-- (Re)Install is always offered; service actions and uninstall only
          appear once the service is actually installed (toggled by JS below,
          groups start hidden so nothing flashes before the status loads). -->
+    {% if not is_external %}
     <div class="btn-group mb-3 flex-wrap me-2" role="group">
       <button id="btn-install" class="btn btn-outline-success" data-action="__playbook__">(Re)Install</button>
     </div>
+    {% endif %}
     {% if action_list %}
-    <div id="svc-actions" class="btn-group mb-3 flex-wrap d-none" role="group">
+    <div id="svc-actions" class="btn-group mb-3 flex-wrap{% if not is_external %} d-none{% endif %}" role="group">
       {% for a in action_list %}
       <button class="btn {{ a.cls }}" data-action="{{ a.name }}">{{ a.label }}</button>
       {% endfor %}
     </div>
     {% endif %}
-    {% if uninstall_buttons %}
+    {% if uninstall_buttons and not is_external %}
     <div id="svc-uninstall" class="btn-group mb-3 flex-wrap d-none" role="group">
       {% for u in uninstall_buttons %}
       <button class="btn {{ u.cls }}" data-action="{{ u.name }}" data-confirm="{{ u.confirm }}">{{ u.label }}</button>
@@ -763,6 +765,7 @@ document.querySelectorAll('.feat-source-btn').forEach(btn => {
 
 <script>
 const PLAYBOOK = "{{ item.playbook }}";
+const IS_EXTERNAL = {{ is_external|yesno:"true,false" }};
 function loadStatus() {
   fetch('/services/' + PLAYBOOK + '/status/')
     .then(r => r.json())
@@ -772,15 +775,21 @@ function loadStatus() {
       ob.className = 'badge fs-6 ' + b.cls;
       ob.textContent = b.label;
       /* Only (Re)Install until the service is installed; the other
-         action/uninstall buttons appear once it is. */
+         action/uninstall buttons appear once it is. External-service
+         actions are always shown because their install state is tracked
+         on remote targets, not on the local host. */
       const inst = !!d.installed;
       const acts = document.getElementById('svc-actions');
-      if (acts) acts.classList.toggle('d-none', !inst);
+      if (acts) acts.classList.toggle('d-none', !inst && !IS_EXTERNAL);
       const uni = document.getElementById('svc-uninstall');
       if (uni) uni.classList.toggle('d-none', !inst);
       const area = document.getElementById('status-area');
       if (!d.installed) {
-        area.innerHTML = '<div class="text-muted small">Service not installed - no managed units.</div>';
+        if (d.external || IS_EXTERNAL) {
+          area.innerHTML = '<div class="text-muted small">External service - status and actions run on the selected target system.</div>';
+        } else {
+          area.innerHTML = '<div class="text-muted small">Service not installed - no managed units.</div>';
+        }
         return;
       }
       if (!d.services || !d.services.length) {
@@ -1060,6 +1069,12 @@ document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
     const fd = new FormData();
     fd.append('action', action);
+    /* For external services, run custom actions on the selected remote system. */
+    if (IS_EXTERNAL && action !== '__playbook__') {
+      const sid = remoteSystemId();
+      if (!sid) { SymbiOS.exec.showAlert('Select a target system first (Run on External System).', 'warning'); return; }
+      fd.append('system_id', sid);
+    }
     fetch('/services/' + PLAYBOOK + '/action/', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRFToken': getCsrfToken()}})
       .then(r => r.json())
       .then(d => {
