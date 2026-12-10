@@ -34,7 +34,7 @@
         <th>Host</th>
         <th>Port</th>
         <th>User</th>
-        <th>Type</th>
+        <th>System Type</th>
         <th>Description</th>
         <th></th>
       </tr>
@@ -52,7 +52,7 @@
           <button class="btn btn-outline-success btn-sm" onclick="testSSH('{{ s.id }}', this)" title="Test SSH">
             <i class="bi bi-lightning"></i> Test
           </button>
-          <button class="btn btn-outline-secondary btn-sm" onclick="installKey('{{ s.id }}', this)" title="Install host public key via one-time password">
+          <button class="btn btn-outline-secondary btn-sm" onclick="openInstallKey('{{ s.id }}', '{{ s.name|escapejs }}', '{{ s.user|default:"root"|escapejs }}', this)" title="Install host public key via one-time password">
             <i class="bi bi-key-fill"></i> Install Key
           </button>
           <button class="btn btn-outline-info btn-sm" onclick="syncExternal('{{ s.id }}', this)" title="Sync from target">
@@ -99,6 +99,43 @@
       <li>Playbooks with <code>docs.type</code> matching the system type will be available for that system.</li>
       <li>Execution happens via SSH with the host's existing <code>/root/.ssh/id_ed25519</code> key.</li>
     </ul>
+  </div>
+</div>
+
+<div class="modal fade" id="installKeyModal" tabindex="-1" aria-labelledby="installKeyModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="installKeyModalLabel">Install SSH key</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small" id="installKeyHelp">Enter the SSH login password. It is used once to install the host key and is never stored.</p>
+        <div class="mb-3">
+          <label for="installKeyUser" class="form-label">SSH login user</label>
+          <input type="text" class="form-control" id="installKeyUser" autocomplete="off" spellcheck="false">
+          <div class="form-text">User to log in as. Use a non-root jump user here and enable sudo below to deposit the key for root.</div>
+        </div>
+        <div class="mb-3">
+          <label for="installKeyPassword" class="form-label">SSH login password</label>
+          <input type="password" class="form-control" id="installKeyPassword" autocomplete="off">
+        </div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" id="installKeyUseSudo">
+          <label class="form-check-label" for="installKeyUseSudo">
+            Use sudo to install the key for root
+          </label>
+        </div>
+        <div class="text-muted small mb-2">The same password is used for SSH login and for sudo.</div>
+        <div id="installKeyStatus" class="text-danger small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="installKeySubmit" onclick="submitInstallKey()">
+          <i class="bi bi-key-fill"></i> Install Key
+        </button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -201,36 +238,98 @@ function testSSH(systemId, btn) {
   });
 }
 
-function installKey(systemId, btn) {
-  const pw = prompt('Enter the SSH login password for "' + systemId + '" (used once to install the host key):');
-  if (pw === null) return; // user cancelled
-  if (!pw) { alert('Password required'); return; }
-  btn.disabled = true;
-  const orig = btn.innerHTML;
-  btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+let g_installKeySystem = '';
+let g_installKeyBtn = null;
+
+function openInstallKey(systemId, systemName, loginUser, btn) {
+  g_installKeySystem = systemId;
+  g_installKeyBtn = btn;
+  document.getElementById('installKeyModalLabel').textContent = 'Install SSH key on ' + systemName;
+  document.getElementById('installKeyHelp').textContent =
+    'Enter the SSH login password for "' + systemName + '". It is used once to install the host key and is never stored.';
+  document.getElementById('installKeyUser').value = loginUser || 'root';
+  document.getElementById('installKeyPassword').value = '';
+  document.getElementById('installKeyUseSudo').checked = false;
+  document.getElementById('installKeyStatus').textContent = '';
+  const submit = document.getElementById('installKeySubmit');
+  submit.disabled = false;
+  submit.innerHTML = '<i class="bi bi-key-fill"></i> Install Key';
+  const modal = new bootstrap.Modal(document.getElementById('installKeyModal'));
+  modal.show();
+  setTimeout(() => document.getElementById('installKeyPassword').focus(), 200);
+}
+
+function submitInstallKey() {
+  const pw = document.getElementById('installKeyPassword').value;
+  const loginUser = document.getElementById('installKeyUser').value.trim();
+  const status = document.getElementById('installKeyStatus');
+  status.className = 'text-danger small mt-2';
+  status.textContent = '';
+  if (!loginUser) { status.textContent = 'Login user required.'; return; }
+  if (!pw) { status.textContent = 'Password required.'; return; }
+
+  const useSudo = document.getElementById('installKeyUseSudo').checked;
+  const submit = document.getElementById('installKeySubmit');
+  submit.disabled = true;
+  submit.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Installing...';
+
+  const btn = g_installKeyBtn;
+  const orig = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+  }
+
   const fd = new FormData();
   fd.append('password', pw);
-  fetch('{% url "settings_external_system_install_key" "000" %}'.replace('000', systemId), {
+  fd.append('login_user', loginUser);
+  if (useSudo) fd.append('use_sudo', '1');
+
+  fetch('{% url "settings_external_system_install_key" "000" %}'.replace('000', g_installKeySystem), {
     method: 'POST', credentials: 'same-origin', headers: {'X-CSRFToken': getCsrfToken()}, body: fd
   }).then(r => r.json()).then(d => {
-    btn.disabled = false;
+    submit.disabled = false;
+    submit.innerHTML = '<i class="bi bi-key-fill"></i> Install Key';
+    if (btn) { btn.disabled = false; }
     if (d.ok) {
-      btn.innerHTML = '<i class="bi bi-check-lg"></i> Key';
-      btn.className = 'btn btn-outline-success btn-sm';
+      if (btn) {
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> Key';
+        btn.className = 'btn btn-outline-success btn-sm';
+        setTimeout(() => { btn.innerHTML = orig; btn.className = 'btn btn-outline-secondary btn-sm'; }, 3000);
+      }
+      bootstrap.Modal.getInstance(document.getElementById('installKeyModal')).hide();
       alert(d.message || 'Key installed');
     } else {
-      btn.innerHTML = '<i class="bi bi-x-lg"></i> Fail';
-      btn.className = 'btn btn-outline-danger btn-sm';
-      alert(d.error || 'Install failed');
+      if (btn) {
+        btn.innerHTML = '<i class="bi bi-x-lg"></i> Fail';
+        btn.className = 'btn btn-outline-danger btn-sm';
+        setTimeout(() => { btn.innerHTML = orig; btn.className = 'btn btn-outline-secondary btn-sm'; }, 3000);
+      }
+      status.textContent = d.error || 'Install failed';
     }
-    setTimeout(() => { btn.innerHTML = orig; btn.className = 'btn btn-outline-secondary btn-sm'; }, 3000);
   }).catch(e => {
-    btn.disabled = false;
-    btn.innerHTML = orig;
-    btn.className = 'btn btn-outline-secondary btn-sm';
-    alert('Error: ' + e);
+    submit.disabled = false;
+    submit.innerHTML = '<i class="bi bi-key-fill"></i> Install Key';
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = orig;
+      btn.className = 'btn btn-outline-secondary btn-sm';
+    }
+    status.textContent = 'Error: ' + e;
   });
 }
+
+document.getElementById('installKeyPassword').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); submitInstallKey(); }
+});
+document.getElementById('installKeyUser').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('installKeyPassword').focus(); }
+});
+document.getElementById('installKeyModal').addEventListener('hidden.bs.modal', function() {
+  document.getElementById('installKeyUser').value = '';
+  document.getElementById('installKeyPassword').value = '';
+  document.getElementById('installKeyStatus').textContent = '';
+});
 
 function syncExternal(systemId, btn) {
   btn.disabled = true;

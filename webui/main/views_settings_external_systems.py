@@ -234,6 +234,8 @@ def settings_external_system_install_key(request, system_id):
 
     The one-time password travels on stdin (never argv / audit log) and is only
     used to open this first connection; afterwards the ed25519 key authenticates.
+    With use_sudo=1 the remote install runs via sudo -S so the key lands in
+    root's authorized_keys when logging in as a non-root user.
     """
     if request.method != 'POST':
         return JsonResponse({'error': 'POST required'}, status=400)
@@ -243,10 +245,17 @@ def settings_external_system_install_key(request, system_id):
     password = request.POST.get('password', '')
     if not password:
         return JsonResponse({'error': 'Password required'}, status=400)
+    use_sudo = request.POST.get('use_sudo') == '1'
+    login_user = (request.POST.get('login_user') or '').strip()
+    if login_user and not all(c.isalnum() or c in '._-' for c in login_user):
+        return JsonResponse({'error': 'Invalid login user name'}, status=400)
     from .utils.ssh_exec import run_command
-    ok, stdout, stderr = run_command(
-        'symbios-remote-install-key.sh %s' % shlex.quote(system_id),
-        timeout=30, stdin_data=password)
+    cmd = 'symbios-remote-install-key.sh %s%s%s' % (
+        '--sudo ' if use_sudo else '',
+        ('--user %s ' % shlex.quote(login_user)) if login_user else '',
+        shlex.quote(system_id),
+    )
+    ok, stdout, stderr = run_command(cmd, timeout=30, stdin_data=password)
     if ok:
         return JsonResponse({'ok': True,
                              'message': 'SSH key installed on %s.' % system.get('name', system_id)})
