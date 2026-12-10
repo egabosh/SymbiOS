@@ -16,6 +16,7 @@
 
 # docs:
 #   uses_vars:
+#     - ap_channel
 #     - ap_configured
 #     - ap_country
 #     - ap_enabled
@@ -90,20 +91,11 @@
         group: root
         mode: '0750'
 
-    - name: Determine WiFi channel from current frequency
-      ansible.builtin.shell: |
-        IW_OUTPUT=$(iw dev {{ ap_interface | default('wlan0') }} info 2>/dev/null || true)
-        FREQ=$(echo "$IW_OUTPUT" | awk '/freq/{print $2}')
-        if [ -n "$FREQ" ] && [ "$FREQ" -ge 2400 ] 2>/dev/null && [ "$FREQ" -le 2500 ]; then
-          echo "6"
-        elif [ -n "$FREQ" ] && [ "$FREQ" -ge 5000 ] 2>/dev/null; then
-          echo "36"
-        else
-          echo "6"
-        fi
-      register: _ap_channel
+    - name: Determine configured WiFi channel and band
+      ansible.builtin.set_fact:
+        _ap_channel_effective: "{{ ap_channel | default('1', true) | string | trim }}"
+        _ap_hw_mode: "{{ 'a' if ((ap_channel | default('1', true) | string | trim | int) > 14) else 'g' }}"
       changed_when: false
-      failed_when: false
 
     # Optional hostapd stanzas (single-line: no {% %} flow inside content:).
     - name: Render hostapd country and security blocks
@@ -121,12 +113,17 @@
           driver=nl80211
 
           ssid={{ ap_name | default('SymbiOS-AP') }}
-          hw_mode=g
-          channel={{ _ap_channel.stdout | default('6') }}
+          hw_mode={{ _ap_hw_mode | default('g', true) }}
+          channel={{ _ap_channel_effective | default('1', true) }}
+          ieee80211n=1
 
           {{ ap_country_block }}
 
-          wmm_enabled=0
+          # WMM must stay enabled: the brcmfmac firmware (Raspberry Pi) stops
+          # beaconing almost completely without it, so clients cannot find the
+          # SSID. WMM is also required for 802.11n and expected by modern
+          # clients.
+          wmm_enabled=1
           macaddr_acl=0
           auth_algs=1
           ignore_broadcast_ssid=0
@@ -180,8 +177,68 @@
              ! grep -qE '^[[:space:]]*ap_enabled:[[:space:]]*(false|False|no)' "{{ base_services_root }}/symbios-ui/config/inventory.yml"
           then
             systemctl start hostapd 2>/dev/null || true
+            # brcmfmac (Raspberry Pi) enables power save on the AP interface by
+            # default; in that state the firmware stops transmitting beacons
+            # and the SSID disappears for clients.
+            iw dev {{ ap_interface | default('wlan0') }} set power_save off 2>/dev/null || true
           fi
       notify: restart hostapd
+
+    # NetworkManager must not attach a station supplicant to the AP interface:
+    # attaching one enables WiFi power save on the AP VIF and the firmware
+    # stops beaconing. The config is honored at NetworkManager start; the
+    # reload applies it to a running daemon.
+    - name: Check whether NetworkManager is installed
+      ansible.builtin.stat:
+        path: /usr/bin/nmcli
+      register: _ap_nmcli
+
+    - name: Create NetworkManager conf.d directory
+      ansible.builtin.file:
+        path: /etc/NetworkManager/conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      when:
+        - ap_enabled | default(true) | bool
+        - _ap_nmcli.stat.exists
+
+    - name: Mark the AP interface as unmanaged in NetworkManager
+      ansible.builtin.blockinfile:
+        path: /etc/NetworkManager/conf.d/symbios-wlan-ap.conf
+        create: true
+        owner: root
+        group: root
+        mode: '0644'
+        marker: '# {mark} ANSIBLE MANAGED BLOCK symbios-wlan-ap'
+        block: |
+          # hostapd owns this interface - see base-services/wlan-accesspoint.yml
+          [keyfile]
+          unmanaged-devices=interface-name:{{ ap_interface | default('wlan0') }}
+      when:
+        - ap_enabled | default(true) | bool
+        - _ap_nmcli.stat.exists
+
+    - name: Apply NetworkManager configuration
+      ansible.builtin.command: nmcli general reload conf
+      changed_when: false
+      when:
+        - ap_enabled | default(true) | bool
+        - _ap_nmcli.stat.exists
+
+    - name: Drop NetworkManager unmanaged override (AP disabled)
+      ansible.builtin.file:
+        path: /etc/NetworkManager/conf.d/symbios-wlan-ap.conf
+        state: absent
+      when: not (ap_enabled | default(true) | bool)
+
+    - name: Re-read NetworkManager configuration after removing the override
+      ansible.builtin.command: nmcli general reload conf
+      changed_when: false
+      when:
+        - not (ap_enabled | default(true) | bool)
+        - _ap_nmcli.stat.exists
 
     - name: Start hostapd (not enabled for boot - rc.local starts it after mount)
       ansible.builtin.systemd:
@@ -189,6 +246,11 @@
         state: started
         enabled: false
         daemon_reload: true
+      when: ap_enabled | default(true) | bool
+
+    - name: Disable WiFi power save on the AP interface
+      ansible.builtin.command: iw dev {{ ap_interface | default('wlan0') }} set power_save off
+      changed_when: false
       when: ap_enabled | default(true) | bool
 
     - name: Stop and disable hostapd

@@ -217,6 +217,9 @@ do
       g_echo_note "Starting hostapd so ${f_iface} can be bridged in AP mode"
       systemctl start hostapd 2>/dev/null || true
       sleep 2
+      # brcmfmac enables power save on the AP VIF by default and the firmware
+      # then stops transmitting beacons - force it off after the start.
+      iw dev "${f_iface}" set power_save off 2>/dev/null || true
     fi
     if ! ip link set "${f_iface}" master "${f_bridge}"
     then

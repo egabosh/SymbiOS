@@ -14,3 +14,10 @@ if [[ "${f_ap_configured}" == "true" ]] && [[ "${f_ap_enabled}" == "true" ]] && 
 then
   g_echo_error "Healthcheck failed for wlan-ap: hostapd not active"
 fi
+# Power save on the AP interface (brcmfmac default) stops beacon
+# transmission: the SSID disappears for clients.
+if [[ "${f_ap_configured}" == "true" ]] && [[ "${f_ap_enabled}" == "true" ]] && \
+   iw dev "$(f_symbios_var ap_interface wlan0)" get power_save 2>/dev/null | grep -q "Power save: on"
+then
+  g_echo_error "Healthcheck failed for wlan-ap: power save enabled on the AP interface"
+fi

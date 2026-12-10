@@ -24,22 +24,27 @@ Commands:
                                   or a JSON object with --json; the
                                   passphrase value is never printed, only
                                   whether one is set)
-  set [--interface IF --name SSID --country CC --enabled true|false
-       | --json-stdin] [--check]
+  set [--interface IF --name SSID --country CC --channel N
+       --enabled true|false | --json-stdin] [--check]
                                   Validate and write to inventory.yml.
-                                  Required: interface, name (SSID). The
+                                  Required on the first save: interface,
+                                  name (SSID), channel; omitted fields keep
+                                  their stored value.
+                                  Channel is 1/6/11 (2.4 GHz) or
+                                  36/40/44/48 (5 GHz, non-DFS), default 1. The
                                   passphrase may be empty (open network) but
                                   must be 8+ characters when set. Country is
                                   empty or a 2-letter code. --json-stdin
-                                  reads {"ap_interface":..,
-                                  "ap_name":.., "ap_passphrase":..,
-                                  "ap_country":.., "ap_enabled":..} from
+                                  reads {"ap_interface":.., "ap_name":..,
+                                  "ap_passphrase":.., "ap_country":..,
+                                  "ap_channel":.., "ap_enabled":..} from
                                   stdin (REQUIRED for the passphrase).
                                   --check validates only, changes nothing.
   schema                          Print the field description as JSON
                                   (for generic WebUI form rendering)
   interfaces                      List wireless interfaces (iw scan with
                                   fallback, for select options)
+  channels                        List supported channel choices (static)
   apply [--dry-run]               Resolve consuming playbooks (or show them
                                   with --dry-run) and run each in order.
   -h, --help                      Show this help and exit
@@ -59,7 +64,7 @@ EOF
 }
 
 # Inventory keys managed here (for apply + coverage check).
-f_managed_vars="ap_interface ap_name ap_passphrase ap_country ap_enabled ap_configured"
+f_managed_vars="ap_interface ap_name ap_passphrase ap_country ap_channel ap_enabled ap_configured"
 
 source /etc/bash/gaboshlib.include
 g_symbios_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")" )" && pwd)"
@@ -72,7 +77,7 @@ case "${f_command}" in
     f_usage
     exit 0
     ;;
-  get|set|schema|interfaces|apply)
+  get|set|schema|interfaces|channels|apply)
     shift
     ;;
   *)
@@ -106,6 +111,12 @@ then
   exit 0
 fi
 
+if [[ "${f_command}" == "channels" ]]
+then
+  printf '%s\n' 1 6 11 36 40 44 48
+  exit 0
+fi
+
 if [[ "${f_command}" == "schema" ]]
 then
   cat << 'EOF'
@@ -120,6 +131,10 @@ then
   {"name": "ap_country", "type": "text", "label": "Country code",
    "required": false, "default": "", "secret": false,
    "placeholder": "DE"},
+  {"name": "ap_channel", "type": "select", "label": "WLAN channel",
+   "required": true, "default": "1", "secret": false,
+   "detect": "channels",
+   "note": "1/6/11 = 2.4 GHz, 36/40/44/48 = 5 GHz (non-DFS)"},
   {"name": "ap_enabled", "type": "bool", "label": "Enabled",
    "required": true, "default": true, "secret": false}
 ]
@@ -130,6 +145,7 @@ fi
 f_cur_iface="$(f_symbios_var ap_interface "")"
 f_cur_name="$(f_symbios_var ap_name "")"
 f_cur_country="$(f_symbios_var ap_country "")"
+f_cur_channel="$(f_symbios_var ap_channel "1")"
 f_cur_enabled="$(f_symbios_var ap_enabled "")"
 if [[ "${f_cur_enabled}" == "False" || "${f_cur_enabled}" == "false" ]]
 then
@@ -145,11 +161,12 @@ if [[ "${f_command}" == "get" ]]
 then
   if [[ "${1:-}" == "--json" ]]
   then
-    printf '{"ap_interface": %s, "ap_name": %s, "ap_passphrase_set": %s, "ap_country": %s, "ap_enabled": %s}\n' \
+    printf '{"ap_interface": %s, "ap_name": %s, "ap_passphrase_set": %s, "ap_country": %s, "ap_channel": %s, "ap_enabled": %s}\n' \
       "$(printf '%s' "${f_cur_iface}" | f_json_escape)" \
       "$(printf '%s' "${f_cur_name}" | f_json_escape)" \
       "$([[ "${f_cur_pw_set}" == "yes" ]] && echo "true" || echo "false")" \
       "$(printf '%s' "${f_cur_country}" | f_json_escape)" \
+      "$(printf '%s' "${f_cur_channel}" | f_json_escape)" \
       "${f_cur_enabled}"
     exit 0
   elif [[ $# -gt 0 ]]
@@ -161,6 +178,7 @@ then
   echo "ap_name=${f_cur_name}"
   echo "ap_passphrase_set=${f_cur_pw_set}"
   echo "ap_country=${f_cur_country}"
+  echo "ap_channel=${f_cur_channel}"
   echo "ap_enabled=${f_cur_enabled}"
   exit 0
 fi
@@ -170,6 +188,10 @@ fi
 f_iface=""
 f_name=""
 f_country=""
+f_channel=""
+f_given_iface="no"
+f_given_name="no"
+f_given_channel="no"
 f_given_country="no"
 f_enabled=""
 f_given_enabled="no"
@@ -184,17 +206,25 @@ do
     --interface)
       [[ $# -ge 2 ]] || f_ss_fail_usage
       f_iface="$2"
+      f_given_iface="yes"
       shift 2
       ;;
     --name)
       [[ $# -ge 2 ]] || f_ss_fail_usage
       f_name="$2"
+      f_given_name="yes"
       shift 2
       ;;
     --country)
       [[ $# -ge 2 ]] || f_ss_fail_usage
       f_country="$2"
       f_given_country="yes"
+      shift 2
+      ;;
+    --channel)
+      [[ $# -ge 2 ]] || f_ss_fail_usage
+      f_channel="$2"
+      f_given_channel="yes"
       shift 2
       ;;
     --enabled)
@@ -232,7 +262,7 @@ done
 if [[ "${f_json_stdin}" == "yes" ]]
 then
   f_json="$(cat)"
-  for f_field in ap_interface ap_name ap_passphrase ap_country ap_enabled
+  for f_field in ap_interface ap_name ap_passphrase ap_country ap_channel ap_enabled
   do
     [[ "${f_json}" == *'"'"${f_field}"'"'* ]] || continue
     case "${f_field}" in
@@ -258,11 +288,21 @@ then
         # the stored passphrase.
         f_given_pw="yes"
         ;;
-      ap_interface) f_iface="$(f_json_get "${f_json}" "${f_field}")" || f_iface="" ;;
-      ap_name) f_name="$(f_json_get "${f_json}" "${f_field}")" || f_name="" ;;
+      ap_interface)
+        f_iface="$(f_json_get "${f_json}" "${f_field}")" || f_iface=""
+        f_given_iface="yes"
+        ;;
+      ap_name)
+        f_name="$(f_json_get "${f_json}" "${f_field}")" || f_name=""
+        f_given_name="yes"
+        ;;
       ap_country)
         f_country="$(f_json_get "${f_json}" "${f_field}")" || f_country=""
         f_given_country="yes"
+        ;;
+      ap_channel)
+        f_channel="$(f_json_get "${f_json}" "${f_field}")" || f_channel=""
+        f_given_channel="yes"
         ;;
     esac
   done
@@ -270,6 +310,16 @@ fi
 
 # --- validation (same rules the WebUI enforced before) ---------------------------
 
+# Fields that were not part of the call (the generic WebUI sends only changed
+# values) fall back to the stored state instead of failing validation.
+if [[ "${f_given_iface}" == "no" ]]
+then
+  f_iface="${f_cur_iface}"
+fi
+if [[ "${f_given_name}" == "no" ]]
+then
+  f_name="${f_cur_name}"
+fi
 [[ -n "${f_iface}" ]] || f_ss_fail_validation "Please select a wireless interface"
 [[ -n "${f_name}" ]] || f_ss_fail_validation "Please enter a WLAN name (SSID)"
 if [[ "${f_given_pw}" == "yes" && -n "${f_new_pw}" && "${#f_new_pw}" -lt 8 ]]
@@ -286,6 +336,17 @@ then
   fi
 else
   f_country="${f_cur_country}"
+fi
+if [[ "${f_given_channel}" == "yes" ]]
+then
+  case "${f_channel}" in
+    1|6|11|36|40|44|48) ;;
+    *)
+      f_ss_fail_validation "WLAN channel must be one of: 1, 6, 11, 36, 40, 44, 48"
+      ;;
+  esac
+else
+  f_channel="${f_cur_channel}"
 fi
 if [[ "${f_given_enabled}" == "yes" ]]
 then
@@ -304,10 +365,11 @@ fi
 
 # --- transactional write (empty passphrase clears the stored one) ------------------
 
-f_merge="$(printf '{"ap_interface": %s, "ap_name": %s, "ap_country": %s, "ap_enabled": %s, "ap_configured": true' \
+f_merge="$(printf '{"ap_interface": %s, "ap_name": %s, "ap_country": %s, "ap_channel": %s, "ap_enabled": %s, "ap_configured": true' \
   "$(printf '%s' "${f_iface}" | f_json_escape)" \
   "$(printf '%s' "${f_name}" | f_json_escape)" \
   "$(printf '%s' "${f_country}" | f_json_escape)" \
+  "$(printf '%s' "${f_channel}" | f_json_escape)" \
   "${f_enabled}")"
 f_ss_secret_merge_add "ap_passphrase" "${f_new_pw}" "${f_given_pw}" "${f_check}"
 f_merge="${f_merge}}"
