@@ -109,7 +109,7 @@
       ansible.builtin.copy:
         content: |
           # SymbiOS WLAN Access Point - managed by Ansible
-          interface={{ ap_interface | default('wlan0') }}
+          interface={{ ap_interface | default('', true) }}
           driver=nl80211
 
           ssid={{ ap_name | default('SymbiOS-AP') }}
@@ -180,7 +180,10 @@
             # brcmfmac (Raspberry Pi) enables power save on the AP interface by
             # default; in that state the firmware stops transmitting beacons
             # and the SSID disappears for clients.
-            iw dev {{ ap_interface | default('wlan0') }} set power_save off 2>/dev/null || true
+            _ap_iface={{ ap_interface | default('', true) | trim | quote }}
+            if [ -n "${_ap_iface}" ]; then
+              iw dev "${_ap_iface}" set power_save off 2>/dev/null || true
+            fi
           fi
       notify: restart hostapd
 
@@ -215,7 +218,7 @@
         block: |
           # hostapd owns this interface - see base-services/wlan-accesspoint.yml
           [keyfile]
-          unmanaged-devices=interface-name:{{ ap_interface | default('wlan0') }}
+          unmanaged-devices=interface-name:{{ ap_interface | default('', true) }}
       when:
         - ap_enabled | default(true) | bool
         - _ap_nmcli.stat.exists
@@ -249,9 +252,18 @@
       when: ap_enabled | default(true) | bool
 
     - name: Disable WiFi power save on the AP interface
-      ansible.builtin.command: iw dev {{ ap_interface | default('wlan0') }} set power_save off
+      ansible.builtin.command: iw dev {{ ap_interface | default('', true) | trim }} set power_save off
+      register: ap_powersave_result
       changed_when: false
-      when: ap_enabled | default(true) | bool
+      # Best-effort: ExecStartPre already disables power save. Skip when no AP
+      # interface is configured and tolerate drivers without power-save support.
+      failed_when: >-
+        ap_powersave_result.rc != 0
+        and 'No such device' not in (ap_powersave_result.stderr | default(''))
+        and 'not supported' not in (ap_powersave_result.stderr | default(''))
+      when:
+        - ap_enabled | default(true) | bool
+        - ap_interface | default('', true) | string | trim | length > 0
 
     - name: Stop and disable hostapd
       ansible.builtin.systemd:
