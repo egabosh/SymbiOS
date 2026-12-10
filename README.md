@@ -317,7 +317,7 @@ the matching feature is configured or installed.
 |---------|---------|-----------|
 | **Let's Encrypt** (`acme-v02.api.letsencrypt.org`) | Issues the TLS certificates for `*.{{ base_domain }}` (ACME HTTP-01 challenge). Only during issuance/renewal. | always (Traefik) |
 | **deSEC** (`desec.io` API) | Dynamic-DNS updates and domain/rrsets management. | when DDNS is configured |
-| **deSEC echo services** (`checkipv4.dedyn.io`, `checkipv6.dedyn.io`) | Determine the current public IP (DynDNS updates). | when DDNS is configured |
+| **deSEC echo services** (`checkipv4.dedyn.io`, `checkipv6.dedyn.io`) | Determine the current public IP (DynDNS updates). IPv6 prefers the locally configured stable GUA of the default-route interface; the echo service is only a fallback. | when DDNS is configured |
 | **Debian apt repositories** (`deb.debian.org`, `security.debian.org`) | Base system package updates. | always |
 | **Docker apt repository** (`download.docker.com`) | Installs/updates the Docker engine. | `docker.yml` |
 | **PyPI** (`pypi.org`) | Downloads Python dependencies when building the WebUI container. | WebUI build |

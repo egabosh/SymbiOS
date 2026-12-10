@@ -132,11 +132,38 @@ function f_ensure_domain {
 g_ipv4=""
 g_ipv6=""
 
-# Fetch IPv6 address if enabled
+# Fetch IPv6 address if enabled. Prefer the locally configured stable GUA:
+# the default-route interface's global address without a temporary/deprecated
+# flag (GUA = first hex digit 2 or 3, i.e. 2000::/3). With privacy extensions
+# enabled the outbound source is a rotating temporary address, so the echo
+# services would publish that rotating address instead of the stable one that
+# inbound traffic reaches. Fall back to the echo service when no local stable
+# GUA exists (e.g. behind NAT64 or a non-SLAAC uplink).
 if [[ -n "${doipv6}" ]]
 then
   g_echo_note "Fetching IPv6 address..."
-  g_ipv6=$(curl -s https://checkipv6.dedyn.io/ 2>/dev/null)
+  f_uplink=$(ip -6 route show default 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+  if [[ -n "${f_uplink}" ]]
+  then
+    # Field layout of `ip -6 -o addr`: 1=idx: 2=dev 3=inet6 4=addr/plen, flags from $7.
+    # GUA filter: first hex digit 2 or 3 (2000::/3); skip temporary/deprecated/
+    # tentative/dadfailed/optimistic addresses so only the stable one remains.
+    g_ipv6=$(ip -6 -o addr show dev "${f_uplink}" scope global 2>/dev/null | awk '
+      $4 ~ /^[23]/ {
+        skip = 0
+        for (i = 7; i <= NF; i++)
+          if ($i == "temporary" || $i == "deprecated" || $i == "tentative" || $i == "dadfailed" || $i == "optimistic")
+            skip = 1
+        if (!skip) {split($4, a, "/"); print a[1]; exit}
+      }')
+  fi
+  if [[ -n "${g_ipv6}" ]]
+  then
+    g_echo_ok "IPv6 (local stable GUA): ${g_ipv6}"
+  else
+    g_echo_note "No local stable GUA found, falling back to echo service"
+    g_ipv6=$(curl -s https://checkipv6.dedyn.io/ 2>/dev/null)
+  fi
   if ! g_valid_ipv6 "${g_ipv6}"
   then
     g_echo_error "Did not receive a valid IPv6 address: ${g_ipv6}"

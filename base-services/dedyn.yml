@@ -81,7 +81,17 @@
           */5 * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/update_host_ip.sh ]] && update_host_ip.sh
         backup: yes
 
-    - name: IPv6 EUI-64 addressing (stable interface id for FRITZ!Box port forwards)
+    # Stable IPv6 address for inbound reachability (FRITZ!Box port forwards,
+    # deSEC AAAA): a fixed token IID keeps the GUA stable across RA prefix
+    # changes, while privacy extensions rotate the outbound source address.
+    # The community.general.nmcli module has no ipv6.token option, so the
+    # token is set via nmcli directly; addr-gen-mode and ip6-privacy go
+    # through the module. A device reapply applies both without dropping the
+    # link. use_tempaddr=2 on all/default makes temporary addresses the
+    # preferred outbound source even before NM applies the profile.
+    - name: IPv6 stable address token + privacy extensions
+      vars:
+        dedyn_ipv6_token: '::42'
       block:
         - name: Check for NetworkManager
           ansible.builtin.stat:
@@ -95,17 +105,72 @@
           check_mode: false
           when: nmcli_binary.stat.exists
 
-        - name: Force eui64 address generation and disable IPv6 privacy extensions
+        - name: Read current IPv6 token of ethernet profiles
+          ansible.builtin.command: nmcli -g ipv6.token con show "{{ item.split(':')[0] }}"
+          loop: "{{ nm_active.stdout_lines | default([]) }}"
+          loop_control:
+            label: "{{ item.split(':')[0] }}"
+          register: nm_token_read
+          changed_when: false
+          check_mode: false
+          when:
+            - nmcli_binary.stat.exists
+            - item.split(':')[2] == '802-3-ethernet'
+
+        # The module has no token option; set it via nmcli only when it
+        # differs so a second run stays idempotent. nmcli -g escapes colons
+        # (\:\:42), hence the replace before comparing. The ethernet type
+        # check also excludes the skipped non-ethernet loop items.
+        - name: Set stable IPv6 token on ethernet profiles
+          ansible.builtin.command: nmcli con modify "{{ item.item.split(':')[0] }}" ipv6.token {{ dedyn_ipv6_token }}
+          loop: "{{ nm_token_read.results | default([]) }}"
+          when:
+            - nmcli_binary.stat.exists
+            - item.item.split(':')[2] == '802-3-ethernet'
+            - (item.stdout | default('') | trim | replace('\:', ':')) != dedyn_ipv6_token
+
+        - name: Force eui64 address generation and prefer temporary addresses
           community.general.nmcli:
             conn_name: "{{ item.split(':')[0] }}"
             type: ethernet
             addr_gen_mode6: eui64
-            ip_privacy6: disabled
+            ip_privacy6: prefer-temp-addr
             state: present
-          loop: "{{ nm_active.stdout_lines }}"
+          loop: "{{ nm_active.stdout_lines | default([]) }}"
+          register: nm_privacy_set
           when:
             - nmcli_binary.stat.exists
             - item.split(':')[2] == '802-3-ethernet'
+
+        # Reapply only when something actually changed, so a stable host is
+        # not bounced on every playbook run. reapply takes the DEVICE name
+        # (field 2), not the connection name.
+        - name: Reapply ethernet connections (token + privacy take effect)
+          ansible.builtin.command: nmcli device reapply "{{ item.item.split(':')[1] }}"
+          loop: "{{ nm_token_read.results | default([]) }}"
+          when:
+            - nmcli_binary.stat.exists
+            - item.item.split(':')[2] == '802-3-ethernet'
+            - (item.stdout | default('') | trim | replace('\:', ':')) != dedyn_ipv6_token or
+              (nm_privacy_set.results | default([]) | selectattr('item', 'equalto', item.item)
+               | selectattr('changed') | list | length > 0)
+
+        # Kernel-level default so temporary addresses are preferred even on
+        # interfaces NM does not manage and before the profile is applied.
+        - name: IPv6 privacy sysctl drop-in
+          ansible.builtin.copy:
+            dest: /etc/sysctl.d/99-symbios-ipv6-privacy.conf
+            content: |
+              # SymbiOS: prefer temporary addresses for outbound traffic so the
+              # stable token IID stays the inbound target (dedyn.yml).
+              net.ipv6.conf.all.use_tempaddr = 2
+              net.ipv6.conf.default.use_tempaddr = 2
+            mode: '0644'
+          register: sysctl_privacy
+
+        - name: Apply IPv6 privacy sysctls
+          ansible.builtin.command: sysctl -p /etc/sysctl.d/99-symbios-ipv6-privacy.conf
+          when: sysctl_privacy.changed
       when: ansible_facts['os_family'] == 'Debian'
 
     - name: Register playbook as installed
