@@ -95,7 +95,8 @@ services:
 {% endif %}
       - ENABLE_OPENAI_API=true
       - BYPASS_MODEL_ACCESS_CONTROL=true
-      - DEFAULT_MODEL_METADATA={"capabilities":{"vision":true,"web_search":true,"image_generation":true,"builtin_tools":true,"terminal":true},"machineId":"open-terminal","terminalId":"open-terminal","defaultFeatureIds":["web_search"]}
+      # Knowledge builtin tool needs an embedding backend; RAG is intentionally disabled above.
+      - DEFAULT_MODEL_METADATA={"capabilities":{"vision":true,"web_search":true,"image_generation":true,"builtin_tools":true,"terminal":true},"builtinTools":{"knowledge":false},"machineId":"open-terminal","terminalId":"open-terminal","defaultFeatureIds":["web_search"]}
       #- DEFAULT_MODEL_PARAMS={"function_calling":"native"}
       - DEFAULT_USER_SYSTEM_PROMPT=Antworte IMMER ausschließlich auf Deutsch oder Englisch. Schreibe niemals in einer anderen Sprache außer es ist ausdrücklich erwünscht. Sei präzise und halte Antworten kurz, es sei denn, der Nutzer wünscht detaillierte Erklärungen.
       - DEFAULT_MODEL=llamacpp-default

@@ -15,6 +15,7 @@
 #   sync-speech      STT/TTS backend rows (prints changed on drift)
 #   sync-image       ComfyUI image backend rows (prints changed on drift)
 #   sync-retrieval   Tika/SearXNG rows (prints changed on drift)
+#   sync-model-defaults  Merge safe model metadata defaults (prints changed on drift)
 #   sync-terminal    Open Terminal machine + default model metadata (OWUI_TERMINAL_KEY_FILE)
 
 function f_usage {
@@ -28,6 +29,7 @@ Usage: $(basename "$0") <subcommand>
   sync-speech      Sync STT/TTS rows (OWUI_STT_URL/KEY/MODEL, OWUI_TTS_URL/KEY/MODEL)
   sync-image       Sync image backend rows (OWUI_IMG_URL/MODEL/EDIT_URL/EDIT_MODEL)
   sync-retrieval   Sync Tika/SearXNG rows (OWUI_TIKA_URL, OWUI_SEARXNG_URL)
+  sync-model-defaults  Merge safe model metadata defaults (knowledge builtin off)
   sync-terminal    Sync Open Terminal machine connection and model defaults
                    (OWUI_TERMINAL_KEY_FILE points to a root-readable key file)
 
@@ -263,6 +265,55 @@ function f_owui_sync_retrieval {
   echo "${f_changed}"
 }
 
+# Ensure default model metadata disables knowledge builtin tools when RAG/embedding
+# is not configured. Merge only missing keys so explicit admin choices persist.
+function f_owui_sync_model_defaults {
+  OWUI_DB="${g_db}" python3 <<'PYEOF'
+import json
+import os
+import sqlite3
+import time
+
+DB = os.environ["OWUI_DB"]
+
+changed = False
+con = sqlite3.connect(DB)
+cur = con.cursor()
+cur.execute("SELECT value FROM config WHERE key='models.default_metadata'")
+row = cur.fetchone()
+
+metadata = {}
+if row and row[0]:
+    try:
+        metadata = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+    except Exception:
+        metadata = {}
+
+builtin_tools = metadata.get("builtinTools")
+if not isinstance(builtin_tools, dict):
+    builtin_tools = {}
+    metadata["builtinTools"] = builtin_tools
+    changed = True
+
+# Knowledge search needs an embedding backend; default to off when unset.
+if "knowledge" not in builtin_tools:
+    builtin_tools["knowledge"] = False
+    changed = True
+
+if changed:
+    now = int(time.time() * 1000)
+    cur.execute(
+        "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        ("models.default_metadata", json.dumps(metadata, ensure_ascii=False), now),
+    )
+    con.commit()
+    print("changed")
+
+con.close()
+PYEOF
+}
+
 # Register the internal Open Terminal machine and give every model a default
 # machine. The API key is read from a transient host file, never from argv.
 function f_owui_sync_terminal {
@@ -400,6 +451,9 @@ case "${f_cmd}" in
     ;;
   sync-retrieval)
     f_owui_sync_retrieval
+    ;;
+  sync-model-defaults)
+    f_owui_sync_model_defaults
     ;;
   sync-terminal)
     f_owui_sync_terminal

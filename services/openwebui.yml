@@ -383,6 +383,13 @@
       notify: Restart openwebui
       no_log: true
 
+    - name: Sync safe model metadata defaults (disable broken knowledge builtin without RAG)
+      ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-model-defaults"
+      register: model_defaults_db_result
+      changed_when: "'changed' in model_defaults_db_result.stdout"
+      notify: Restart openwebui
+      no_log: true
+
     - name: Flush handlers - restart OpenWebUI to pick up DB config
       ansible.builtin.meta: flush_handlers
 
