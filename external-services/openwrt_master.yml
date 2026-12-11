@@ -248,6 +248,7 @@
 - ansible.builtin.import_playbook: tasks/openwrt/tor.yml
 - ansible.builtin.import_playbook: tasks/openwrt/logserver.yml
 - ansible.builtin.import_playbook: tasks/openwrt/autoupdate.yml
+- ansible.builtin.import_playbook: tasks/openwrt/rpcd-watchdog.yml
 
 # Optional system services. Static imports keep the component's own guards,
 # managed ids and saved-variable scope. Selection is a trimmed, comma separated

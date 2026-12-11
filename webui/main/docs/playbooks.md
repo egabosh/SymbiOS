@@ -465,6 +465,23 @@ release image - and that stays a manual `owut upgrade`/sysupgrade. An
 unattended A/B flash of a router that serves DNS, DHCP and the VPN
 concentrator is not worth the risk.
 
+### rpcd fd-leak watchdog
+
+The component at `external-services/tasks/openwrt/rpcd-watchdog.yml`
+(imported unconditionally by both `openwrt_master.yml` and
+`openwrt_slave.yml`, since rpcd runs on every router) installs
+`/etc/scripts/rpcd-fd-watchdog.sh` plus a cron job (every 15 minutes).
+
+rpcd - the ubus RPC backend behind LuCI and `ubus call` - leaks one file
+descriptor per loaded ucode module over time. Near its 1024 fd soft limit
+every session/login ubus call blocks until the ubus timeout, so each LuCI
+page load takes ~30s (observed on openwrt-og after 19 days uptime: 1014 of
+1024 fds were deleted ucode library inodes). The watchdog restarts rpcd only
+when its open fd count crosses a threshold (default 800, one restart per hour
+at most); procd respawns rpcd within a second and only active LuCI sessions
+are dropped, so a healthy router is never touched. Log:
+`/var/log/rpcd-fd-watchdog.log` on the device.
+
 ### Inventory and row actions (`docs.inventory`)
 
 `/etc/symbios/managed.json` only knows what SymbiOS applied. Resources that

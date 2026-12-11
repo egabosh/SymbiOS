@@ -1,0 +1,126 @@
+# docs:
+#   name: "OpenWrt - rpcd fd-leak watchdog"
+#   short_description: "OpenWrt - rpcd fd-leak watchdog"
+#   description: "Restarts rpcd when its open file-descriptor count crosses a threshold. rpcd leaks ucode library fds over time; near the 1024 soft limit every session/login ubus call blocks until the ubus timeout and LuCI pages take ~30s each. The cron job restarts rpcd only above the threshold (procd respawns it within a second, active LuCI sessions are dropped), so healthy routers stay untouched."
+#   category: "System"
+#   type: OpenWrt
+#   icon: "bi-activity"
+#   requires:
+#     - playbook: "openwrt_basics.yml"
+#       reason: "Base system setup (/etc/scripts, cron)"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: OpenWrt - rpcd fd-leak watchdog
+  hosts: all
+  gather_facts: no
+
+  vars:
+    # Defaults keep the playbook runnable standalone; the WebUI passes
+    # the same names as extra vars (which take precedence).
+    managed_id: "openwrt_rpcd-watchdog.yml"
+    managed_playbook: "openwrt_rpcd-watchdog.yml"
+    managed_ref: "cron={{ rpcd_watchdog_cron | default('*/15 * * * *') }}, threshold={{ rpcd_fd_threshold | default(800) }}"
+    managed_resource_type: "rpcd_watchdog"
+
+    # Every 15 minutes keeps the fd count far below the limit even with a
+    # fast leak; the cooldown caps restarts at one per hour.
+    rpcd_watchdog_cron: "*/15 * * * *"
+    # rpcd's soft fd limit is 1024; restarting at 800 leaves headroom for
+    # concurrent ubus calls during the restart window.
+    rpcd_fd_threshold: 800
+
+  tasks:
+    - name: write the rpcd fd-leak watchdog script
+      raw: |
+        mkdir -p /etc/scripts
+        cat << 'EOF' > /tmp/rpcd-fd-watchdog.sh.new
+        #!/bin/sh
+        # rpcd fd-leak watchdog, started by cron every 15 minutes.
+        #
+        # rpcd (the ubus RPC backend behind LuCI and `ubus call`) leaks one
+        # file descriptor per loaded ucode module over time. Near its 1024 fd
+        # soft limit every session/login ubus call blocks until the ubus
+        # timeout, so each LuCI page load takes ~30s (observed 2026-12 on
+        # openwrt-og after 19 days uptime: 1014 of 1024 fds were deleted
+        # ucode library inodes). Restarting rpcd is safe: procd respawns it
+        # within a second; only active LuCI sessions are dropped.
+        #
+        # The restart happens only above the fd threshold, so a healthy
+        # router is never touched. Log: /var/log/rpcd-fd-watchdog.log (tmpfs).
+
+        TAG="rpcd-fd-watchdog"
+        THRESHOLD={{ rpcd_fd_threshold }}
+        COOLDOWN=3600
+        STAMP="/tmp/rpcd-fd-watchdog.last"
+        LOG=/var/log/rpcd-fd-watchdog.log
+
+        pid=$(pidof rpcd)
+        [ -n "$pid" ] || exit 0
+
+        fds=$(ls "/proc/$pid/fd" 2>/dev/null | wc -l)
+        case "$fds" in ''|*[!0-9]*) exit 0 ;; esac
+        [ "$fds" -ge "$THRESHOLD" ] || exit 0
+
+        # Rate-limit: one restart per COOLDOWN seconds, even if the fd count
+        # stays above the threshold across several cron runs.
+        now=$(date +%s)
+        if [ -s "$STAMP" ]
+        then
+          then_val=$(cat "$STAMP")
+          case "$then_val" in ''|*[!0-9]*) then_val=0 ;; esac
+          [ $((now - then_val)) -ge "$COOLDOWN" ] || exit 0
+        fi
+
+        echo "$now" > "$STAMP"
+        msg="rpcd holds $fds open fds (threshold $THRESHOLD), restarting"
+        echo "$(date '+%Y-%m-%dT%H:%M:%S') $msg" >> "$LOG"
+        logger -t "$TAG" "$msg"
+        /etc/init.d/rpcd restart
+
+        # Keep the log small for long uptimes (tmpfs).
+        tail -n 200 "$LOG" > "$LOG.new" && mv "$LOG.new" "$LOG"
+        EOF
+        chmod 700 /tmp/rpcd-fd-watchdog.sh.new
+        if [ -f /etc/scripts/rpcd-fd-watchdog.sh ] && cmp -s /tmp/rpcd-fd-watchdog.sh.new /etc/scripts/rpcd-fd-watchdog.sh
+        then
+          rm -f /tmp/rpcd-fd-watchdog.sh.new
+          echo unchanged
+        else
+          mv /tmp/rpcd-fd-watchdog.sh.new /etc/scripts/rpcd-fd-watchdog.sh
+          echo changed
+        fi
+      register: rpcd_watchdog_script_result
+      changed_when: "rpcd_watchdog_script_result.stdout | trim == 'changed'"
+
+    - name: install the cron job
+      raw: |
+        cronjob="{{ rpcd_watchdog_cron }}   /etc/scripts/rpcd-fd-watchdog.sh"
+        if grep -Fq "$cronjob" /etc/crontabs/root 2>/dev/null
+        then
+          echo unchanged
+        else
+          echo "$cronjob" >> /etc/crontabs/root
+          echo changed
+        fi
+      register: rpcd_watchdog_cron_result
+      changed_when: "rpcd_watchdog_cron_result.stdout | trim == 'changed'"
+
+    - name: restart cron to pick up the new job
+      raw: /etc/init.d/cron restart
+      changed_when: false
+      when: rpcd_watchdog_cron_result.changed
+
+    # Prove the job can run: the script must be executable and the crontab
+    # must carry the line, otherwise the watchdog silently never fires.
+    - name: verify script and cron entry
+      raw: |
+        [ -x /etc/scripts/rpcd-fd-watchdog.sh ] || { echo "rpcd-fd-watchdog.sh missing or not executable"; exit 1; }
+        grep -Fq "{{ rpcd_watchdog_cron }}   /etc/scripts/rpcd-fd-watchdog.sh" /etc/crontabs/root || { echo "cron entry missing"; exit 1; }
+        echo ok
+      changed_when: false
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: Record managed state
+      ansible.builtin.include_tasks: ../../_managed-state.yml
