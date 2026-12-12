@@ -85,8 +85,6 @@ then
   f_secret_cleanup_register
 fi
 
-g_dedyndns="ns2.desec.org. ns1.desec.io."
-
 # Validate config
 if [[ -z "${dedynpw}" ]]
 then
@@ -97,11 +95,23 @@ fi
 # Ensure domain exists on desec.io (create if not)
 function f_ensure_domain {
   local f_domain="$1"
-  local f_exists
-  # Check if domain already exists
-  f_exists=$(curl -s -o /dev/null -w "%{http_code}" \
-    "https://desec.io/api/v1/domains/${f_domain}/" \
-    --config "${g_dedyn_curl_cfg}")
+  local f_exists f_attempt f_wait f_headers
+  # Check if domain already exists. On HTTP 429 (rate limited) retry a few
+  # times honouring Retry-After (capped so one cron tick can never outlive its
+  # 5-minute interval): the per-account sliding window usually frees up within
+  # seconds-to-minutes, and giving up here would abort the whole run over a
+  # transient throttle.
+  for f_attempt in 1 2 3; do
+    f_headers=$(curl -s -D- -o /dev/null \
+      "https://desec.io/api/v1/domains/${f_domain}/" \
+      --config "${g_dedyn_curl_cfg}")
+    f_exists=$(echo "${f_headers}" | grep '^HTTP' | tail -1 | awk '{print $2}')
+    [[ "${f_exists}" != "429" ]] && break
+    f_wait=$(echo "${f_headers}" | grep -i '^retry-after:' | tail -1 | tr -dc '0-9')
+    [[ -z "${f_wait}" || "${f_wait}" -gt 130 ]] && f_wait=65
+    g_echo_note "Rate limited checking domain ${f_domain}, waiting ${f_wait}s (attempt ${f_attempt}/3)..."
+    sleep "${f_wait}"
+  done
   if [[ "${f_exists}" == "404" ]]
   then
     # Domain does not exist, create it
@@ -126,6 +136,47 @@ function f_ensure_domain {
     g_echo_error "Cannot check domain ${f_domain} (HTTP ${f_exists})"
     return 1
   fi
+}
+
+# Fetch the RRsets of a domain as JSON via the deSEC API (authoritative, unlike
+# a DNS lookup: routers that hijack port 53 answer local addresses for
+# *.dedyn.io and would make every run see "stale" records and re-update).
+# Retries on HTTP 429 honouring Retry-After (capped); prints nothing when the
+# API stays unreachable, so callers must treat empty output as "unknown, skip".
+function f_dedyn_rrsets {
+  local f_domain="$1"
+  local f_code f_attempt f_wait f_headers
+  for f_attempt in 1 2 3; do
+    f_headers=$(curl -s -D- -o "${g_tmp}/.rrsets-body" \
+      "https://desec.io/api/v1/domains/${f_domain}/rrsets/" \
+      --config "${g_dedyn_curl_cfg}")
+    f_code=$(echo "${f_headers}" | grep '^HTTP' | tail -1 | awk '{print $2}')
+    if [[ "${f_code}" == "200" ]]
+    then
+      cat "${g_tmp}/.rrsets-body"
+      return 0
+    fi
+    if [[ "${f_code}" != "429" ]]
+    then
+      g_echo_error "Cannot fetch RRsets for ${f_domain} (HTTP ${f_code})"
+      return 1
+    fi
+    f_wait=$(echo "${f_headers}" | grep -i '^retry-after:' | tail -1 | tr -dc '0-9')
+    [[ -z "${f_wait}" || "${f_wait}" -gt 130 ]] && f_wait=65
+    g_echo_note "Rate limited fetching RRsets for ${f_domain}, waiting ${f_wait}s (attempt ${f_attempt}/3)..."
+    sleep "${f_wait}"
+  done
+  g_echo_error "RRsets for ${f_domain} still rate limited after 3 attempts"
+  return 1
+}
+
+# Check whether an exact IP is present in the apex A/AAAA RRset of a zone JSON
+function f_dedyn_zone_has_ip {
+  local f_zone="$1"
+  local f_type="$2"
+  local f_ip="$3"
+  echo "${f_zone}" | jq -r --arg t "${f_type}" \
+    '.[] | select(.subname=="" and .type==$t) | .records[]' 2>/dev/null | grep -qxF "${f_ip}"
 }
 
 # Get IP(s)
@@ -208,16 +259,32 @@ do
   # Ensure domain exists on desec.io
   f_ensure_domain "${g_dynaddr}" || continue
 
-  # Resolve current DNS records for this domain
-  host "${g_dynaddr}" ${g_dedyndns} >"${g_tmp}/${g_dynaddr}" 2>/dev/null
+  # Fetch the current zone via the API instead of a DNS lookup: routers that
+  # hijack port 53 answer local addresses for *.dedyn.io, which made every run
+  # see "stale" records and re-update forever (rate-limit storm). If the zone
+  # cannot be fetched, skip this domain for this run - blind updates against an
+  # unknown state are what exhausted the API quota in the first place.
+  g_zone=$(f_dedyn_rrsets "${g_dynaddr}")
+  if [[ -z "${g_zone}" ]]
+  then
+    continue
+  fi
+
   for g_ip in ${g_ipv4} ${g_ipv6}
   do
     if [[ -z "${g_ip}" ]]
     then
       continue
     fi
-    # Check if IP is already up to date
-    if grep -q "${g_ip}" "${g_tmp}/${g_dynaddr}" 2>/dev/null
+    # Record type from the address family
+    if echo "${g_ip}" | grep -q ":"
+    then
+      g_ip_type="AAAA"
+    else
+      g_ip_type="A"
+    fi
+    # Check if IP is already up to date (exact match in the apex RRset)
+    if f_dedyn_zone_has_ip "${g_zone}" "${g_ip_type}" "${g_ip}"
     then
       g_echo_ok "DynDNS IP ${g_ip} for ${g_dynaddr} up to date"
     else
@@ -248,43 +315,57 @@ do
   # IPv6-only mode: delete A record if present
   if echo "${doipv6}" | grep -q "only"
   then
-    g_current_dns_check=$(curl -s -X GET \
-      "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
-      --config "${g_dedyn_curl_cfg}")
     # Check if A record exists and delete it
-    if echo "${g_current_dns_check}" | jq -r '.[] | select(.subname=="" and .type=="A") | .records[]' 2>/dev/null | grep -q .
+    if echo "${g_zone}" | jq -r '.[] | select(.subname=="" and .type=="A") | .records[]' 2>/dev/null | grep -q .
     then
       g_echo_note "Deleting A record (IPv6-only mode)..."
-      curl -s -X DELETE "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/%40/A/" \
-        --config "${g_dedyn_curl_cfg}"
-      g_echo_ok "A record deleted"
-      g_changed=1
+      g_del_response=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE \
+        "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/%40/A/" \
+        --config "${g_dedyn_curl_cfg}")
+      if [[ "${g_del_response}" == "200" ]] || [[ "${g_del_response}" == "204" ]]
+      then
+        g_echo_ok "A record deleted"
+        g_changed=1
+      else
+        g_echo_error "Failed to delete A record for ${g_dynaddr} (HTTP ${g_del_response})"
+      fi
     fi
   fi
 
   # Post-update actions if domain was changed
   if [[ "${g_changed}" == "1" ]]
   then
-    # Ensure wildcard CNAME record exists
-    g_current_dns=$(curl -s -X GET \
-      "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
-      --config "${g_dedyn_curl_cfg}")
-    if ! echo "${g_current_dns}" | jq -r '.[] | select(.subname=="*" and .type=="CNAME") | .records[]' 2>/dev/null | grep -q "^${g_dynaddr}\.$"
+    # Ensure wildcard CNAME record exists (zone already fetched above)
+    if ! echo "${g_zone}" | jq -r '.[] | select(.subname=="*" and .type=="CNAME") | .records[]' 2>/dev/null | grep -q "^${g_dynaddr}\.$"
     then
-      g_echo_ok "Creating wildcard CNAME for ${g_dynaddr}"
-      curl -s -X POST "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
+      g_echo_note "Creating wildcard CNAME for ${g_dynaddr}..."
+      g_cname_response=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+        "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
         --config "${g_dedyn_curl_cfg}" \
         --header "Content-Type: application/json" \
-        --data "{\"subname\": \"*\", \"type\": \"CNAME\", \"ttl\": 3600, \"records\": [\"${g_dynaddr}.\"]}" >/dev/null
+        --data "{\"subname\": \"*\", \"type\": \"CNAME\", \"ttl\": 3600, \"records\": [\"${g_dynaddr}.\"]}")
+      if [[ "${g_cname_response}" == "201" ]]
+      then
+        g_echo_ok "Wildcard CNAME created"
+      else
+        g_echo_error "Failed to create wildcard CNAME for ${g_dynaddr} (HTTP ${g_cname_response})"
+      fi
     fi
     # Ensure Let's Encrypt CAA record exists
-    if ! echo "${g_current_dns}" | jq -r '.[] | select(.subname=="" and .type=="CAA") | .records[]' 2>/dev/null | grep -q '128 issue "letsencrypt.org"'
+    if ! echo "${g_zone}" | jq -r '.[] | select(.subname=="" and .type=="CAA") | .records[]' 2>/dev/null | grep -q '128 issue "letsencrypt.org"'
     then
-      g_echo_ok "Creating CAA record for Let's Encrypt"
-      curl -s -X POST "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
+      g_echo_note "Creating CAA record for Let's Encrypt..."
+      g_caa_response=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+        "https://desec.io/api/v1/domains/${g_dynaddr}/rrsets/" \
         --config "${g_dedyn_curl_cfg}" \
         --header "Content-Type: application/json" \
-        --data "{\"subname\": \"\", \"type\": \"CAA\", \"ttl\": 3600, \"records\": [\"128 issue \\\"letsencrypt.org\\\"\"]}" >/dev/null
+        --data "{\"subname\": \"\", \"type\": \"CAA\", \"ttl\": 3600, \"records\": [\"128 issue \\\"letsencrypt.org\\\"\"]}")
+      if [[ "${g_caa_response}" == "201" ]]
+      then
+        g_echo_ok "CAA record created"
+      else
+        g_echo_error "Failed to create CAA record for ${g_dynaddr} (HTTP ${g_caa_response})"
+      fi
     fi
     # Wait for API rate limiting
     g_echo_note "Waiting for API rate limit..."
