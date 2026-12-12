@@ -82,16 +82,17 @@
         backup: yes
 
     # Stable IPv6 address for inbound reachability (FRITZ!Box port forwards,
-    # deSEC AAAA): a fixed token IID keeps the GUA stable across RA prefix
-    # changes, while privacy extensions rotate the outbound source address.
-    # The community.general.nmcli module has no ipv6.token option, so the
-    # token is set via nmcli directly; addr-gen-mode and ip6-privacy go
-    # through the module. A device reapply applies both without dropping the
-    # link. use_tempaddr=2 on all/default makes temporary addresses the
-    # preferred outbound source even before NM applies the profile.
+    # deSEC AAAA): a per-host random token IID keeps the GUA stable across RA
+    # prefix changes without colliding with other hosts in the same /64, while
+    # privacy extensions rotate the outbound source address. The token is
+    # generated once (8 random hex digits + ':42' marker) and stored in the
+    # NM profile; re-runs keep it. The community.general.nmcli module has no
+    # ipv6.token option, so the token is set via nmcli directly; addr-gen-mode
+    # and ip6-privacy go through the module. A device reapply applies both
+    # without dropping the link. use_tempaddr=2 on all/default makes temporary
+    # addresses the preferred outbound source even before NM applies the
+    # profile.
     - name: IPv6 stable address token + privacy extensions
-      vars:
-        dedyn_ipv6_token: '::42'
       block:
         - name: Check for NetworkManager
           ansible.builtin.stat:
@@ -103,6 +104,24 @@
           register: nm_active
           changed_when: false
           check_mode: false
+          when: nmcli_binary.stat.exists
+
+        # Generate the per-host token once: three random 16-bit groups plus
+        # the ':42' marker, e.g. ::89e:a0d6:a8e4:42 (NM stores exactly this
+        # normalised form; leading zeros per group are dropped). A re-run
+        # keeps whatever token is already in the profile.
+        - name: Generate random IPv6 token IID (once per host)
+          ansible.builtin.shell: |
+            set -o pipefail
+            r1=$(( (RANDOM << 1) | (RANDOM & 1) ))
+            r2=$(( (RANDOM << 1) | (RANDOM & 1) ))
+            r3=$(( (RANDOM << 1) | (RANDOM & 1) ))
+            printf '::%x:%x:%x:42' "$r1" "$r2" "$r3"
+          args:
+            executable: /bin/bash
+          register: nm_token_gen
+          run_once: true
+          changed_when: false
           when: nmcli_binary.stat.exists
 
         - name: Read current IPv6 token of ethernet profiles
@@ -117,17 +136,17 @@
             - nmcli_binary.stat.exists
             - item.split(':')[2] == '802-3-ethernet'
 
-        # The module has no token option; set it via nmcli only when it
-        # differs so a second run stays idempotent. nmcli -g escapes colons
-        # (\:\:42), hence the replace before comparing. The ethernet type
-        # check also excludes the skipped non-ethernet loop items.
+        # The module has no token option; set it via nmcli only when the
+        # profile carries no token or still the fixed legacy '::42'. nmcli -g
+        # escapes colons (\:\:42), hence the replace before comparing. The
+        # ethernet type check also excludes the skipped non-ethernet items.
         - name: Set stable IPv6 token on ethernet profiles
-          ansible.builtin.command: nmcli con modify "{{ item.item.split(':')[0] }}" ipv6.token {{ dedyn_ipv6_token }}
+          ansible.builtin.command: nmcli con modify "{{ item.item.split(':')[0] }}" ipv6.token {{ nm_token_gen.stdout | default(item.stdout | default('') | trim | replace('\:', ':')) }}
           loop: "{{ nm_token_read.results | default([]) }}"
           when:
             - nmcli_binary.stat.exists
             - item.item.split(':')[2] == '802-3-ethernet'
-            - (item.stdout | default('') | trim | replace('\:', ':')) != dedyn_ipv6_token
+            - (item.stdout | default('') | trim | replace('\:', ':')) in ['', '::', '::42']
 
         - name: Force eui64 address generation and prefer temporary addresses
           community.general.nmcli:
@@ -151,7 +170,7 @@
           when:
             - nmcli_binary.stat.exists
             - item.item.split(':')[2] == '802-3-ethernet'
-            - (item.stdout | default('') | trim | replace('\:', ':')) != dedyn_ipv6_token or
+            - (item.stdout | default('') | trim | replace('\:', ':')) in ['', '::', '::42'] or
               (nm_privacy_set.results | default([]) | selectattr('item', 'equalto', item.item)
                | selectattr('changed') | list | length > 0)
 
