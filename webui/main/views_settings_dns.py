@@ -419,6 +419,19 @@ def _desec_request(method, path, data=None, token=None, timeout=15):
         return {'status': 0, 'body': {'detail': f'Connection error: {e.reason}'}}
 
 
+def _desec_error_text(body):
+    """Flatten a deSEC API error body (DRF field -> message list) into one line."""
+    if isinstance(body, dict):
+        msgs = []
+        for k, v in body.items():
+            if isinstance(v, list):
+                msgs.append(f'{k}: {", ".join(str(x) for x in v)}')
+            else:
+                msgs.append(f'{k}: {v}')
+        return '; '.join(msgs)
+    return str(body)
+
+
 @login_required
 def settings_dns_register(request):
     """AJAX POST - Register a new deSEC account."""
@@ -441,18 +454,7 @@ def settings_dns_register(request):
     if result['status'] == 202:
         return JsonResponse({'ok': True, 'message': 'Registration initiated. Check your email for the verification link.'})
     else:
-        err = result['body']
-        if isinstance(err, dict):
-            msgs = []
-            for k, v in err.items():
-                if isinstance(v, list):
-                    msgs.append(f'{k}: {", ".join(str(x) for x in v)}')
-                else:
-                    msgs.append(f'{k}: {v}')
-            detail = '; '.join(msgs)
-        else:
-            detail = str(err)
-        return JsonResponse({'ok': False, 'error': detail})
+        return JsonResponse({'ok': False, 'error': _desec_error_text(result['body'])})
 
 
 @login_required
@@ -495,13 +497,15 @@ def settings_dns_finalize(request):
     }
     token_result = _desec_request('POST', '/auth/tokens/', data=token_data, token=login_token, timeout=15)
     if token_result['status'] != 201:
-        return JsonResponse({'ok': False, 'error': f'Failed to create API token: {token_result["body"]}'})
+        return JsonResponse({'ok': False, 'error': f'Failed to create API token: {_desec_error_text(token_result["body"])}'})
 
     api_token = token_result['body'].get('token', '')
     if not api_token:
         return JsonResponse({'ok': False, 'error': 'No token in create-token response'})
 
-    # Step 3: Create domain if requested
+    # Step 3: Create domain if requested. A failure here must never pass as
+    # success: saving a ddns_host that does not exist on deSEC would show a
+    # false "configured" state and make dedyn.sh fail on every cron tick.
     domain_created = False
     if domain:
         domain_result = _desec_request('POST', '/domains/', data={'name': domain}, token=api_token, timeout=15)
@@ -510,7 +514,26 @@ def settings_dns_finalize(request):
         elif domain_result['status'] == 409:
             # Domain already exists - that's fine
             domain_created = True
-        # If domain creation fails for other reasons, continue anyway (user can create manually)
+        else:
+            detail = _desec_error_text(domain_result['body'])
+            # deSEC suspends new .dedyn.io registrations since Sep 2026 (abuse
+            # spike); the API then answers HTTP 400 with "Domain registration
+            # under dedyn.io is currently suspended." There is no separate
+            # status endpoint to check this beforehand - account creation and
+            # the availability probe keep working, only domain creation fails.
+            if domain_result['status'] == 400 and 'suspended' in detail.lower():
+                return JsonResponse({
+                    'ok': False,
+                    'registration_suspended': True,
+                    'error': ('deSEC currently refuses new .dedyn.io registrations: '
+                              f'{detail} Your account is verified and usable, but the '
+                              'hostname could not be created. Retry later, or use your '
+                              'own domain via "Own domain (advanced)".'),
+                })
+            return JsonResponse({
+                'ok': False,
+                'error': f'Domain {domain} could not be created: {detail}',
+            })
 
     # Step 4: Save to inventory via the settings CLI (secret via stdin,
     # domain normalization in the script). The API login/token flow above

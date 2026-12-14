@@ -932,6 +932,12 @@ function finalizeRegistration() {
         statusEl.innerHTML = '<div class="alert alert-warning py-1 px-2 mb-0 small"><i class="bi bi-exclamation-triangle-fill"></i> ' + data.error + '</div>';
         btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-arrow-right-circle"></i> I\'ve verified \u2014 Continue';
+      } else if (data.registration_suspended) {
+        // deSEC refuses new .dedyn.io registrations (suspension since Sep 2026).
+        // The account exists and is verified; only the hostname creation failed.
+        statusEl.innerHTML = '<div class="alert alert-warning py-1 px-2 mb-0 small"><i class="bi bi-exclamation-triangle-fill"></i> ' + data.error + '</div>';
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Retry';
       } else {
         statusEl.innerHTML = '<div class="alert alert-danger py-1 px-2 mb-0 small"><i class="bi bi-x-circle-fill"></i> ' + (data.error || 'Finalization failed') + '</div>';
         btn.disabled = false;

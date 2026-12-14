@@ -208,11 +208,19 @@ function f_create_domain {
     g_echo_ok "Domain ${f_domain} created"
     echo "${f_body}"
     return 0
-  else
-    g_echo_error "Domain creation failed (HTTP ${f_http_code}): ${f_body}"
-    echo "${f_body}"
-    return 1
   fi
+  # deSEC suspends new .dedyn.io registrations (since Sep 2026, abuse spike):
+  # the API answers HTTP 400 with "... currently suspended." There is no
+  # separate status endpoint - account creation and name availability keep
+  # working, only this call fails. Return 2 so callers can tell it apart.
+  if [[ "${f_http_code}" == "400" ]] && grep -qi 'suspended' <<< "${f_body}"
+  then
+    g_echo_error "deSEC currently refuses new .dedyn.io registrations: ${f_body}"
+    return 2
+  fi
+  g_echo_error "Domain creation failed (HTTP ${f_http_code}): ${f_body}"
+  echo "${f_body}"
+  return 1
 }
 
 function f_activate {
@@ -326,11 +334,25 @@ function f_setup {
   fi
   g_echo_ok "API token created"
 
-  # Step 4: Create domain if specified
+  # Step 4: Create domain if specified. A failure must not pass as success:
+  # without the domain the token alone cannot do DDNS. The token is still
+  # printed below (it exists on deSEC and is shown only once), but the
+  # command exits non-zero so automation notices the incomplete setup.
+  local f_domain_rc=0
   if [[ -n "${f_domain}" ]]
   then
     g_echo_note "Step 4/4: Creating domain ${f_domain}..."
-    f_create_domain "${f_api_token}" "${f_domain}" || true
+    f_create_domain "${f_api_token}" "${f_domain}"
+    f_domain_rc=$?
+    if [[ "${f_domain_rc}" -ne 0 ]]
+    then
+      g_echo_error "Domain ${f_domain} was NOT created (rc ${f_domain_rc})."
+      if [[ "${f_domain_rc}" == "2" ]]
+      then
+        g_echo_note "Retry once deSEC re-opens .dedyn.io registrations:"
+        g_echo_note "  $(basename "$0") create-domain <token> ${f_domain}"
+      fi
+    fi
   else
     g_echo_note "Step 4/4: Skipped (no domain specified)"
   fi
@@ -339,11 +361,34 @@ function f_setup {
   echo "---"
   g_echo_ok "Setup complete! API token: ${f_api_token}"
   echo "{\"token\": \"${f_api_token}\"}"
+  [[ "${f_domain_rc}" -eq 0 ]]
 }
 
 # --- Main ---
 g_action="${1:-}"
 shift 2>/dev/null || true
+
+# create-token subcommand: login first, then mint the API token. Wrapped in a
+# function because `local` is only legal inside one (it used to sit directly
+# in the case branch and made bash print "local: can only be used in a
+# function" on every run).
+function f_cmd_create_token {
+  local f_email="$1"
+  local f_password="$2"
+  local f_name="${3:-symbios-ddns}"
+  local f_tmp
+  local f_login_tok
+
+  f_tmp=$(f_login "${f_email}" "${f_password}")
+  f_login_tok=$(echo "${f_tmp}" | jq -r '.token')
+  if [[ -z "${f_login_tok}" ]] || [[ "${f_login_tok}" == "null" ]]
+  then
+    g_echo_error "Login failed"
+    echo "${f_tmp}"
+    return 1
+  fi
+  f_create_token "${f_login_tok}" "${f_name}"
+}
 
 case "${g_action}" in
   captcha)
@@ -359,17 +404,7 @@ case "${g_action}" in
     f_login "$1" "$2"
     ;;
   create-token)
-    local f_tmp
-    f_tmp=$(f_login "$1" "$2")
-    local f_login_tok
-    f_login_tok=$(echo "${f_tmp}" | jq -r '.token')
-    if [[ -z "${f_login_tok}" ]] || [[ "${f_login_tok}" == "null" ]]
-    then
-      g_echo_error "Login failed"
-      echo "${f_tmp}"
-      exit 1
-    fi
-    f_create_token "${f_login_tok}" "${3:-symbios-ddns}"
+    f_cmd_create_token "$1" "$2" "${3:-symbios-ddns}"
     ;;
   create-domain)
     f_create_domain "$1" "$2"
