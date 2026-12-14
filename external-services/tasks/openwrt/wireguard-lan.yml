@@ -17,7 +17,7 @@
 #       type: "text"
 #       required: false
 #       placeholder: "no"
-#       help: "yes = all client IPv4 traffic (including DNS) goes to the internet through the router. Empty = keep the stored value."
+#       help: "yes = all client traffic (IPv4 and IPv6, including DNS) goes to the internet through the router. Empty = keep the stored value."
 #   requires:
 #     - playbook: "openwrt_basics.yml"
 #       reason: "Base system setup"
@@ -91,8 +91,16 @@
       - { key: "firewall.zone_lan.network", value: "wg_lan" }
       - { key: "firewall.zone_lan.forward", value: "ACCEPT" }
 
-    # Only applied while the tunnel has internet mode on. The rule covers the
+    # Only applied while the tunnel has internet mode on. The rules cover the
     # tunnel segment only, so the LAN itself stays closed towards the internet.
+    # IPv6 clients carry ULA addresses (fdaa:...), which are not routable on
+    # the internet: the wg_lan_internet6_masq nat section rewrites them to the
+    # router GUA (NAT66). MASQ is not usable here because pppoe-wan has no
+    # global IPv6 address, so we SNAT to the router's br-lan GUA (inside the
+    # delegated /56 that is policy-routed to pppoe-wan). The snat_ip is kept in
+    # sync by /etc/hotplug.d/iface/31-wg-lan-ipv6.
+    # The ULA source does not match the policy default route (from e400::/56),
+    # so a dedicated rule+route sends ULA traffic to pppoe-wan via table 200.
     internet_uci_vars:
       - { key: "firewall.wg_lan_internet", value: "rule" }
       - { key: "firewall.wg_lan_internet.name", value: "ansible_wg_lan_internet" }
@@ -101,19 +109,44 @@
       - { key: "firewall.wg_lan_internet.dest", value: "wan" }
       - { key: "firewall.wg_lan_internet.proto", value: "all" }
       - { key: "firewall.wg_lan_internet.target", value: "ACCEPT" }
+      - { key: "firewall.wg_lan_internet6", value: "rule" }
+      - { key: "firewall.wg_lan_internet6.name", value: "ansible_wg_lan_internet6" }
+      - { key: "firewall.wg_lan_internet6.src", value: "lan" }
+      - { key: "firewall.wg_lan_internet6.src_ip", value: "fdaa:a192:b168:cd44::/64" }
+      - { key: "firewall.wg_lan_internet6.dest", value: "wan" }
+      - { key: "firewall.wg_lan_internet6.proto", value: "all" }
+      - { key: "firewall.wg_lan_internet6.target", value: "ACCEPT" }
+      - { key: "firewall.wg_lan_internet6_masq", value: "nat" }
+      - { key: "firewall.wg_lan_internet6_masq.name", value: "ansible_wg_lan_internet6_masq" }
+      - { key: "firewall.wg_lan_internet6_masq.src", value: "wan" }
+      - { key: "firewall.wg_lan_internet6_masq.src_ip", value: "fdaa:a192:b168:cd44::/64" }
+      - { key: "firewall.wg_lan_internet6_masq.proto", value: "all" }
+      - { key: "firewall.wg_lan_internet6_masq.family", value: "ipv6" }
+      - { key: "firewall.wg_lan_internet6_masq.target", value: "SNAT" }
+      # Policy routing: send wg_lan ULA to the WAN default route in table 200.
+      # The router's default route is policy-routed for the delegated /56 only,
+      # so ULA would otherwise have no IPv6 default route.
+      - { key: "network.wg_lan_v6rule", value: "rule6" }
+      - { key: "network.wg_lan_v6rule.src", value: "fdaa:a192:b168:cd44::/64" }
+      - { key: "network.wg_lan_v6rule.lookup", value: "200" }
+      - { key: "network.wg_lan_v6rule.priority", value: "10000" }
+      - { key: "network.wg_lan_v6def", value: "route6" }
+      - { key: "network.wg_lan_v6def.interface", value: "wan" }
+      - { key: "network.wg_lan_v6def.target", value: "::/0" }
+      - { key: "network.wg_lan_v6def.table", value: "200" }
   
   tasks:
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
@@ -167,7 +200,7 @@
           printf '%s\n' '# SymbiOS access policy of this WireGuard tunnel.'
           printf '%s\n' '# Clients route these IPv4 networks through the tunnel (comma separated).'
           printf 'allowed_networks=%s\n' "{{ access_networks_resolved }}"
-          printf '%s\n' '# yes = all client IPv4 traffic (including DNS) goes through the tunnel.'
+          printf '%s\n' '# yes = all client traffic (IPv4 and IPv6, including DNS) goes through the tunnel.'
           printf 'internet=%s\n' "{{ access_internet_resolved }}"
         } > "$f.tmp"
         if [ -f "$f" ] && cmp -s "$f.tmp" "$f"
@@ -231,7 +264,7 @@
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
         desired={{ item.value | quote }}
@@ -270,11 +303,20 @@
       ansible.builtin.set_fact:
         uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-    - name: Remove the internet access rule
+    - name: Remove the internet access rules
       ansible.builtin.raw: |
-        if uci -q show firewall.wg_lan_internet > /dev/null 2>&1
+        changed=0
+        for s in firewall.wg_lan_internet firewall.wg_lan_internet6 firewall.wg_lan_internet6_masq network.wg_lan_v6rule network.wg_lan_v6def
+        do
+          if uci -q show "$s" > /dev/null 2>&1
+          then
+            uci -q delete "$s"
+            changed=1
+          fi
+        done
+        rm -f /etc/hotplug.d/iface/31-wg-lan-ipv6
+        if [ "$changed" = 1 ]
         then
-          uci -q delete firewall.wg_lan_internet
           echo changed
         else
           echo unchanged
@@ -283,10 +325,34 @@
       changed_when: "internet_remove_result.stdout | trim == 'changed'"
       when: access_internet_resolved != 'yes'
 
+    # NAT66 SNAT source must follow the router's br-lan GUA (inside the
+    # delegated /56). pppoe-wan has no global IPv6, so MASQ cannot pick a
+    # source and we SNAT to the router's own LAN GUA instead.
+    - name: Deploy hotplug script for wg_lan IPv6 NAT66
+      ansible.builtin.raw: |
+        printf '%s' 'IyEvYmluL3NoCiMgS2VlcCB3Z19sYW4gTkFUNjYgU05BVCBzb3VyY2UgaW4gc3luYyB3aXRoIHRoZSByb3V0ZXIgYnItbGFuIEdVQS4KIyBUaGUgd2dfbGFuIFVMQSAoZmRhYTphMTkyOmIxNjg6Y2Q0NDo6LzY0KSBpcyBub3Qgcm91dGFibGUgb24gdGhlCiMgaW50ZXJuZXQ7IHdoZW4gaW50ZXJuZXQgbW9kZSBpcyBhY3RpdmUgd2UgU05BVCBpdCB0byB0aGUgcm91dGVyJ3MKIyBici1sYW4gR1VBLCB3aGljaCBzaXRzIGluc2lkZSB0aGUgZGVsZWdhdGVkIC81NiBwb2xpY3ktcm91dGVkIHRvCiMgcHBwb2Utd2FuLiBNYW5hZ2VkIGJ5IFN5bWJpT1MgKG9wZW53cnQgd2lyZWd1YXJkLWxhbiB0YXNrKS4KClsgIiRJTlRFUkZBQ0UiID0gIndhbiIgXSB8fCBbICIkSU5URVJGQUNFIiA9ICJ3YW42IiBdIHx8IFsgIiRJTlRFUkZBQ0UiID0gImxhbiIgXSB8fCBleGl0IDAKY2FzZSAiJEFDVElPTiIgaW4KICBpZnVwfGlmdXBkYXRlfGlmYWRkKSA7OwogICopIGV4aXQgMCA7Owplc2FjCgp1Y2kgLXEgZ2V0IGZpcmV3YWxsLndnX2xhbl9pbnRlcm5ldDZfbWFzcSA+L2Rldi9udWxsIDI+JjEgfHwgZXhpdCAwCgpmX3JvdXRlcl9pcCgpIHsKICBpcCAtNiBhZGRyIHNob3cgZGV2IGJyLWxhbiBzY29wZSBnbG9iYWwgMj4vZGV2L251bGwgfCBhd2sgJy9pbmV0NiAvIHtwcmludCAkMn0nIHwgY3V0IC1kLyAtZjEgfCBncmVwIC1FICdeWzIzXScgfCBoZWFkIC0xCn0KCmZfc3JjPSQoZl9yb3V0ZXJfaXApClsgLW4gIiRmX3NyYyIgXSB8fCBleGl0IDAKZl9jdXJyZW50PSQodWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3Euc25hdF9pcCkKWyAiJGZfc3JjIiA9ICIkZl9jdXJyZW50IiBdICYmIGV4aXQgMAp1Y2kgc2V0IGZpcmV3YWxsLndnX2xhbl9pbnRlcm5ldDZfbWFzcS5zbmF0X2lwPSIkZl9zcmMiCnVjaSBjb21taXQgZmlyZXdhbGwKZnc0IHJlbG9hZApsb2dnZXIgLXQgd2ctbGFuLWlwdjYgInNuYXRfaXA9JGZfc3JjIgo=' | base64 -d > /etc/hotplug.d/iface/31-wg-lan-ipv6
+        chmod 755 /etc/hotplug.d/iface/31-wg-lan-ipv6
+        echo changed
+      changed_when: false
+      when: access_internet_resolved == 'yes'
+
+    - name: Set initial wg_lan NAT66 SNAT source
+      ansible.builtin.raw: |
+        uci -q get firewall.wg_lan_internet6_masq >/dev/null 2>&1 || exit 0
+        f_src=$(ip -6 addr show dev br-lan scope global 2>/dev/null | awk '/inet6 / {print $2}' | cut -d/ -f1 | grep -E '^[23]' | head -1)
+        [ -n "$f_src" ] || exit 0
+        f_current=$(uci -q get firewall.wg_lan_internet6_masq.snat_ip)
+        [ "$f_src" = "$f_current" ] && { echo unchanged; exit 0; }
+        uci set firewall.wg_lan_internet6_masq.snat_ip="$f_src"
+        echo changed
+      register: wg_lan_snat_ip_result
+      changed_when: "wg_lan_snat_ip_result.stdout | trim == 'changed'"
+      when: access_internet_resolved == 'yes'
+
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
@@ -297,6 +363,7 @@
             (uci_changed | default(false) | bool)
             or (access_rules_result is changed)
             or (internet_remove_result is changed)
+            or (wg_lan_snat_ip_result is changed)
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: Record managed state
