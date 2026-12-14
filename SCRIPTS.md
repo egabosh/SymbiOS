@@ -712,6 +712,7 @@ texts opportunistically).
 | `symbios-bridge-assign.sh` | Interface-to-bridge assignments (JSON dict via stdin, persisted) | stdin JSON |
 | `symbios-ow-bridge-dhcp.sh` | DHCP lease maintenance on OpenWrt host bridges (timer) | no args |
 | `dedyn.sh` | deSEC DynDNS updater (DNS records <- public IP) | no args |
+| `symbios-dedyn-monitor.sh` | Daemon: runs `dedyn.sh` when the stable IPv6 GUA changes (prefix rotation), fallback cron covers the rest | no args |
 | `dedyn-register.sh` | deSEC account registration, API token, domain setup | `captcha\|register\|login\|create-token\|create-domain\|setup\|activate` |
 
 ### 4.5 Backup, restore, updates

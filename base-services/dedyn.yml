@@ -18,7 +18,7 @@
 #   uses_vars: []
 #   name: DynDNS
 #   short_description: Configure desec.de dynamic DNS
-#   description: Sets up dyndns updates against desec (dedyn.io) so the public DNS record follows the host's current IP address. Also restarts Traefik when the IP changes. Runs as a cron job.
+#   description: Sets up dyndns updates against desec (dedyn.io) so the public DNS record follows the host's current IP address. Also restarts Traefik when the IP changes. A GUA monitor daemon (symbios-dedyn-monitor.service) triggers an update within seconds when the stable IPv6 address changes; a */15 cron job is the fallback for IPv4 behind NAT and daemon downtime.
 #   author: Oliver Bohlen
 #   version: '1.0'
 #   license: GPLv3
@@ -29,6 +29,7 @@
 #     versions:
 #     - '13'
 #   category: DNS / Network
+#   boot_units: symbios-dedyn-monitor.service
 #   service_control:
 #     services:
 #     - name: dedyn
@@ -65,12 +66,53 @@
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
-          # Every 10 minutes: deSEC caps authenticated API activity at 2000
-          # requests/day per account. Each run costs ~2 requests; hosts
-          # sharing one account (defiant + valiant) would use ~1150/day at
-          # */5, leaving little headroom for retries and WebUI queries.
-          */10 * * * * root { PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/dedyn.sh ]] && dedyn.sh; } >/dev/null 2>&1
+          # Fallback every 15 minutes. The symbios-dedyn-monitor service
+          # triggers dedyn.sh within seconds when the stable IPv6 GUA changes
+          # (PPPoE reconnect rotates the delegated prefix); this cron covers
+          # what the monitor cannot see: IPv4 behind NAT and daemon downtime.
+          # deSEC caps authenticated API activity at 2000 requests/day per
+          # account, so the interval stays generous (~192 requests/day per
+          # host in steady state).
+          */15 * * * * root { PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/dedyn.sh ]] && dedyn.sh; } >/dev/null 2>&1
         backup: yes
+
+    # GUA change monitor: a long-running daemon that watches the host's stable
+    # IPv6 address and runs dedyn.sh as soon as it changes, so a prefix rotation
+    # propagates in seconds instead of waiting for the next cron tick. The unit
+    # config lives on the rootfs but its script and log target are below
+    # /symbios, so it must not be boot-enabled (registered via after-mount).
+    - name: Deploy GUA monitor service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/symbios-dedyn-monitor.service
+        mode: "0644"
+        owner: root
+        group: root
+        content: |
+          [Unit]
+          Description=SymbiOS deSEC GUA change monitor (triggers dedyn.sh on IPv6 prefix rotation)
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=root
+          Environment=PATH={{ git_root }}/scripts:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+          ExecStartPre=/bin/bash -c '[[ -x {{ git_root }}/scripts/symbios-dedyn-monitor.sh ]] || exit 1'
+          ExecStart={{ git_root }}/scripts/symbios-dedyn-monitor.sh
+          # on-failure, not always: the script exits 0 when DDNS is not
+          # configured on this host - a restart loop there would be noise.
+          Restart=on-failure
+          RestartSec=10
+
+          # Install section only exists so the shared after-mount registration
+          # can disable the unit deterministically (see hardening.yml).
+          [Install]
+          WantedBy=multi-user.target
+      notify: Reload systemd and restart GUA monitor
+
+    - name: Register GUA monitor for after-mount start
+      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      vars:
+        after_mount_unit: symbios-dedyn-monitor.service
 
     - name: /etc/cron.d/host-ip
       blockinfile:
@@ -201,3 +243,14 @@
       vars:
         service_name: "dedyn"
         state_playbook: "base-services/dedyn.yml"
+
+  handlers:
+
+    # Unit file changed: reload definitions and pick up the new monitor. A
+    # running instance is restarted so script updates take effect immediately;
+    # after-mount registration keeps it out of boot autostart regardless.
+    - name: Reload systemd and restart GUA monitor
+      ansible.builtin.systemd:
+        name: symbios-dedyn-monitor.service
+        state: restarted
+        daemon_reload: yes
