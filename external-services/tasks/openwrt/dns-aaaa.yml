@@ -50,11 +50,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: dns-config ipv6
+- name: "{{ l_playbookname }} - dns-config ipv6"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "dns-aaaa.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -90,7 +91,7 @@
 
   tasks:
     # --- absent: remove the AAAA record -------------------------------------
-    - name: Remove the DNS AAAA record
+    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the DNS AAAA record"
       when: state == 'absent'
       block:
         - name: Delete the IPv6 address of the host section
@@ -131,7 +132,7 @@
           register: delete_section_result
           changed_when: "delete_section_result.stdout | trim == 'changed'"
 
-        - name: Remove the dnsmasq AAAA override
+        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the dnsmasq AAAA override"
           ansible.builtin.include_tasks: dns-aaaa-override.yml
           vars:
             dns_aaaa_override_name: "{{ host_norm }}"
@@ -150,14 +151,14 @@
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dns_aaaa.yml/' ~ host_norm, 'openwrt_dns_aaaa.yml/' ~ (host_norm | replace('_', '-')), 'openwrt_dns_aaaa.yml/' ~ (host_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the record -------------------------------
-    - name: Configure the DNS AAAA record
+    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the DNS AAAA record"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -181,7 +182,7 @@
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: Ensure the dnsmasq AAAA override is present
+        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the dnsmasq AAAA override is present"
           ansible.builtin.include_tasks: dns-aaaa-override.yml
           vars:
             dns_aaaa_override_name: "{{ host_norm }}"
@@ -203,5 +204,5 @@
           when: uci_changed | default(false) | bool
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml

@@ -27,11 +27,12 @@
 # machine's public key in <config>/services/sftp-share/backup-clients.yml by
 # running services/sftp-share.yml. See playbooks.md ("Home backup of Linux Mint
 # systems").
-- name: Install Linux Mint home backup client
+- name: "{{ l_playbookname }} - Install Linux Mint home backup client"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "linux-mint-home-backup.yml"
     # Defaults keep the playbook runnable standalone; WebUI params win.
     symbios_port: "28"
     backup_id: "{{ inventory_hostname }}"
@@ -158,5 +159,5 @@
           services/sftp-share.yml before the first backup:
           {{ backup_pubkey.content | b64decode | trim }}
 
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: _managed-state.yml

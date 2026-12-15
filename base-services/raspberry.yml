@@ -36,11 +36,12 @@
 #
 
 ---
-- name: Raspberry Debian Linux Setup
+- name: "{{ l_playbookname }} - Raspberry Debian Linux Setup"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "raspberry.yml"
     default_user: "{{ lookup('pipe', 'getent passwd 1000 | cut -d: -f1') }}"
     default_user_home: "{{ lookup('pipe', 'getent passwd 1000 | cut -d: -f6') }}"
     # Derive the Wi-Fi country (ISO 3166-1 alpha-2, uppercase) from the
@@ -416,7 +417,7 @@
           gpu_mem=256
           disable_fw_kms_setup=1
           
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "raspberry"

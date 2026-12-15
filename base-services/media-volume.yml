@@ -41,10 +41,11 @@
 #   category: Directory / Storage
 #
 ---
-- name: media-volume
+- name: "{{ l_playbookname }} - Configure media volume"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "media-volume.yml"
     service_name: media-volume
     media_keys_dir: "{{ data_root | default('/symbios') }}/.keys"
   tasks:
@@ -79,7 +80,7 @@
       changed_when: false
       failed_when: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "media-volume"

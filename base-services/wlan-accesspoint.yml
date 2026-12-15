@@ -51,11 +51,12 @@
 #     stop: systemctl stop hostapd
 #     restart: systemctl restart hostapd
 ---
-- name: Configure WLAN Access Point (hostapd)
+- name: "{{ l_playbookname }} - Configure WLAN Access Point (hostapd)"
   hosts: localhost
   gather_facts: false
   become: true
   vars:
+    l_playbookname: "wlan-accesspoint.yml"
     # Config paths (derived from inventory layout vars). The actual AP settings
     # (ap_interface/ap_name/ap_passphrase) are read from inventory vars in each
     # task with default() - we must not re-declare them as play vars, because
@@ -67,7 +68,7 @@
       - ap_passphrase
 
   pre_tasks:
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -135,7 +136,7 @@
         owner: root
         group: root
         mode: '0600'
-      notify: restart hostapd
+      notify: "HANDLER {{ l_playbookname }} - restart hostapd"
 
     - name: Ensure hostapd config points to our config
       ansible.builtin.lineinfile:
@@ -143,7 +144,7 @@
         regexp: '^DAEMON_CONF='
         line: 'DAEMON_CONF="{{ ap_conf_file }}"'
         create: true
-      notify: restart hostapd
+      notify: "HANDLER {{ l_playbookname }} - restart hostapd"
 
     # The packaged unit carries ConditionFileNotEmpty=/etc/hostapd/hostapd.conf
     # and skips every start while that path is missing - our config lives below
@@ -186,7 +187,7 @@
               iw dev "${_ap_iface}" set power_save off 2>/dev/null || true
             fi
           fi
-      notify: restart hostapd
+      notify: "HANDLER {{ l_playbookname }} - restart hostapd"
 
     # NetworkManager must not attach a station supplicant to the AP interface:
     # attaching one enables WiFi power save on the AP VIF and the firmware
@@ -284,14 +285,14 @@
         group: root
         mode: '0400'
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wlan-accesspoint"
         state_playbook: "base-services/wlan-accesspoint.yml"
 
   handlers:
-    - name: restart hostapd
+    - name: "HANDLER {{ l_playbookname }} - restart hostapd"
       ansible.builtin.systemd:
         name: hostapd
         state: restarted

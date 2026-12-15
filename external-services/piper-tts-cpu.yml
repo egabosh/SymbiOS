@@ -10,11 +10,12 @@
 #   healthcheck:
 #     command: systemctl is-active tts-proxy
 ---
-- name: TTS OpenAI Proxy – Piper Ramona (CPU)
+- name: "{{ l_playbookname }} - TTS OpenAI Proxy – Piper Ramona (CPU)"
   hosts: all
   gather_facts: false
   become: true
   vars:
+    l_playbookname: "piper-tts-cpu.yml"
     tts_home: /opt/tts
     tts_venv: "{{ tts_home }}/venv"
     tts_port: 8083
@@ -59,7 +60,7 @@
         virtualenv: "{{ tts_venv }}"
         virtualenv_command: python3 -m venv
         state: latest
-      notify: restart tts-proxy
+      notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
     - name: Ramona voice (ONNX)
       ansible.builtin.get_url:
@@ -67,7 +68,7 @@
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx"
         checksum: "{{ tts_ramona_onnx_sha256 }}"
         force: false
-      notify: restart tts-proxy
+      notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
     - name: Ramona voice (Config)
       ansible.builtin.get_url:
@@ -75,7 +76,7 @@
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx.json"
         checksum: "{{ tts_ramona_json_sha256 }}"
         force: false
-      notify: restart tts-proxy
+      notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
     - name: Proxy script
       ansible.builtin.copy:
@@ -167,7 +168,7 @@
 
           if __name__ == '__main__':
               HTTPServer(('0.0.0.0', PORT), TTSHandler).serve_forever()
-      notify: restart tts-proxy
+      notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
     - name: systemd service
       ansible.builtin.copy:
@@ -191,7 +192,7 @@
 
           [Install]
           WantedBy=multi-user.target
-      notify: restart tts-proxy
+      notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
 
     - name: Enable & start service
@@ -208,7 +209,7 @@
         proto: tcp
 
   handlers:
-    - name: restart tts-proxy
+    - name: "HANDLER {{ l_playbookname }} - restart tts-proxy"
       ansible.builtin.systemd:
         name: tts-proxy
         state: restarted

@@ -25,11 +25,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: ddns ipv6 desec.io fpr separate host
+- name: "{{ l_playbookname }} - ddns ipv6 desec.io fpr separate host"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "ddns-ipv6-host.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     managed_id: "openwrt_ddns-ipv6-host.yml"
@@ -75,10 +76,10 @@
 
   tasks:
 
-    - name: install ddns packages
+    - name: "INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
       ansible.builtin.include_tasks: packages.yml
 
-    - name: Set UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
       vars:
         uci_secret: true
@@ -102,5 +103,5 @@
           when: uci_changed | default(false) | bool
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

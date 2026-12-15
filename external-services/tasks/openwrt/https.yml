@@ -30,11 +30,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: OpenWrt - HTTPS via ACME DNS-01 and nginx
+- name: "{{ l_playbookname }} - OpenWrt - HTTPS via ACME DNS-01 and nginx"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "https.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     managed_id: "openwrt_https.yml"
@@ -80,7 +81,7 @@
         quiet: true
 
   tasks:
-    - name: Install HTTPS packages
+    - name: "INCLUDE packages.yml {{ l_playbookname }} - Install HTTPS packages"
       ansible.builtin.include_tasks: packages.yml
 
     # Keep uhttpd as a local-only backend for nginx/luci on plain HTTP.
@@ -122,7 +123,7 @@
       register: uhttpd_result
       changed_when: "uhttpd_result.stdout | trim == 'changed'"
 
-    - name: Set ACME/nginx UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set ACME/nginx UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
 
     # The deSEC token is secret: never pass it via argv, never log it, and
@@ -296,5 +297,5 @@
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

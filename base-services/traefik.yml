@@ -49,17 +49,18 @@
 #   actions:
 
 ---
-- name: traefik
+- name: "{{ l_playbookname }} - Configure Traefik reverse proxy"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "traefik.yml"
     docker_path: "{{ base_services_root }}/traefik"
     authelia_domain: "auth.{{ base_domain }}"
     traefik_domain: "traefik.{{ base_domain }}"
 
   pre_tasks:
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
@@ -194,7 +195,7 @@
         mode: '0440'
         owner: root
         group: docker
-      notify: Restart traefik
+      notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
 
     - name: Create traefik dir
@@ -274,7 +275,7 @@
                     ipStrategy:
                       ipv6Subnet: 64
 
-      notify: Restart traefik
+      notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     - name: Validate stored Traefik host access modes
       tags:
@@ -315,7 +316,7 @@
         mode: "0444"
         owner: root
         group: docker
-      notify: Restart traefik
+      notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # Debian cron ignores files with a dot in /etc/cron.d, so the old
     # *_check_local name never ran. Remove it once, then install the valid name.
@@ -337,12 +338,12 @@
           @daily root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/traefik-qualys-ssl-labs-check.sh ]] && symbios-cron-run.sh traefik-qualys-ssl-labs-check.sh
         backup: true
 
-    - name: Allow http from all clients
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow http from all clients"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '80'
 
-    - name: Allow https from all clients
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '443'
@@ -417,7 +418,7 @@
         - "{{ docker_path }}/letsencrypt/acme.json"
 
 
-    - name: Ensure platform networks exist (nightly prune removes unused ones)
+    - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform networks exist (nightly prune removes unused ones)"
       # Traefik cannot start without these (compose declares them
       # external). Shared with base-services/docker.yml, the canonical
       # owner of the subnet definitions.
@@ -441,14 +442,14 @@
       args:
         creates: "{{ base_services_root }}/symbios-ui/log/traefik-stats/index.json"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "traefik"
         state_playbook: "base-services/traefik.yml"
   handlers:
 
-    - name: Restart traefik
+    - name: "HANDLER {{ l_playbookname }} - Restart traefik"
       ansible.builtin.shell: docker compose down && docker compose up -d
       args:
         chdir: "{{ docker_path }}"

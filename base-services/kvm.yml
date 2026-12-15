@@ -43,9 +43,11 @@
 
 ---
 
-- name: KVM/libvirt Virtualization Setup
+- name: "{{ l_playbookname }} - KVM/libvirt Virtualization Setup"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "kvm.yml"
   tasks:
 
     # Only run on hosts with systemd (not in containers)
@@ -298,7 +300,7 @@
               ;;
           esac
           exit 0
-      notify: Restart libvirtd to activate qemu hook
+      notify: "HANDLER {{ l_playbookname }} - Restart libvirtd to activate qemu hook"
       when: kvm_capable | default(false) | bool
 
     # rc.local mounts /symbios after the LUKS boot-unlock, so the VM restore
@@ -336,7 +338,7 @@
       when: kvm_capable | default(false) | bool
 
     # Register playbook as installed
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "kvm"
@@ -346,7 +348,7 @@
     # libvirtd reads the qemu hook path on each event, but there is a catch:
     # if the hook file did not exist when libvirtd started, it is not picked
     # up until the daemon (re)starts. Restart after (re)deploying the hook.
-    - name: Restart libvirtd to activate qemu hook
+    - name: "HANDLER {{ l_playbookname }} - Restart libvirtd to activate qemu hook"
       ansible.builtin.service:
         name: libvirtd
         state: restarted

@@ -41,10 +41,12 @@
 #       command: journalctl -fu ssh.service -n 1000
 #   actions:
 
-- name: Re-assert WebUI exec-gateway SSH key
+- name: "{{ l_playbookname }} - Re-assert WebUI exec-gateway SSH key"
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    l_playbookname: "ssh-keys.yml"
   tasks:
     - name: Ensure .ssh directory exists
       ansible.builtin.file:
@@ -69,7 +71,7 @@
       become: true
 
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "ssh-keys"

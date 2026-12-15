@@ -64,10 +64,11 @@
 #     reload: docker compose -f /symbios/services/kodidb/docker-compose.yml up -d
 #
 ---
-- name: kodidb
+- name: "{{ l_playbookname }} - Deploy Kodi database"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "kodidb.yml"
     service_name: kodidb
     service_domain: "kodidb.{{ base_domain }}"
   tasks:
@@ -82,7 +83,7 @@
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml);
     # executable because it is also run standalone to fetch certificates
-    - name: Deploy autoupdate script
+    - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
       ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_name: kodidb-ssl
@@ -245,7 +246,7 @@
 
         backup: true        
       notify:
-        - Restart mariadb
+        - "HANDLER {{ l_playbookname }} - Restart mariadb"
 
     # No web UI: this router exists only so Traefik issues/renews the LE
     # certificate for kodidb.<domain> (consumed by MariaDB SSL below).
@@ -253,7 +254,7 @@
     # dead backend and the authelia middleware do not affect renewal.
     # Resolve the mode for validation only; the ACME router stays open in
     # every mode so external MariaDB clients keep working.
-    - name: Resolve Traefik host access for kodidb
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for kodidb"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -295,11 +296,11 @@
         creates: /symbios/services/kodidb/ssl/certificate.pem
 
     # Create LDAP group for kodidb access control (forward-auth)
-    - name: Create LDAP group for kodidb access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodidb access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for kodidb group restriction
-    - name: Write Authelia access_control for kodidb group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodidb group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -358,7 +359,7 @@
 
     # LAN and VPN/Tor-LAN (wg_lan, wg_tor) are RFC1918/ULA - the same private
     # range set the other host services use, never a public source.
-    - name: Allow mysql/kodidb from LAN and Tor-LAN in the host firewall
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow mysql/kodidb from LAN and Tor-LAN in the host firewall"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '3307'
@@ -370,20 +371,20 @@
         - fc00::/7
 
     # Docker-based healthcheck (MariaDB has no HTTP endpoint)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
 
-    - name: Ensure mariadb is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure mariadb is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart mariadb
+    - name: "HANDLER {{ l_playbookname }} - Restart mariadb"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

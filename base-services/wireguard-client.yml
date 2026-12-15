@@ -44,10 +44,11 @@
 #     stop: for t in /etc/wireguard/*.conf; do systemctl stop wg-quick@$(basename $t .conf); done
 #     restart: for t in /etc/wireguard/*.conf; do systemctl restart wg-quick@$(basename $t .conf); done
 ---
-- name: Configure WireGuard client tunnels
+- name: "{{ l_playbookname }} - Configure WireGuard client tunnels"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "wireguard-client.yml"
     # Raw configs hold private keys - they live encrypted on the data volume
     # (0700) and only a sanitized runtime copy is bind-mounted into
     # /etc/wireguard, so no plaintext ever lands on the unencrypted SD card.
@@ -224,7 +225,7 @@
 
     # Each rule goes through the general shared-tasks/ufw-allow.yml, bound to
     # the tunnel interface (the tunnel name is the interface name).
-    - name: Allow tunnel ports on the tunnel interface
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       loop: "{{ _wireguard_tunnels | subelements('value.ufw_allow', skip_missing=True) }}"
       loop_control:
@@ -305,7 +306,7 @@
             {{ git_root }}/scripts/symbios-wireguard-client.sh boot-start || true
           fi
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wireguard-client"

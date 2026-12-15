@@ -67,10 +67,11 @@
 #     reload: docker compose -f /symbios/services/opencode/docker-compose.yml up -d
 #
 ---
-- name: opencode
+- name: "{{ l_playbookname }} - Deploy OpenCode"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "opencode.yml"
     service_name: opencode
     service_domain: "{{ service_name }}.{{ base_domain }}"
     opencode_api_domain: "opencode-api.{{ base_domain }}"
@@ -78,7 +79,7 @@
       - ai_apikey
 
   pre_tasks:
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -155,9 +156,9 @@
               external: true
         backup: true
       no_log: true
-      notify: Restart opencode
+      notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
-    - name: Resolve Traefik host access for opencode
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for opencode"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -240,7 +241,7 @@
            && curl -fsSL https://opencode.ai/v2/install | bash
           ENTRYPOINT ["/root/.opencode/bin/opencode"]
         backup: true
-      notify: Restart opencode
+      notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
     - name: Create /symbios/services/opencode/ssh dir
       ansible.builtin.file:
@@ -255,7 +256,7 @@
       args:
         chdir: /symbios/services/opencode/ssh
         creates: /symbios/services/opencode/ssh/id_ed25519
-      notify: Restart opencode
+      notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
     - name: Create /symbios/services/opencode/opencode-config dir
       ansible.builtin.file:
@@ -400,17 +401,17 @@
       no_log: true
       #args:
       #  creates: /symbios/services/opencode/opencode-config/opencode.json
-      notify: Restart opencode
+      notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
 
 ##################
 #### Authelia ####
 ##################
 
-    - name: Ensure LDAP groups for OIDC login (opencode-users / opencode-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (opencode-users / opencode-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
-    - name: Write Authelia access_control for opencode group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for opencode group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -418,21 +419,21 @@
           - "group:opencode-admins"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Ensure opencode is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure opencode is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart opencode
+    - name: "HANDLER {{ l_playbookname }} - Restart opencode"
       ansible.builtin.shell: docker compose build --pull --no-cache --force-rm && docker compose up -d --force-recreate
       args:
         chdir: /symbios/services/opencode
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

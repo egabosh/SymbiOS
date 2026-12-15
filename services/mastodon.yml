@@ -95,10 +95,11 @@
 #     reload: docker compose -f /symbios/services/mastodon/docker-compose.yml up -d --remove-orphans
 #
 ---
-- name: mastodon
+- name: "{{ l_playbookname }} - Deploy Mastodon"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "mastodon.yml"
     service_name: mastodon
     # No service_domain on purpose: every instance has its own domain.
     mastodon_instances_file: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/services/mastodon/instances.yml"
@@ -117,7 +118,7 @@
       - smtp_password
 
   pre_tasks:
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -184,7 +185,7 @@
     # Group names are the gate for the named Authelia policy and the source of
     # the Mastodon admin role sync. The shared task creates users + admins and
     # puts the admin user into the admins group.
-    - name: Create LDAP groups of each Mastodon instance
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Create LDAP groups of each Mastodon instance"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -227,9 +228,9 @@
         label: "{{ item.name }}"
       vars:
         mastodon_instance: "{{ item }}"
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
-    - name: Write OIDC client of each instance in Authelia
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC client of each instance in Authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -267,7 +268,7 @@
         state: absent
         backup: true
       loop: "{{ mastodon_stale_clients }}"
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     - name: Remove stale Mastodon OIDC policies
       ansible.builtin.blockinfile:
@@ -276,7 +277,7 @@
         state: absent
         backup: true
       loop: "{{ mastodon_stale_policies }}"
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # Render the per-instance .env.production files from the generated secrets
     # and the central SMTP / OIDC settings. Secrets are never passed as args.
@@ -303,7 +304,7 @@
         group: docker
         mode: '0440'
       when: mastodon_instances | length > 0
-      notify: Restart mastodon
+      notify: "HANDLER {{ l_playbookname }} - Restart mastodon"
 
     # Traffic reaches the public web UI, WebFinger, ActivityPub and the
     # streaming endpoint. No Authelia forward auth middleware is used here.
@@ -316,7 +317,7 @@
         mode: '0444'
       when: mastodon_instances | length > 0
 
-    - name: Deploy HTTP healthcheck of each instance
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy HTTP healthcheck of each instance"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -402,15 +403,15 @@
         label: "{{ item.name }}"
       changed_when: false
 
-    - name: Register Mastodon playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register Mastodon playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: Restart mastodon
+    - name: "HANDLER {{ l_playbookname }} - Restart mastodon"
       ansible.builtin.shell: docker compose restart
       args:
         chdir: "{{ mastodon_service_root }}"
       changed_when: false
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

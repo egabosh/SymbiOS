@@ -49,16 +49,17 @@
 #     - /etc/cron.d/symbios-hsts-preload
 #
 ---
-- name: hsts-preload
+- name: "{{ l_playbookname }} - Configure HSTS preload"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "hsts-preload.yml"
     docker_path: "{{ base_services_root }}/traefik"
     hsts_provider: "{{ docker_path }}/providers/hsts-preload.yml"
 
   pre_tasks:
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
@@ -69,7 +70,7 @@
         path: "{{ hsts_provider }}"
         state: absent
       when: not (hsts_preload | default(false) | bool)
-      notify: Restart traefik
+      notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # The wildcard CNAME already points www at this host. A normal Host rule
     # with the ACME resolver is enough to get a valid certificate; the
@@ -102,7 +103,7 @@
                   replacement: "https://{{ base_domain }}${1}"
                   permanent: true
       when: hsts_preload | default(false) | bool
-      notify: Restart traefik
+      notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # Status polling is cheap and must not wait for the long SSL Labs scan.
     - name: /etc/cron.d/symbios-hsts-preload
@@ -118,14 +119,14 @@
           17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-hsts-preload.sh ]] && symbios-cron-run.sh symbios-hsts-preload.sh run
         backup: true
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "hsts-preload"
         state_playbook: "base-services/hsts-preload.yml"
 
   handlers:
-    - name: Restart traefik
+    - name: "HANDLER {{ l_playbookname }} - Restart traefik"
       ansible.builtin.shell: docker compose down && docker compose up -d
       args:
         chdir: "{{ docker_path }}"

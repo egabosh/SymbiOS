@@ -55,11 +55,12 @@
 #     stop: docker compose -f /symbios/base-services/authelia/docker-compose.yml down
 #     restart: docker compose -f /symbios/base-services/authelia/docker-compose.yml restart
 
-- name: authelia
+- name: "{{ l_playbookname }} - Configure Authelia SSO"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "authelia.yml"
     service_name: "authelia"
     authelia_domain: "auth.{{ base_domain }}"
     traefik_domain: "traefik.{{ base_domain }}"
@@ -70,10 +71,10 @@
       - smtp_password
 
   pre_tasks:
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -357,7 +358,7 @@
                  timeout: 15s
 
            backup: true
-         notify: Restart authelia
+         notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
 
     - name: "{{ service_path }}/authelia-data/configuration.yml default domain"
@@ -371,7 +372,7 @@
         block: "{{ lookup('template', git_root + '/base-services/authelia-access-control.j2') }}"
 
         backup: true
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     - name: "{{ service_path }}/authelia-data/configuration.yml traefik deny rule"
       ansible.builtin.blockinfile:
@@ -386,11 +387,11 @@
 
         insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         backup: true
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # The log lives on the encrypted data volume now; the old /var/log
     # directory is auth history on the rootfs and gets removed.
-    - name: Remove legacy Authelia logs from the root filesystem
+    - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy Authelia logs from the root filesystem"
       ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
       vars:
         legacy_logs: authelia
@@ -459,7 +460,7 @@
               external: true
 
         backup: true        
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
 
     #### OIDC (Open ID Connect)
@@ -552,7 +553,7 @@
         # this one. A plain authelia reapply must not delete them.
         insertbefore: "^# BEGIN ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         backup: true
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     - name: write OIDC clients config in configuration.yml
       # The block contains the dummy client secret; keep it out of -vvv/--diff.
@@ -565,7 +566,7 @@
         block: "    clients:\n      # dummy client because authelia forces at least one client to work\n      - client_id: 'dummy'\n        client_name: 'dummy'\n        client_secret: '{{ oidc_client_secret.stdout }}'\n"
         insertafter: "^# END ANSIBLE MANAGED BLOCK OIDC$"
         backup: true
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # Script to generate OIDC client secrets using Authelia's crypto tool
     - name: "Script for generating oidc client secrets"
@@ -624,14 +625,14 @@
         chdir: "{{ service_path }}"
       changed_when: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "authelia"
         state_playbook: "base-services/authelia.yml"
   handlers:
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.shell: docker compose restart
       args: { chdir: "{{ service_path }}" }
 

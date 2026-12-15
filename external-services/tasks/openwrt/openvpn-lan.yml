@@ -17,11 +17,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: openvpn server for br-lan
+- name: "{{ l_playbookname }} - openvpn server for br-lan"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "openvpn-lan.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     # Keep the legacy id: it keys managed.json and saved playbook vars.
@@ -394,7 +395,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: Set UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
     - name: apply changes
       block:
@@ -409,5 +410,5 @@
           when: uci_changed
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

@@ -118,11 +118,12 @@
 
 ---
 
-- name: Deploy OpenWrt KVM virtual machine
+- name: "{{ l_playbookname }} - Deploy OpenWrt KVM virtual machine"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "openwrt-vm.yml"
     service_name: openwrt-vm
     service_domain: "openwrt.{{ base_domain }}"
     openwrt_version: "latest"
@@ -1045,16 +1046,16 @@
 
     # ── Traefik integration ──────────────────────────────────────────────
     # Traefik file-provider route for LuCI (Authelia-protected)
-    - name: Create LDAP group for openwrt-vm access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for openwrt-vm access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
-    - name: Write Authelia access_control for openwrt-vm group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for openwrt-vm group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:openwrt-vm"
 
-    - name: Resolve Traefik host access for openwrt-vm
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for openwrt-vm"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -1252,10 +1253,10 @@
         - ow_vm_smtp_defaults | length > 0
 
     # ── Register playbook ────────────────────────────────────────────────
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       when: kvm_capable | bool
 
   handlers:
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

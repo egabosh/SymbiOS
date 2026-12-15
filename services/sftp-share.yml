@@ -92,10 +92,11 @@
 #
 
 ---
-- name: sftp-share
+- name: "{{ l_playbookname }} - Deploy SFTP share"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "sftp-share.yml"
     service_name: sftp-share
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Shared media root exported read-write to every media group member.
@@ -192,7 +193,7 @@
         static_web_sftp_mounts: "{{ (sftp_static_web_instances_slurp.content | default('') | b64decode | from_yaml | default([])) }}"
     when: sftp_static_web_instances_slurp.content | default('') | length > 0
 
-  - name: Create LDAP group {{ sftp_share_ldap_group }} for SFTP access control
+  - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ sftp_share_ldap_group }} for SFTP access control"
     ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
     vars:
       service_name: sftp-share
@@ -219,7 +220,7 @@
       owner: root
       group: root
 
-  - name: Allow all access to tcp port 28
+  - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow all access to tcp port 28"
     ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
     vars:
       ufw_port: '28'
@@ -261,7 +262,7 @@
 
   # The log moved to the encrypted data volume (mount above); the old
   # /var/log/sftp-share dir and the rsyslog-written sftpaccess.log are dead.
-  - name: Remove legacy SFTP logs from the root filesystem
+  - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy SFTP logs from the root filesystem"
     ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
     vars:
       legacy_logs:
@@ -294,7 +295,7 @@
   # uninstall (docs.uninstall.crowdsec_sources), so no SFTP trace survives
   # there. The registration stays inert until the CrowdSec stack exists, so
   # this playbook can run before base-services/crowdsec.yml.
-  - name: Register SFTP log source with CrowdSec
+  - name: "INCLUDE crowdsec-source.yml {{ l_playbookname }} - Register SFTP log source with CrowdSec"
     ansible.builtin.include_tasks: ../shared-tasks/crowdsec-source.yml
     vars:
       crowdsec_source_name: sftp
@@ -626,7 +627,7 @@
     notify:
     - Restart sftp-share
 
-  - name: Deploy healthcheck
+  - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
     ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
     vars:
       service_name: sftp-share
@@ -652,12 +653,12 @@
     register: f_sftp_backup_users
     changed_when: "'created' in f_sftp_backup_users.stdout"
 
-  - name: Register playbook as installed
+  - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
     ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-  - name: Restart sftp-share
+  - name: "HANDLER {{ l_playbookname }} - Restart sftp-share"
     ansible.builtin.shell: |
       if docker compose build --pull --no-cache --force-rm
       then
@@ -669,6 +670,6 @@
   # Notified by shared-tasks/crowdsec-source.yml when an acquisition or
   # mount block actually changed (the engine reads acquis.yaml at start
   # only). Skipped silently on hosts without the CrowdSec stack.
-  - name: Restart CrowdSec stack
+  - name: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
     ansible.builtin.include_tasks: ../shared-tasks/crowdsec-restart.yml
 

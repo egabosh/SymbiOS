@@ -80,10 +80,11 @@
 #
 
 ---
-- name: home-assistant
+- name: "{{ l_playbookname }} - Deploy Home Assistant"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "home-assistant.yml"
     service_name: home-assistant
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Shared media libraries for playback on media players (see mediapaths.md).
@@ -195,7 +196,7 @@
               default_redirect: true
 
         backup: true
-      notify: Restart home-assistant
+      notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
     - name: Touch HA config files
       ansible.builtin.file:
@@ -235,7 +236,7 @@
           sed -i "s/\!HA_ADMIN_PASSWORD\!/$g_homeassistantadminpassword/g" env
         backup: true
         validate: /bin/bash -n %s
-      notify: run genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
     - name: /symbios/services/home-assistant/genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -243,7 +244,7 @@
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
+    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: home-assistant
@@ -324,9 +325,9 @@
             symbios_services:
               external: true
         backup: true
-      notify: Restart home-assistant
+      notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
-    - name: Resolve Traefik host access for home-assistant
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for home-assistant"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -415,7 +416,7 @@
                     - url: "http://{{ home_assistant_ip }}:5580"
         backup: true
 
-    - name: Ensure LDAP groups for OIDC login (home-assistant-users / home-assistant-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (home-assistant-users / home-assistant-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Deploy LDAP group-change hook for HA admin sync
@@ -433,7 +434,7 @@
         owner: root
         group: root
 
-    - name: Write Authelia access_control for home-assistant group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for home-assistant group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_policy: one_factor
@@ -463,7 +464,7 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Restart home-assistant
+      notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
     # hass-oidc-auth v1.2+ ships input.css (Tailwind source) but not the
     # compiled style.css.  Build it with npx so the login page has styles.
@@ -498,9 +499,9 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Restart home-assistant
+      notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
-    - name: Write OIDC config in authelias configuration.yml for home-assistant
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for home-assistant"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Home Assistant"
@@ -566,7 +567,7 @@
       register: ha_http_config
       changed_when: "'updated' in ha_http_config.stdout"
 
-    - name: Restart home-assistant if HTTP config changed
+    - name: "INCLUDE compose-recreate.yml {{ l_playbookname }} - Restart home-assistant if HTTP config changed"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       when: ha_http_config.changed
 
@@ -583,7 +584,7 @@
       delay: 2
       when: ha_http_config.changed
 
-    - name: Allow port 8123/tcp on iot0 interface for healthchecks for example for shelly switches
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 8123/tcp on iot0 interface for healthchecks for example for shelly switches"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8123'
@@ -744,7 +745,7 @@
         owner: root
         group: root
         mode: '0755'
-      notify: Restart ha_pingcheck
+      notify: "HANDLER {{ l_playbookname }} - Restart ha_pingcheck"
 
     - name: Deploy systemd service for ha_pingcheck
       ansible.builtin.copy:
@@ -767,7 +768,7 @@
         owner: root
         group: root
         mode: '0644'
-      notify: Restart ha_pingcheck
+      notify: "HANDLER {{ l_playbookname }} - Restart ha_pingcheck"
 
     # The ping loop writes below /symbios, so systemd must not start the unit
     # before rc.local mounted the LUKS volume. Keep it running when the
@@ -777,21 +778,21 @@
         name: ha_pingcheck
         state: started
         daemon_reload: true
-      notify: Restart ha_pingcheck
+      notify: "HANDLER {{ l_playbookname }} - Restart ha_pingcheck"
 
-    - name: Register ha_pingcheck for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register ha_pingcheck for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: ha_pingcheck.service
 
-    - name: Allow port 8889/tcp on iot0 interface for ping healthchecks for example for shelly scripts
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 8889/tcp on iot0 interface for ping healthchecks for example for shelly scripts"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8889'
         ufw_interface: iot0
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     # Report only the case where the device answers to ping but Matter cannot
@@ -828,23 +829,23 @@
         validate: /bin/bash -n %s
 
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: run genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/home-assistant
-      notify: Restart home-assistant
+      notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
-    - name: Restart home-assistant
+    - name: "HANDLER {{ l_playbookname }} - Restart home-assistant"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 
-    - name: Restart ha_pingcheck
+    - name: "HANDLER {{ l_playbookname }} - Restart ha_pingcheck"
       ansible.builtin.systemd:
         name: ha_pingcheck
         state: restarted

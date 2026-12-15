@@ -84,11 +84,12 @@
 #     reload: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml up -d --force-recreate
 #
 ---
-- name: crowdsec
+- name: "{{ l_playbookname }} - Configure CrowdSec"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "crowdsec.yml"
     service_name: crowdsec
     service_domain: "crowdsec.{{ base_domain }}"
     crowdsec_dir: "{{ base_services_root }}/crowdsec"
@@ -106,7 +107,7 @@
     healthcheck_url: "https://crowdsec.{{ base_domain }}/api/health"
 
   pre_tasks:
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
     - name: Check OIDC secret generator
@@ -179,7 +180,7 @@
           statics:
             - parsed: client_username
               expression: "TrimSpace(evt.Unmarshaled.traefik.ClientUsername ?? '')"
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     - name: Deploy auth-aware http-crawl-non_statics scenario override
       ansible.builtin.copy:
@@ -217,7 +218,7 @@
             service: http
             label: "Aggressive Crawl"
             remediation: true
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     # --- Engine and web UI configuration ---
     # The file is 0644 (not 0444) because service playbooks append their own
@@ -257,7 +258,7 @@
             - /logs/ssh/auth.log
           labels:
             type: syslog
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     - name: Deploy CrowdSec docker-compose.yml
       ansible.builtin.blockinfile:
@@ -368,7 +369,7 @@
           networks:
             symbios_base_services:
               external: true
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     # The placeholder stays only until the engine can issue real watcher
     # credentials; it is never a valid password.
@@ -400,7 +401,7 @@
       register: crowdsec_oidc_secret_result
       changed_when: "'created' in crowdsec_oidc_secret_result.stdout"
       no_log: true
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     - name: Make OIDC client secret readable by the web UI user
       ansible.builtin.file:
@@ -410,19 +411,19 @@
         mode: "0400"
 
     # --- LDAP and Authelia ---
-    - name: Ensure LDAP groups for CrowdSec OIDC login
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for CrowdSec OIDC login"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # The shared task reads the generated digest with a lookup. A --check run
     # never creates it, so defer this task to real runs only.
-    - name: Register OIDC client in Authelia
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Register OIDC client in Authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: CrowdSec
       when: not ansible_check_mode | bool
 
     # --- Traefik routing ---
-    - name: Deploy CrowdSec Traefik provider
+    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Deploy CrowdSec Traefik provider"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags:
         - traefik-route
@@ -442,7 +443,7 @@
       loop:
         - "{{ base_services_root }}/ssh/log"
 
-    - name: Ensure platform Docker networks exist
+    - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
       ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
 
     # Both lifecycle tasks need the real stack; --check cannot create it.
@@ -463,7 +464,7 @@
       # "unchanged" contains "changed", so match the token at the end of the line.
       changed_when: "'unchanged' not in crowdsec_watcher_result.stdout"
       no_log: true
-      notify: Restart CrowdSec stack
+      notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
       when: not ansible_check_mode | bool
 
     - name: Make LAPI password readable by the web UI user
@@ -542,7 +543,7 @@
     # symbios-after-mount.sh starts the timer post-mount (OnActiveSec then
     # fires the first poll). Only the timer is registered: the oneshot service
     # is static and can never be boot-enabled anyway.
-    - name: Register CrowdSec bouncer for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register CrowdSec bouncer for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-crowdsec-bouncer.timer
@@ -568,25 +569,25 @@
           */5 * * * * root [ -x "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" ] && "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" reconcile >/dev/null 2>&1
 
     # --- Healthcheck and state ---
-    - name: Deploy CrowdSec healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy CrowdSec healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         state_playbook: base-services/crowdsec.yml
 
   handlers:
-    - name: Restart CrowdSec stack
+    - name: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
       ansible.builtin.shell: docker compose up -d --force-recreate
       args:
         chdir: "{{ crowdsec_dir }}"
       changed_when: false
       when: not ansible_check_mode | bool
 
-    - name: Reload systemd unit definitions
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
       ansible.builtin.systemd_service:
         daemon_reload: true
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

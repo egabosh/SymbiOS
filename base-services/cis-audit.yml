@@ -40,9 +40,11 @@
 #       show report: symbios-cis-audit.sh show
 
 ---
-- name: CIS benchmark audit
+- name: "{{ l_playbookname }} - CIS benchmark audit"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "cis-audit.yml"
   tasks:
 
     - name: Check that the CIS audit script is present
@@ -69,7 +71,7 @@
           17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-cis-audit.sh ]] && symbios-cis-audit.sh run > /dev/null 2>&1
         backup: true
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "cis-audit"

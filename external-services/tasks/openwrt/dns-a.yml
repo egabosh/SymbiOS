@@ -50,11 +50,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: dns-config
+- name: "{{ l_playbookname }} - dns-config"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "dns-a.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -87,7 +88,7 @@
 
   tasks:
     # --- absent: remove the A record ----------------------------------------
-    - name: Remove the DNS A record
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the DNS A record"
       when: state == 'absent'
       block:
         - name: Delete the IPv4 address of the host section
@@ -134,14 +135,14 @@
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dns_a.yml/' ~ host_norm, 'openwrt_dns_a.yml/' ~ (host_norm | replace('_', '-')), 'openwrt_dns_a.yml/' ~ (host_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the record -------------------------------
-    - name: Configure the DNS A record
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the DNS A record"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -177,5 +178,5 @@
           when: uci_changed | default(false) | bool
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml

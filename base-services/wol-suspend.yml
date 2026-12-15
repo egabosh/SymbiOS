@@ -32,11 +32,12 @@
 #   install_mode: settings
 
 ---
-- name: power
+- name: "{{ l_playbookname }} - Configure power management"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "wol-suspend.yml"
     power_config_dir: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/power"
     power_targets_file: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/power/targets.yml"
     power_ssh_key: "/root/.ssh/id_ed25519"
@@ -179,7 +180,7 @@
           EXTRA_LOCAL_CMD_B64="{{ (item.suspend.extra_local_cmd | default('')) | b64encode }}"
           EXTRA_REMOTE_CMD_B64="{{ (item.suspend.extra_remote_cmd | default('')) | b64encode }}"
       loop: "{{ power_targets }}"
-      notify: Restart wol instances
+      notify: "HANDLER {{ l_playbookname }} - Restart wol instances"
 
     - name: List rendered live configs
       ansible.builtin.find:
@@ -218,7 +219,7 @@
           KillMode=mixed
           KillSignal=SIGTERM
           SendSIGHUP=no
-      notify: Reload systemd
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd"
 
     - name: Deploy wol-idle template unit
       ansible.builtin.copy:
@@ -243,7 +244,7 @@
           KillMode=mixed
           KillSignal=SIGTERM
           SendSIGHUP=no
-      notify: Reload systemd
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd"
 
     - name: Flush handlers for unit files
       ansible.builtin.meta: flush_handlers
@@ -303,7 +304,7 @@
         daemon_reload: false
       loop: "{{ power_enabled_instances }}"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wol-suspend"
@@ -311,11 +312,11 @@
 
   handlers:
 
-    - name: Reload systemd
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd"
       ansible.builtin.systemd:
         daemon_reload: true
 
-    - name: Restart wol instances
+    - name: "HANDLER {{ l_playbookname }} - Restart wol instances"
       ansible.builtin.systemd:
         name: "{{ item }}"
         state: restarted

@@ -34,9 +34,11 @@
 #     services: []
 #
 
-- name: Firefox setup
+- name: "{{ l_playbookname }} - Firefox setup"
   hosts: all
   gather_facts: true
+  vars:
+    l_playbookname: "firefox.yml"
   tasks:
 
     # Guard - this playbook belongs to the Pi desktop stack and declares
@@ -104,7 +106,7 @@
         mode: "0555"
       changed_when: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: firefox

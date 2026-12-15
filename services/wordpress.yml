@@ -117,10 +117,11 @@
 #     reload: docker compose -f /symbios/services/wordpress/docker-compose.yml up -d --remove-orphans
 #
 ---
-- name: wordpress
+- name: "{{ l_playbookname }} - Deploy WordPress"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "wordpress.yml"
     service_name: wordpress
     # No service_domain on purpose: WordPress runs as instances, each with
     # its own domain (see the Instances tab). A generic
@@ -269,7 +270,7 @@
       loop: "{{ wordpress_instances | default([]) }}"
       changed_when: false
 
-    - name: Write the OIDC client of each instance in Authelia
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write the OIDC client of each instance in Authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         service_name: "wordpress-{{ item.name }}"
@@ -340,7 +341,7 @@
         oidc_client_secret: "{{ lookup('file', '/symbios/services/wordpress/' ~ item.name ~ '-oidc/oidc_password') }}"
         oidc_issuer: "{{ wordpress_oidc_issuer }}"
       loop: "{{ wordpress_instances | default([]) }}"
-      notify: Restart wordpress
+      notify: "HANDLER {{ l_playbookname }} - Restart wordpress"
 
     # WP-CLI for the instances: the static export plugin can be triggered
     # and diagnosed from the host (crawl and export of a site).
@@ -379,7 +380,7 @@
         mode: '0440'
         owner: root
         group: docker
-      notify: Restart wordpress
+      notify: "HANDLER {{ l_playbookname }} - Restart wordpress"
 
     # The phpMyAdmin host of an instance: the explicit per-instance value
     # wins, otherwise it is derived from the base domain
@@ -430,7 +431,7 @@
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Resolve Traefik host access for wordpress
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for wordpress"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -514,7 +515,7 @@
     # The site itself carries no Authelia rule: the login runs in WordPress
     # (OpenID Connect) and the group check happens in the must-use plugin.
     # Only the phpMyAdmin endpoint is protected by the forward auth.
-    - name: Write Authelia access_control for WordPress phpMyAdmin domains
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for WordPress phpMyAdmin domains"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       loop: "{{ wordpress_instances | default([]) }}"
       when:
@@ -556,7 +557,7 @@
         state: absent
         backup: true
       loop: "{{ wp_acl_stale }}"
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # Bring up the database first, provision instance DBs/users, then start
     # the WordPress containers (avoids an install race on very first boot).
@@ -581,7 +582,7 @@
       changed_when: false
 
     # Deploy one HTTP healthcheck per instance (https://<domain> every 5 min)
-    - name: Deploy healthcheck for each instance
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
       vars:
         service_name: "wordpress-{{ item.name }}"
@@ -665,7 +666,7 @@
         validate: /bin/bash -n %s
 
     # Register playbook as installed in the state file
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
@@ -673,13 +674,13 @@
     # Apply the rendered compose file (up -d recreates changed containers;
     # --remove-orphans drops containers whose instances were removed from the
     # config file; their data dirs are NOT touched).
-    - name: Restart wordpress
+    - name: "HANDLER {{ l_playbookname }} - Restart wordpress"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         compose_args: up -d --remove-orphans
 
     # Restart Authelia when access_control changes
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.shell: docker compose restart
       args:
         chdir: /symbios/base-services/authelia

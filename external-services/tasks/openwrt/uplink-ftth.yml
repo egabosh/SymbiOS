@@ -21,11 +21,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: Configure Telekom FTTH PPPoE with VLAN 7
+- name: "{{ l_playbookname }} - Configure Telekom FTTH PPPoE with VLAN 7"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "uplink-ftth.yml"
     # Keep the legacy id: it keys managed.json and saved playbook vars.
     managed_id: "openwrt_internet_telekom_ftth.yml"
     managed_playbook: "openwrt_internet_telekom_ftth.yml"
@@ -68,9 +69,9 @@
         quiet: true
 
   tasks:
-    - name: Configure Telekom FTTH WAN
+    - name: "INCLUDE wan-pppoe.yml {{ l_playbookname }} - Configure Telekom FTTH WAN"
       ansible.builtin.include_tasks: wan-pppoe.yml
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

@@ -37,11 +37,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: wireguard server for br-tor
+- name: "{{ l_playbookname }} - wireguard server for br-tor"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "wireguard-tor.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     # Keep the legacy id: it keys managed.json and saved playbook vars.
@@ -308,7 +309,7 @@
         quiet: true
       when: access_internet_resolved == 'yes'
 
-    - name: Validate UCI keys and values
+    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
@@ -409,5 +410,5 @@
             or (proxy_iface_result is changed)
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

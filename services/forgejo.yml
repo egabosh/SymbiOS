@@ -66,16 +66,17 @@
 #     reload: docker compose -f /symbios/services/forgejo/docker-compose.yml up -d
 #
 ---
-- name: forgejo
+- name: "{{ l_playbookname }} - Deploy Forgejo"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "forgejo.yml"
     service_name: forgejo
     service_domain: "forgejo.{{ base_domain }}"
 
   pre_tasks:
     # Fail early if no public domain is configured yet.
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
@@ -120,7 +121,7 @@
           chown root:docker env
         backup: true
         validate: /bin/bash -n %s
-      notify: run genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
     - name: /symbios/services/forgejo/genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -128,7 +129,7 @@
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
+    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: forgejo
@@ -195,7 +196,7 @@
             symbios_services:
               external: true
         backup: true
-      notify: Restart forgejo
+      notify: "HANDLER {{ l_playbookname }} - Restart forgejo"
 
     # Hide the username/password form on the sign-in page (Forgejo 8.0 has no
     # app.ini switch for it; the password form only exists in Gitea >= 1.23 as
@@ -220,9 +221,9 @@
         group: 3000
         mode: '0640'
         backup: true
-      notify: Restart forgejo
+      notify: "HANDLER {{ l_playbookname }} - Restart forgejo"
 
-    - name: "/symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
+    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - /symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags:
         - traefik-route
@@ -233,10 +234,10 @@
     #### OIDC Authelia ####
     #######################
 
-    - name: Ensure LDAP groups for OIDC login (forgejo-users / forgejo-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (forgejo-users / forgejo-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
-    - name: Write OIDC config in authelias configuration.yml for forgejo
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for forgejo"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Forgejo"
@@ -254,7 +255,7 @@
         oidc_redirect_uris:
           - "https://forgejo.{{ base_domain }}/user/oauth2/authelia/callback"
 
-    - name: Write Authelia access_control for forgejo group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for forgejo group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -266,12 +267,12 @@
         authelia_bypass_resources:
           - '\.git(/|$)'
 
-    - name: Allow git over SSH on port 2222/tcp
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow git over SSH on port 2222/tcp"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '2222'
 
-    - name: Ensure forgejo is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure forgejo is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # The container renders app.ini on first boot and migrates the database
@@ -314,21 +315,21 @@
       when: "'authelia' not in (forgejo_auth_list.stdout | default(''))"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: run genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/forgejo
-      notify: Restart forgejo
+      notify: "HANDLER {{ l_playbookname }} - Restart forgejo"
 
-    - name: Restart forgejo
+    - name: "HANDLER {{ l_playbookname }} - Restart forgejo"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

@@ -12,9 +12,11 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: openvpn tor roam watchdog
+- name: "{{ l_playbookname }} - openvpn tor roam watchdog"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "openvpn-tor-roam-watchdog.yml"
 
   tasks:
     - name: install watchdog script and cronjob on the Tor VPN server

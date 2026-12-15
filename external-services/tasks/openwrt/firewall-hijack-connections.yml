@@ -37,11 +37,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: Hijack outgoing internet connections
+- name: "{{ l_playbookname }} - Hijack outgoing internet connections"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "firewall-hijack-connections.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     managed_id: "openwrt_firewall_hijack_connections.yml/{{ redirect_name }}"
@@ -75,7 +76,7 @@
 
   tasks:
     # --- absent: remove the redirect ----------------------------------------
-    - name: Remove the connection hijack
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the connection hijack"
       when: state == 'absent'
       block:
         - name: Delete the redirect section
@@ -105,7 +106,7 @@
           ansible.builtin.raw: /etc/init.d/firewall reload
           when: delete_result is changed
 
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml
           vars:
             managed_id: ""
@@ -113,10 +114,10 @@
               - "openwrt_firewall_hijack_connections.yml/{{ redirect_name }}"
 
     # --- present: create or update the redirect ------------------------------
-    - name: Configure the connection hijack
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Configure the connection hijack"
       when: state != 'absent'
       block:
-        - name: Set UCI values (shell-safe)
+        - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
           ansible.builtin.include_tasks: uci-set.yml
         - name: apply changes
           block:
@@ -128,5 +129,5 @@
               when: uci_changed
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml

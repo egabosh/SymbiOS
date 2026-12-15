@@ -38,9 +38,11 @@
 #   category: Notifications
 #
 
-- name: notifications
+- name: "{{ l_playbookname }} - Configure notifications"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "notifications.yml"
 
   tasks:
     # --- /usr/local/bin/notify.sh (gaboshlib hook) ---
@@ -116,7 +118,7 @@
         line: "root: {{ notify_root_mail }}, \"{{ notify_pipe }}\""
         create: true
       when: (notify_mail_active | bool or notify_matrix_active | bool) and notify_smtp_ready | bool and notify_root_mail | length > 0
-      notify: Rebuild aliases
+      notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
     - name: Route root to local mailbox and matrix pipe (no SMTP relay)
       ansible.builtin.lineinfile:
@@ -125,7 +127,7 @@
         line: "root: root, \"{{ notify_pipe }}\""
         create: true
       when: (notify_mail_active | bool or notify_matrix_active | bool) and (not notify_smtp_ready | bool or notify_root_mail | length == 0)
-      notify: Rebuild aliases
+      notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
     - name: Reset root alias to local delivery (notifications disabled)
       ansible.builtin.lineinfile:
@@ -134,15 +136,15 @@
         line: "root: root"
         create: true
       when: not notify_mail_active | bool and not notify_matrix_active | bool
-      notify: Rebuild aliases
+      notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "notifications"
         state_playbook: "base-services/notifications.yml"
 
   handlers:
-    - name: Rebuild aliases
+    - name: "HANDLER {{ l_playbookname }} - Rebuild aliases"
       ansible.builtin.command: newaliases
       changed_when: false

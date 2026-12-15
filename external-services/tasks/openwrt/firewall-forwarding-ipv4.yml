@@ -70,11 +70,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: ipv4 port forwardings
+- name: "{{ l_playbookname }} - ipv4 port forwardings"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "firewall-forwarding-ipv4.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -111,7 +112,7 @@
 
   tasks:
     # --- absent: remove the redirect ----------------------------------------
-    - name: Remove the IPv4 port forwarding
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the IPv4 port forwarding"
       when: state == 'absent'
       block:
         - name: Delete the redirect section
@@ -132,7 +133,7 @@
           when: delete_result is changed
 
         # A removal must not leave a stale entry in managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml
           vars:
             managed_id: ""
@@ -140,7 +141,7 @@
               - "openwrt_firewall_ipv4_server_portforwardings.yml/{{ redirect_name }}"
 
     # --- present: create or update the redirect -----------------------------
-    - name: Configure the IPv4 port forwarding
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the IPv4 port forwarding"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -175,5 +176,5 @@
           when: uci_changed | default(false) | bool
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml

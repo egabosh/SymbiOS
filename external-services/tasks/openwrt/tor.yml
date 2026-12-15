@@ -12,7 +12,7 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: tor infrastructure
+- name: "{{ l_playbookname }} - tor infrastructure"
   hosts: all
   gather_facts: false
 
@@ -39,10 +39,11 @@
         that: resolver_role.stdout | trim == 'resolver'
         fail_msg: "{{ inventory_hostname }} is a plain access point; run openwrt_tor.yml on the master (resolver) only."
 
-    - name: resolve LAN IPv4 for dnsmasq forwarding
+    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for dnsmasq forwarding"
       ansible.builtin.include_tasks: resolve-lan-ip.yml
 
   vars:
+    l_playbookname: "tor.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     managed_id: "openwrt_tor.yml"
@@ -372,7 +373,7 @@
       changed_when: false
 
 
-    - name: Validate UCI keys and values
+    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
@@ -603,5 +604,5 @@
             - resolver_role.stdout | trim == 'resolver'
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

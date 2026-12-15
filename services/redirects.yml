@@ -81,10 +81,11 @@
 #     - /symbios/runchecks.d/symbios-healthcheck-redirects-*.check
 #
 ---
-- name: redirects
+- name: "{{ l_playbookname }} - Configure redirects"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "redirects.yml"
     service_name: redirects
     # Instance list is managed by the WebUI (Instances tab) and stored in
     # the writable config dir, NOT in inventory.yml (which stays
@@ -110,7 +111,7 @@
         redirect_instances: "{{ (redirect_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: redirect_instances_slurp.content | default('') | length > 0
 
-    - name: Resolve Traefik host access for redirects
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for redirects"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -130,7 +131,7 @@
 
     # One healthcheck per instance: probes the domain, so a broken
     # redirect (or an unreachable target) is reported.
-    - name: Deploy healthcheck for each instance
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
       vars:
         service_name: "redirects-{{ item.name }}"
@@ -158,5 +159,5 @@
              | list }}
         _redirect_hc_stale: "{{ redirect_hc_existing.files | map(attribute='path') | difference(_redirect_hc_current) | list }}"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml

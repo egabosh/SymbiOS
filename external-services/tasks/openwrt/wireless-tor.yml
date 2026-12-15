@@ -25,11 +25,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: create WLAN over tor
+- name: "{{ l_playbookname }} - create WLAN over tor"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "wireless-tor.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     managed_id: "openwrt_wireless-tor.yml"
@@ -64,10 +65,10 @@
 
   tasks:
 
-    - name: install wireless packages
+    - name: "INCLUDE packages.yml {{ l_playbookname }} - install wireless packages"
       ansible.builtin.include_tasks: packages.yml
 
-    - name: Set UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
     - name: apply changes
       block:
@@ -80,5 +81,5 @@
           when: uci_changed
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

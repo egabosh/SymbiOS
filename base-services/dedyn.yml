@@ -46,9 +46,11 @@
 #
 
 ---
-- name: desec dyndns
+- name: "{{ l_playbookname }} - Configure deSEC DynDNS"
   hosts: all
   gather_facts: true
+  vars:
+    l_playbookname: "dedyn.yml"
   tasks:
     - name: Needed software
       ansible.builtin.apt:
@@ -108,9 +110,9 @@
           # can disable the unit deterministically (see hardening.yml).
           [Install]
           WantedBy=multi-user.target
-      notify: Reload systemd and restart GUA monitor
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd and restart GUA monitor"
 
-    - name: Register GUA monitor for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register GUA monitor for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-dedyn-monitor.service
@@ -239,7 +241,7 @@
           when: sysctl_privacy.changed
       when: ansible_facts['os_family'] == 'Debian'
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "dedyn"
@@ -250,7 +252,7 @@
     # Unit file changed: reload definitions and pick up the new monitor. A
     # running instance is restarted so script updates take effect immediately;
     # after-mount registration keeps it out of boot autostart regardless.
-    - name: Reload systemd and restart GUA monitor
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd and restart GUA monitor"
       ansible.builtin.systemd:
         name: symbios-dedyn-monitor.service
         state: restarted

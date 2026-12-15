@@ -115,10 +115,11 @@
 #     reload: docker compose -f /symbios/services/static-web/docker-compose.yml up -d
 #
 ---
-- name: static-web
+- name: "{{ l_playbookname }} - Deploy static web"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "static-web.yml"
     service_name: static-web
     # Instance list is managed by the WebUI (Instances tab) and stored in
     # the writable config dir, NOT in inventory.yml (which stays
@@ -281,9 +282,9 @@
         owner: root
         group: docker
         backup: true
-      notify: Restart static-web
+      notify: "HANDLER {{ l_playbookname }} - Restart static-web"
 
-    - name: Resolve Traefik host access for static-web
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for static-web"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -307,7 +308,7 @@
     # LDAP auth without OIDC: static content cannot start an OIDC flow, so
     # the "static-web" LDAP group is the access list and Authelia checks it while
     # handling the forward-auth request.
-    - name: Create LDAP group for static-web access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for static-web access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     - name: Write Authelia access_control for static-web group restriction
@@ -319,10 +320,10 @@
         block: "{{ lookup('template', git_root + '/services/static-web/templates/authelia-access-control.j2') }}"
         insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         backup: true
-      notify: Restart authelia
+      notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # One healthcheck per instance: probes the site URL every 5 min.
-    - name: Deploy healthcheck for each instance
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
       vars:
         service_name: "static-web-{{ item.name }}"
@@ -350,20 +351,20 @@
              | list }}
         _static_web_hc_stale: "{{ static_web_hc_existing.files | map(attribute='path') | difference(_static_web_hc_current) | list }}"
 
-    - name: Ensure static-web is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure static-web is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart static-web
+    - name: "HANDLER {{ l_playbookname }} - Restart static-web"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         # --remove-orphans: the container of a removed instance would
         # otherwise keep running.
         compose_args: up -d --force-recreate --remove-orphans
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

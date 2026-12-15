@@ -50,9 +50,11 @@
 #     restart: systemctl restart runchecks.service
 
 ---
-- name: Checks
+- name: "{{ l_playbookname }} - Checks"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "runchecks.yml"
   tasks:
     - name: Install Packages
       ansible.builtin.apt:
@@ -174,18 +176,18 @@
         name: runchecks
         enabled: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "runchecks"
         state_playbook: "base-services/runchecks.yml"
   handlers:
 
-    - name: Restart systemd
+    - name: "HANDLER {{ l_playbookname }} - Restart systemd"
       ansible.builtin.shell: systemctl daemon-reload
-      notify: Restart runchecks
+      notify: "HANDLER {{ l_playbookname }} - Restart runchecks"
 
-    - name: Restart runchecks
+    - name: "HANDLER {{ l_playbookname }} - Restart runchecks"
       ansible.builtin.service:
         name: runchecks
         state: restarted

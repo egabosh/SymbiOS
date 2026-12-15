@@ -82,10 +82,11 @@
 #
 
 ---
-- name: samba
+- name: "{{ l_playbookname }} - Deploy Samba"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "samba.yml"
     service_name: samba
     # Shared media root exported read-write to every media group member.
     # Inside the container it is always /smb-share.
@@ -157,7 +158,7 @@
     # The media group already exists (base-services/media.yml); this only
     # re-asserts it idempotently so the playbook also works on hosts where
     # the media layout was created manually.
-    - name: Create LDAP group {{ samba_share_ldap_group }} for Samba access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ samba_share_ldap_group }} for Samba access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
       vars:
         service_name: samba
@@ -167,7 +168,7 @@
     # Only private (local) networks may reach the share. One rule per range
     # (UFW rules are single-source); fc00::/7 covers IPv6 ULA clients, so
     # both stacks stay covered by the same list as smb.conf hosts allow.
-    - name: Allow Samba port 445 from local networks only
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Samba port 445 from local networks only"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '445'
@@ -369,7 +370,7 @@
       notify:
       - Restart samba
 
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: samba
@@ -380,12 +381,12 @@
         chdir: /symbios/services/samba
       changed_when: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart samba
+    - name: "HANDLER {{ l_playbookname }} - Restart samba"
       ansible.builtin.shell: |
         if docker compose build --pull --no-cache --force-rm
         then

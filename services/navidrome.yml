@@ -61,10 +61,11 @@
 #     reload: docker compose -f /symbios/services/navidrome/docker-compose.yml up -d
 #
 ---
-- name: navidrome
+- name: "{{ l_playbookname }} - Deploy Navidrome"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "navidrome.yml"
     service_name: navidrome
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Standard media library (see mediapaths.md). Mounted at /music
@@ -104,7 +105,7 @@
         owner: root
         group: docker
         backup: true
-      notify: Restart navidrome
+      notify: "HANDLER {{ l_playbookname }} - Restart navidrome"
 
     # /symbios/services/navidrome/navidrome-passwd.sh (local/API password).
     # Browser SSO via Authelia is unaffected (Remote-User header wins), but
@@ -198,7 +199,7 @@
     # The /rest/* router below bypasses Authelia for Subsonic clients and stays
     # internet-reachable in every mode; only the browser router follows the
     # configured host access mode.
-    - name: Resolve Traefik host access for navidrome
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for navidrome"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -255,10 +256,10 @@
                     - url: "http://navidrome:4533"
         backup: true
 
-    - name: Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
-    - name: Write Authelia access_control for navidrome group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for navidrome group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_policy: one_factor
@@ -267,20 +268,20 @@
           - - "group:navidrome-admins"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Ensure navidrome is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure navidrome is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart navidrome
+    - name: "HANDLER {{ l_playbookname }} - Restart navidrome"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

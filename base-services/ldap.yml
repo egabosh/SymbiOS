@@ -44,11 +44,12 @@
 #     restart: docker compose -f /symbios/base-services/ldap/docker-compose.yml restart
 
 ---
-- name: ldap
+- name: "{{ l_playbookname }} - Configure OpenLDAP"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "ldap.yml"
     service_name: "ldap"
     docker_path: "{{ base_services_root }}/{{ service_name }}"
 
@@ -473,7 +474,7 @@
               external: true
 
         backup: true        
-      notify: Restart ldap
+      notify: "HANDLER {{ l_playbookname }} - Restart ldap"
 
     # Extract LDAP readuser password from env.openldap for nslcd config
     - name: Get LDAP readuser password from file
@@ -831,7 +832,7 @@
         mode: '0755'
         validate: /bin/bash -n %s
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "ldap"
@@ -839,7 +840,7 @@
   handlers:
 
     # Rebuild and restart LDAP container
-    - name: Restart ldap
+    - name: "HANDLER {{ l_playbookname }} - Restart ldap"
       ansible.builtin.shell: docker compose down 2>/dev/null; docker compose up -d --build
       args:
         chdir: "{{ docker_path }}"

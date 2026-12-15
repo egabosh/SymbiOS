@@ -47,10 +47,11 @@
 #       command: docker logs matrix-notify-runner --tail=100
 #
 
-- name: matrix-client
+- name: "{{ l_playbookname }} - Configure Matrix client"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "matrix-client.yml"
     matrix_client_dir: "{{ base_services_root }}/matrix-client"
     matrix_client_fifo: /usr/local/share/matrix-room-notify.fifo
     matrix_client_device: "symbios-notify-{{ inventory_hostname | regex_replace('[^A-Za-z0-9._=-]', '-') }}"
@@ -60,7 +61,7 @@
       - matrix_token
 
   pre_tasks:
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -348,14 +349,14 @@
         state: absent
       when: not matrix_client_active | bool
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "matrix-client"
         state_playbook: "base-services/matrix-client.yml"
 
   handlers:
-    - name: Restart matrix-notify
+    - name: "HANDLER {{ l_playbookname }} - Restart matrix-notify"
       ansible.builtin.shell: docker compose -p matrix-notify -f {{ matrix_client_dir }}/docker-compose.yml up -d
       args:
         chdir: "{{ matrix_client_dir }}"

@@ -101,11 +101,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: wireguard client for br-lan
+- name: "{{ l_playbookname }} - wireguard client for br-lan"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "openwrt_wireguard-lan-client.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -312,7 +313,7 @@
 
   tasks:
     # --- absent: remove peer and DNS/DHCP record ----------------------------
-    - name: Remove the WireGuard LAN client
+    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the WireGuard LAN client"
       when: state == 'absent'
       block:
         # Read before deletion: the dnsmasq override is keyed by name+address
@@ -346,7 +347,7 @@
           register: delete_result
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: Remove the AAAA override of the client
+        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the AAAA override of the client"
           ansible.builtin.include_tasks: tasks/openwrt/dns-aaaa-override.yml
           vars:
             dns_aaaa_override_name: "wglan-{{ client_name | replace('_', '-') }}.lan"
@@ -371,7 +372,7 @@
           ansible.builtin.debug:
             msg: "Removed client {{ client_name }}. The key files in /etc/wg_lan/{{ client_name }}_* are kept - delete them manually if the peer must not come back with the same identity."
 
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: _managed-state.yml
           vars:
             managed_id: ""
@@ -379,7 +380,7 @@
               - "openwrt_wireguard-lan-client.yml/{{ client_name }}"
 
     # --- present: create or update the peer ---------------------------------
-    - name: Configure the WireGuard LAN client
+    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the WireGuard LAN client"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -423,7 +424,7 @@
 
         # The effective AAAA answer is a dnsmasq address list entry; option
         # ip6 alone is only metadata on OpenWrt 25.12.
-        - name: Ensure the AAAA override of the client
+        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the AAAA override of the client"
           ansible.builtin.include_tasks: tasks/openwrt/dns-aaaa-override.yml
           vars:
             dns_aaaa_override_name: "wglan-{{ client_name | replace('_', '-') }}.lan"
@@ -518,5 +519,5 @@
             - "ifup wg_lan"
           when: key_result is changed or (uci_changed | default(false) | bool)
 
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: _managed-state.yml

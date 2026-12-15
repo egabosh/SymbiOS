@@ -10,11 +10,12 @@
 #   healthcheck:
 #     command: rocminfo 2>/dev/null | grep -q "Agent" && echo ok || exit 1
 ---
-- name: Install and update AMD ROCm
+- name: "{{ l_playbookname }} - Install and update AMD ROCm"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "radeon-rocm.yml"
     amdgpu_url: >-
       {{ 
         'https://repo.radeon.com/amdgpu-install/latest/ubuntu/noble/' ~

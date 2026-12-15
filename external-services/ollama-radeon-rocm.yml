@@ -10,12 +10,13 @@
 #   healthcheck:
 #     command: systemctl is-active ollama
 ---
-- name: Install and configure Ollama with AMD ROCm
+- name: "{{ l_playbookname }} - Install and configure Ollama with AMD ROCm"
   hosts: all
   gather_facts: false
   become: true
 
   vars:
+    l_playbookname: "ollama-radeon-rocm.yml"
     ollama_install_prefix: "/usr"
     ollama_user: "ollama"
     ollama_group: "ollama"
@@ -228,10 +229,10 @@
         rule: allow
         port: "11434"
         proto: tcp
-      notify: reload ufw
+      notify: "HANDLER {{ l_playbookname }} - reload ufw"
 
 
   handlers:
-    - name: reload ufw
+    - name: "HANDLER {{ l_playbookname }} - reload ufw"
       ansible.builtin.command: ufw reload
 

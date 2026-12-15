@@ -71,11 +71,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: firewall-config Control outgoing traffic - forwarded to the internet (src=lan; dest=wan)
+- name: "{{ l_playbookname }} - firewall-config Control outgoing traffic - forwarded to the internet (src=lan; dest=wan)"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "firewall-allow-internet.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -113,7 +114,7 @@
 
   tasks:
     # --- absent: remove the rule ----------------------------------------
-    - name: Remove the allow rule
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
       when: state == 'absent'
       block:
         - name: Delete the rule section
@@ -134,7 +135,7 @@
           when: delete_result is changed
 
         # A removal must not leave a stale entry in managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml
           vars:
             managed_id: ""
@@ -142,7 +143,7 @@
               - "openwrt_firewall_allow_internet.yml/{{ rule_name }}"
 
     # --- present: create or update the rule -----------------------------
-    - name: Configure the allow rule
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -178,5 +179,5 @@
           when: uci_changed | default(false) | bool
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: ../../_managed-state.yml

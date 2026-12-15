@@ -70,10 +70,11 @@
 #     reload: docker compose -f /symbios/services/paperless/docker-compose.yml up -d
 #
 ---
-- name: paperless
+- name: "{{ l_playbookname }} - Deploy Paperless-ngx"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "paperless.yml"
     service_name: paperless
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Document archive (see mediapaths.md). Paperless owns and writes this
@@ -87,7 +88,7 @@
       - ai_apikey
 
   pre_tasks:
-    - name: Resolve secrets from the central store
+    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
 
   tasks:
@@ -120,7 +121,7 @@
           chown root:docker docker-compose.env
         backup: true
         validate: /bin/bash -n %s
-      notify: run genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
     - name: /symbios/services/paperless/genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -128,7 +129,7 @@
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
+    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: paperless
@@ -247,7 +248,7 @@
               external: true
 
         backup: true
-      notify: Restart paperless
+      notify: "HANDLER {{ l_playbookname }} - Restart paperless"
 
     - name: Start paperless
       ansible.builtin.shell: docker compose up -d
@@ -283,14 +284,14 @@
         group: "{{ media_gid | default(31000) }}"
         mode: '2770'
 
-    - name: Traefik provider snippet for paperless
+    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for paperless"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags:
         - traefik-route
       vars:
         traefik_backend_url: "http://paperless:8000"
 
-    - name: Ensure LDAP groups for OIDC login (paperless-users / paperless-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (paperless-users / paperless-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # Redirect URI must match the django-allauth callback path; the old
@@ -300,7 +301,7 @@
     # Since Authelia v4.39 the ID token only carries spec-required claims;
     # allauth reads the user from it, so the id_token policy restores
     # email/preferred_username/name (same as matrix/forgejo).
-    - name: Write OIDC config in authelias configuration.yml for paperless
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for paperless"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Paperless"
@@ -309,7 +310,7 @@
           - "https://paperless.{{ base_domain }}/accounts/oidc/authelia/login/callback/"
         oidc_token_endpoint_auth_method: "client_secret_basic"
 
-    - name: Write Authelia access_control for paperless group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for paperless group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -340,23 +341,23 @@
         group: root
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: run genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/paperless
-      notify: Restart paperless
+      notify: "HANDLER {{ l_playbookname }} - Restart paperless"
 
-    - name: Restart paperless
+    - name: "HANDLER {{ l_playbookname }} - Restart paperless"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 
 

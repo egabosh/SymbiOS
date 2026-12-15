@@ -15,7 +15,7 @@
 #     __playbook__: Install/Update
 #     show_api_key: "test -r /etc/llama-server/api-key && sed -n 's/^LLAMA_API_KEY=//p' /etc/llama-server/api-key || echo 'No API key found at /etc/llama-server/api-key on this host'"
 ---
-- name: Setup & Update llama.cpp CPU coder server with model
+- name: "{{ l_playbookname }} - Setup & Update llama.cpp CPU coder server with model"
   hosts: all
   gather_facts: false
 
@@ -23,6 +23,7 @@
     TMPDIR: /opt/tmp
 
   vars:
+    l_playbookname: "llamacpp-cpu-coder.yml"
     llama_user: "llama"
     # Own checkout and build dir: the ROCm playbook rebuilds /opt/llama.cpp
     # with `rm -rf build/` and would wipe a CPU build living there.
@@ -158,7 +159,7 @@
       register: build_result
       changed_when: build_result.rc == 0
       when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
-      notify: Restart llama-coder
+      notify: "HANDLER {{ l_playbookname }} - Restart llama-coder"
 
     - name: Check for existing GGUF model
       ansible.builtin.stat:
@@ -312,7 +313,7 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Restart llama-coder
+      notify: "HANDLER {{ l_playbookname }} - Restart llama-coder"
 
     - name: Enable and start service
       ansible.builtin.systemd:
@@ -326,14 +327,14 @@
         rule: allow
         port: "{{ server_port }}"
         proto: tcp
-      notify: reload ufw
+      notify: "HANDLER {{ l_playbookname }} - reload ufw"
 
   handlers:
 
-    - name: reload ufw
+    - name: "HANDLER {{ l_playbookname }} - reload ufw"
       ansible.builtin.command: ufw reload
 
-    - name: Restart llama-coder
+    - name: "HANDLER {{ l_playbookname }} - Restart llama-coder"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         state: restarted

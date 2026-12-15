@@ -63,11 +63,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: OpenWrt basics - foundation for all other playbooks
+- name: "{{ l_playbookname }} - OpenWrt basics - foundation for all other playbooks"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "basics.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence). Required
     # parameters (ip, ip6, mask, upstream_dns) have no default on
@@ -809,7 +810,7 @@
       # the substring "changed" and would always test true otherwise
       changed_when: "ula_cleanup_result.stdout | trim == 'changed'"
 
-    - name: Validate UCI keys and values
+    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: uci-validate.yml
 
     # Older revisions appended the loopback address even though the zone
@@ -920,5 +921,5 @@
         - resolver_role.stdout | trim == 'resolver'
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

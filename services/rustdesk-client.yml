@@ -55,11 +55,12 @@
 #     show_version: dpkg-query -W -f '${Version}' rustdesk
 #
 ---
-- name: rustdesk-client setup
+- name: "{{ l_playbookname }} - rustdesk-client setup"
   hosts: all
   gather_facts: true
 
   vars:
+    l_playbookname: "rustdesk-client.yml"
     service_name: rustdesk-client
     service_domain: "rustdesk.{{ base_domain }}"
     rustdesk_client_version: "latest"
@@ -169,7 +170,7 @@
           relay-server = '{{ service_domain }}'
           custom-rendezvous-server = '{{ service_domain }}'
           custom-relay-server = '{{ service_domain }}'
-      notify: Restart rustdesk service
+      notify: "HANDLER {{ l_playbookname }} - Restart rustdesk service"
 
     - name: Check rustdesk service unit
       ansible.builtin.command: systemctl cat rustdesk.service
@@ -188,7 +189,7 @@
       when: rustdesk_client_unit.rc == 0
 
     # The registry file is what rc.local reads after mounting /symbios.
-    - name: Register rustdesk service for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register rustdesk service for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: rustdesk.service
@@ -218,12 +219,12 @@
         backup: true
         validate: /bin/bash -n %s
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart rustdesk service
+    - name: "HANDLER {{ l_playbookname }} - Restart rustdesk service"
       ansible.builtin.systemd:
         name: rustdesk.service
         state: restarted

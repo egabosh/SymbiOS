@@ -70,10 +70,11 @@
 #     reload: docker compose -f /symbios/services/turn/docker-compose.yml up -d
 #
 ---
-- name: turn
+- name: "{{ l_playbookname }} - Deploy TURN server"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "turn.yml"
     service_name: turn
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Relay port range that coturn uses to allocate media relays
@@ -125,29 +126,29 @@
           </html>
 
     # Firewall rules: STUN/TURN control ports plus the relay range
-    - name: Allow port 3478/tcp (STUN/TURN)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 3478/tcp (STUN/TURN)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '3478'
 
-    - name: Allow port 3478/udp (STUN/TURN)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 3478/udp (STUN/TURN)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '3478'
         ufw_proto: udp
 
-    - name: Allow port 5349/tcp (TURNS)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 5349/tcp (TURNS)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '5349'
 
-    - name: Allow port 5349/udp (TURNS)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 5349/udp (TURNS)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '5349'
         ufw_proto: udp
 
-    - name: Allow relay port range {{ turn_min_port }}-{{ turn_max_port }}/udp
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow relay port range {{ turn_min_port }}-{{ turn_max_port }}/udp"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: "{{ turn_min_port }}:{{ turn_max_port }}"
@@ -396,12 +397,12 @@
             symbios_services:
               external: true
         backup: true
-      notify: Restart turn
+      notify: "HANDLER {{ l_playbookname }} - Restart turn"
 
     # Resolve the configured mode for validation. The ACME-only router below
     # deliberately stays open: external TURN clients depend on its certificate
     # and never reach the HTTP backend.
-    - name: Resolve Traefik host access for turn
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for turn"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -438,7 +439,7 @@
                     - url: "http://{{ service_name }}--ssl:80"
         backup: true
 
-    - name: Ensure turn is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure turn is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # The certificate can only be fetched once the Traefik router above exists
@@ -451,16 +452,16 @@
       poll: 10
       no_log: true
 
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: turn
         check_desc: "Verifies that the turn (coturn) container is running. A missing container marks the check as failed."
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart turn
+    - name: "HANDLER {{ l_playbookname }} - Restart turn"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml

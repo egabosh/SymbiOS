@@ -85,10 +85,11 @@
 #     show_admin_pw: cat /symbios/services/mailcow/.adminpw
 #
 ---
-- name: mailcow
+- name: "{{ l_playbookname }} - Deploy Mailcow"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "mailcow.yml"
     service_name: mailcow
     service_domain: "mail.{{ base_domain }}"
     mailcow_root: "{{ services_root }}/mailcow"
@@ -162,7 +163,7 @@
 
   pre_tasks:
     # Fail early if no public domain is configured yet.
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
@@ -186,7 +187,7 @@
         umask: '022'
         dest: "{{ mailcow_root }}"
         update: false
-      notify: Restart mailcow
+      notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Admin password helper: hashes a fresh random password with doveadm and
     # (re)creates the 'admin' user in the mailcow database. Only executed on
@@ -332,7 +333,7 @@
       # Compose recreates the network when they change, which drops the
       # static IPAM assignments of the running containers - recreate the
       # stack so the addresses from docker-compose.yml are applied again.
-      notify: Restart mailcow
+      notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Docker Compose reads the project configuration from .env.
     - name: Symlink .env to mailcow.conf
@@ -401,7 +402,7 @@
             server-cert-file: "/etc/unbound/unbound_server.pem"
             control-key-file: "/etc/unbound/unbound_control.key"
             control-cert-file: "/etc/unbound/unbound_control.pem"
-      notify: Restart unbound
+      notify: "HANDLER {{ l_playbookname }} - Restart unbound"
 
     # Bind-mount backing directories for the upstream named volumes.
     # Created as root (like the docker daemon would for named volumes);
@@ -432,7 +433,7 @@
         mode: '0440'
         owner: root
         group: docker
-      notify: Restart mailcow
+      notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Autodiscovery/autoconfig document root
     - name: Create autoconfig htdocs directory
@@ -481,7 +482,7 @@
 
     # Traefik file-provider for the mailcow Web UI. Mailcow manages its
     # own users and runs its own login; there is no Authelia forward-auth.
-    - name: Resolve Traefik host access for mailcow
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for mailcow"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -629,7 +630,7 @@
       # Compose reports present and past tense depending on version and TTY;
       # either means containers or networks were actually touched.
       changed_when: mailcow_start.stdout is search('Creating|Created|Recreating|Recreated|Starting|Started|Removing|Removed')
-      notify: Restart mailcow
+      notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # The admin password helper needs a working dovecot + mysql container.
     - name: Wait for mailcow dovecot container to be running
@@ -655,7 +656,7 @@
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-mailcow-tls.sh"
       register: mailcow_tls
       changed_when: "'mailcow-tls-changed' in mailcow_tls.stdout"
-      notify: Restart mailcow TLS services
+      notify: "HANDLER {{ l_playbookname }} - Restart mailcow TLS services"
 
     # First-run only: create/reset the 'admin' mailcow account.
     - name: Generate mailcow admin password (first run only)
@@ -667,27 +668,27 @@
 
     # Firewall rules for inbound mail. Ports 143/995/110 (plain IMAP/POP) are
     # kept closed by default; modern clients use 993/465/587 with TLS.
-    - name: Allow SMTP (tcp 25)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTP (tcp 25)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '25'
 
-    - name: Allow SMTPS (tcp 465)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTPS (tcp 465)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '465'
 
-    - name: Allow Submission (tcp 587)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Submission (tcp 587)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '587'
 
-    - name: Allow IMAPS (tcp 993)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow IMAPS (tcp 993)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '993'
 
-    - name: Allow Sieve (tcp 4190)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Sieve (tcp 4190)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '4190'
@@ -702,7 +703,7 @@
     # blocks are removed by marker on uninstall
     # (docs.uninstall.crowdsec_sources), so no Mailcow trace survives there.
 
-    - name: Register Mailcow log sources with CrowdSec
+    - name: "INCLUDE crowdsec-source.yml {{ l_playbookname }} - Register Mailcow log sources with CrowdSec"
       ansible.builtin.include_tasks: ../shared-tasks/crowdsec-source.yml
       vars:
         crowdsec_source_name: mailcow
@@ -767,7 +768,7 @@
       notify:
       - Reload systemd unit definitions
 
-    - name: Register Mailcow log forwarder for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register Mailcow log forwarder for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-mailcow-log-forward.service
@@ -793,7 +794,7 @@
 
     # Autoupdate module: run mailcow's update.sh, then sync the Traefik
     # certificates into mailcow and restart the mail services that read them.
-    - name: Deploy autoupdate script
+    - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
       ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_mode: '0550'
@@ -891,7 +892,7 @@
     # mailcow pins container_name, so these names are stable across recreates.
     # getent hosts returns only the AAAA record when IPv6 is enabled; ahosts
     # lists both families so the static IPv4 alias stays verifiable.
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         check_desc: "Verifies unbound's static IP, nginx's name resolution and TLS (certificate + version) on IMAPS, SMTPS and submission."
@@ -899,22 +900,22 @@
         check_error: "Healthcheck failed for mailcow: DNS, or TLS on IMAPS 993 / SMTPS 465 / submission 587 broken (certificate or version; WebUI Restart recreates the stack)"
 
     # Register playbook as installed in the state file
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Restart mailcow
+    - name: "HANDLER {{ l_playbookname }} - Restart mailcow"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart unbound
+    - name: "HANDLER {{ l_playbookname }} - Restart unbound"
       ansible.builtin.shell: docker restart $(docker ps -qaf name=unbound-mailcow)
       changed_when: false
 
     # Postfix appends data/conf/postfix/extra.cf to main.cf at container start
     # and Dovecot reads extra.conf at start, so a restart is required for a
     # TLS policy change to take effect.
-    - name: Restart mailcow TLS services
+    - name: "HANDLER {{ l_playbookname }} - Restart mailcow TLS services"
       ansible.builtin.shell: |
         for f_name in postfix-mailcow dovecot-mailcow
         do
@@ -929,12 +930,12 @@
       changed_when: false
 
     # The forwarder unit is deployed above; reload so systemd sees it.
-    - name: Reload systemd unit definitions
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
       ansible.builtin.systemd_service:
         daemon_reload: true
 
     # Notified by shared-tasks/crowdsec-source.yml when an acquisition or
     # mount block actually changed (the engine reads acquis.yaml at start
     # only). Skipped silently on hosts without the CrowdSec stack.
-    - name: Restart CrowdSec stack
+    - name: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
       ansible.builtin.include_tasks: ../shared-tasks/crowdsec-restart.yml

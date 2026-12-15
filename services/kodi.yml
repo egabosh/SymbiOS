@@ -248,10 +248,11 @@
 #
 ---
 
-- name: kodi
+- name: "{{ l_playbookname }} - Deploy Kodi"
   hosts: all
   gather_facts: true
   vars:
+    l_playbookname: "kodi.yml"
     service_name: kodi
     service_domain: "kodi.{{ base_domain }}"
     # Options are managed by the WebUI (Kodi Options tab) and stored in the
@@ -2272,12 +2273,12 @@
         - kodi-standalone.service
         - switch-kodi-desk.service
 
-    - name: Register kodi-standalone for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register kodi-standalone for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: kodi-standalone.service
 
-    - name: Register switch-kodi-desk for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register switch-kodi-desk for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: switch-kodi-desk.service
@@ -2436,7 +2437,7 @@
 
     # Kodi Remote (JSON-RPC web server) on 8081: direct access LAN-only, the
     # global route runs through Authelia/Traefik below.
-    - name: Allow Kodi remote port 8081 from all IPv4/IPv6 private networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Kodi remote port 8081 from all IPv4/IPv6 private networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8081'
@@ -2449,7 +2450,7 @@
 
     # JSON-RPC WebSocket on 9090 (the TCP API port): Home Assistant subscribes
     # to player events over it; without it, media state changes never reach HA.
-    - name: Allow Kodi websocket port 9090 from all IPv4/IPv6 private networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Kodi websocket port 9090 from all IPv4/IPv6 private networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '9090'
@@ -2464,7 +2465,7 @@
     # host service, so the traefik network gateway reaches it; containers on
     # this host cannot resolve host.containers.internal). Traefik watches the
     # providers directory, so no reload is required.
-    - name: /symbios/base-services/traefik/providers/kodi.yml Routing Configuration
+    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - /symbios/base-services/traefik/providers/kodi.yml Routing Configuration"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags:
         - traefik-route
@@ -2472,11 +2473,11 @@
         traefik_backend_url: "http://{{ traefik_network_gateway }}:8081"
 
     # Create LDAP group for kodi access control (forward-auth)
-    - name: Create LDAP group for kodi access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodi access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for the kodi group restriction
-    - name: Write Authelia access_control for kodi group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodi group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -2535,11 +2536,11 @@
           fi
 
     # Register playbook as installed in the state file
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     # Restart Authelia when the access_control block changes
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

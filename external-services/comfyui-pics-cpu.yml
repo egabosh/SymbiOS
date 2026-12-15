@@ -10,11 +10,12 @@
 #   healthcheck:
 #     command: systemctl is-active comfyui
 ---
-- name: Install ComfyUI (CPU) on ai.lan
+- name: "{{ l_playbookname }} - Install ComfyUI (CPU) on ai.lan"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "comfyui-pics-cpu.yml"
     comfyui_user: llama
     comfyui_dir: /opt/comfyui
     comfyui_port: 8188
@@ -158,7 +159,7 @@
 
           [Install]
           WantedBy=multi-user.target
-      notify: Restart ComfyUI
+      notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
     - name: Enable ComfyUI
       ansible.builtin.systemd:
@@ -236,7 +237,7 @@
               }
             }
           }
-      notify: Restart ComfyUI
+      notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
     - name: Set ownership on ComfyUI directory
       ansible.builtin.file:
@@ -252,7 +253,7 @@
       changed_when: false
 
   handlers:
-    - name: Restart ComfyUI
+    - name: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
       ansible.builtin.systemd:
         name: comfyui
         state: restarted

@@ -57,11 +57,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: dhcp hosts
+- name: "{{ l_playbookname }} - dhcp hosts"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "openwrt_dhcp-hosts.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     state: "present"
@@ -104,7 +105,7 @@
 
   tasks:
     # --- absent: remove the lease -------------------------------------------
-    - name: Remove the DHCP static host
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the DHCP static host"
       when: state == 'absent'
       block:
         - name: Delete the host section
@@ -139,14 +140,14 @@
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: _managed-state.yml
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dhcp-hosts.yml/' ~ host_norm, 'openwrt_dhcp-hosts.yml/' ~ (host_norm | replace('_', '-')), 'openwrt_dhcp-hosts.yml/' ~ (host_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the lease --------------------------------
-    - name: Configure the DHCP static host
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the DHCP static host"
       when: state != 'absent'
       block:
         - name: Set the uci values if needed
@@ -183,5 +184,5 @@
           when: uci_changed | default(false) | bool
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: Record managed state
+        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: _managed-state.yml

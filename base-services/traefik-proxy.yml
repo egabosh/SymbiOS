@@ -35,11 +35,12 @@
 #   install_mode: settings
 
 ---
-- name: traefik-proxy
+- name: "{{ l_playbookname }} - Configure Traefik dynamic proxy"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "traefik-proxy.yml"
     traefik_providers_dir: "{{ base_services_root }}/traefik/providers"
     traefik_proxy_data: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/traefik/forwards.yml"
     traefik_proxy_reserved:
@@ -49,7 +50,7 @@
       - authelia
 
   pre_tasks:
-    - name: Fail if base_domain is not configured
+    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
@@ -133,7 +134,7 @@
 
     # Network exposure follows the global access default; the forward's own
     # access choice stays about authentication (open/local/authelia).
-    - name: Resolve Traefik host access for proxy forwards
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for proxy forwards"
       tags:
         - traefik-route
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
@@ -197,7 +198,7 @@
       when: item.path | basename | regex_replace('^proxy-(.*)\.yml$', '\\1') not in traefik_proxy_active
       loop: "{{ traefik_proxy_files.files }}"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "traefik-proxy"

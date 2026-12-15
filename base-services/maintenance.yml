@@ -45,10 +45,11 @@
 #     run now: symbios-maintenance.sh
 
 ---
-- name: Maintenance window
+- name: "{{ l_playbookname }} - Maintenance window"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "maintenance.yml"
     # The inventory key is always present on managed hosts; the default only
     # keeps older checkouts (and --check runs against them) renderable.
     f_maint_time: "{{ maintenance_time | default('00:05') }}"
@@ -81,7 +82,7 @@
           {{ f_maint_minute }} {{ f_maint_hour }} * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-maintenance.sh ]] && symbios-cron-run.sh symbios-maintenance.sh
         backup: true
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "maintenance"

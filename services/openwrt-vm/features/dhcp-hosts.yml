@@ -1,9 +1,10 @@
 ---
-- name: dhcp hosts
+- name: "{{ l_playbookname }} - dhcp hosts"
   hosts: all
   gather_facts: false
  
   vars:
+    l_playbookname: "dhcp-hosts.yml"
     network: "{{ 'tor' if ip.startswith('192.168.142.') else ('iot' if ip.startswith('192.168.143.') else 'lan') }}"
     uci_vars:
       - { key: "dhcp.host_{{ host }}",  value: "host" }

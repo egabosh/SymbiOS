@@ -21,11 +21,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: Configure Telekom VDSL PPPoE
+- name: "{{ l_playbookname }} - Configure Telekom VDSL PPPoE"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "uplink-vdsl.yml"
     # Keep the legacy id: it keys managed.json and saved playbook vars.
     managed_id: "openwrt_internet_telekom_vdsl.yml"
     managed_playbook: "openwrt_internet_telekom_vdsl.yml"
@@ -51,9 +52,9 @@
         quiet: true
 
   tasks:
-    - name: Configure Telekom VDSL WAN
+    - name: "INCLUDE wan-pppoe.yml {{ l_playbookname }} - Configure Telekom VDSL WAN"
       ansible.builtin.include_tasks: wan-pppoe.yml
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

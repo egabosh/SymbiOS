@@ -58,10 +58,11 @@
 #   category: Directory / Storage
 #
 ---
-- name: media
+- name: "{{ l_playbookname }} - Configure shared media directories"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "media.yml"
     service_name: media
     media_gid_number: "{{ media_gid | default(31000) }}"
     media_dirs_ro:
@@ -187,7 +188,7 @@
       loop: "{{ media_dirs_rw }}"
       changed_when: false
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "media"

@@ -35,9 +35,11 @@
 #       command: tail -F /var/log/syslog | grep autoupdate
 
 ---
-- name: Autoupdate
+- name: "{{ l_playbookname }} - Autoupdate"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "autoupdate.yml"
   tasks:
 
     - name: Create updates dir /usr/local/sbin/autoupdate.d
@@ -59,7 +61,7 @@
     # Scheduling lives in base-services/maintenance.yml: the single cron job
     # calls symbios-maintenance.sh, which runs backup.sh before this dispatcher.
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "autoupdate"

@@ -70,10 +70,11 @@
 #     reload: docker compose -f /symbios/services/matrix/docker-compose.yml up -d
 #
 ---
-- name: matrix
+- name: "{{ l_playbookname }} - Deploy Matrix"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "matrix.yml"
     service_name: matrix
     service_domain: "matrix.{{ base_domain }}"
     # Stable identifier of the Authelia provider in MAS (must be a valid
@@ -360,7 +361,7 @@
           allow_public_rooms_over_federation: False
           allow_guest_access: False
         backup: true
-      notify: Restart matrix
+      notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
     - name: Create Matrix Group
       ansible.builtin.group:
@@ -469,7 +470,7 @@
           fi
         backup: true
         validate: /bin/bash -n %s
-      notify: run genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
     - name: /symbios/services/matrix/genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -477,13 +478,13 @@
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
+    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: matrix
 
     # Bind the generated env files to the central store (see nextcloud.yml).
-    - name: Bind generated env files to the secret store
+    - name: "INCLUDE secret-env.yml {{ l_playbookname }} - Bind generated env files to the secret store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-env.yml
       vars:
         secret_env_notify:
@@ -567,7 +568,7 @@
             }
           }
         backup: true
-      notify: Restart matrix
+      notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
     - name: Create /symbios/services/matrix/well-known dir
       ansible.builtin.file:
@@ -793,11 +794,11 @@
               external: true
 
         backup: true
-      notify: Restart matrix
+      notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
     # Federation, Synapse and MAS auth hosts stay reachable from the internet
     # in every mode; only the browser/admin hosts follow the host access mode.
-    - name: Resolve Traefik host access for matrix
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for matrix"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -904,7 +905,7 @@
     #### OIDC Authelia   ####
     ##########################
 
-    - name: Ensure LDAP groups for OIDC login (matrix-users / matrix-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (matrix-users / matrix-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # Technical accounts (bots, scripts, monitoring) cannot complete the
@@ -917,7 +918,7 @@
       changed_when: false
       failed_when: false
 
-    - name: Write OIDC config in authelias configuration.yml for matrix
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for matrix"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Matrix"
@@ -931,14 +932,14 @@
 
     # Access control for Matrix web UIs (Element + admin panel)
     # Note: matrix and matrix-synapse routers stay unprotected for federation + OIDC callback
-    - name: Write Authelia access_control for matrix-admin group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-admin group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:matrix-users"
           - "group:matrix-admins"
 
-    - name: Write Authelia access_control for matrix-web group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-web group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         service_name: matrix-web
@@ -1112,22 +1113,22 @@
         job: "[ -x \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" ] && \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" monthly >/symbios/services/matrix/purge.log 2>&1"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: run genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/matrix
-      notify: Restart matrix
+      notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
-    - name: Restart matrix
+    - name: "HANDLER {{ l_playbookname }} - Restart matrix"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

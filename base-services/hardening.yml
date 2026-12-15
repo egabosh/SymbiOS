@@ -39,9 +39,11 @@
 #   actions:
 
 ---
-- name: Basic Debian Linux Hardening
+- name: "{{ l_playbookname }} - Basic Debian Linux Hardening"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "hardening.yml"
   tasks:
 
     - name: check if we are in an container env by existing systemd
@@ -193,7 +195,7 @@
     # The unit config lives on the rootfs, but its log target is below
     # /symbios, so it must not be boot-enabled: symbios-after-mount.sh starts
     # every unit registered here once the volume is mounted.
-    - name: Register sshd log forwarder for after-mount start
+    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register sshd log forwarder for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-ssh-log-forward.service
@@ -201,7 +203,7 @@
 
     # rsyslog no longer writes /var/log/sshd.log (see basics.yml); the old
     # file and its rotations are auth history on the rootfs, so drop them.
-    - name: Remove legacy sshd logs from the root filesystem
+    - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy sshd logs from the root filesystem"
       ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
       vars:
         legacy_logs: sshd.log*
@@ -302,26 +304,26 @@
 
 
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "hardening"
         state_playbook: "base-services/hardening.yml"
   handlers:
 
-    - name: Restart sshd
+    - name: "HANDLER {{ l_playbookname }} - Restart sshd"
       ansible.builtin.service:
         name: ssh
         state: restarted
 
-    - name: Reload systemd unit definitions
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
       ansible.builtin.systemd_service:
         daemon_reload: true
 
     # Reactivate swap on the encrypted mapper without reboot. Skipped when
     # too much swap is in use (swapoff could OOM the box) - then the next
     # reboot activates it via crypttab/fstab.
-    - name: Reactivate swap
+    - name: "HANDLER {{ l_playbookname }} - Reactivate swap"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-reactivate-swap.sh"
       changed_when: true
       failed_when: false

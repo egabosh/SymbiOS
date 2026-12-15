@@ -10,9 +10,11 @@
 #   healthcheck:
 #     command: exit 0
 ---
-- name: Mint Packages
+- name: "{{ l_playbookname }} - Mint Packages"
   hosts: all
   gather_facts: true
+  vars:
+    l_playbookname: "mint.yml"
   tasks:
 
     - name: Remove packages
@@ -378,7 +380,7 @@
           [Install]
           WantedBy=multi-user.target
 
-      notify: Reload systemd
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: cryptstick_key.stat.exists
 
     - name: Systemd-Service-Unit for lightdm restart
@@ -397,7 +399,7 @@
           [Install]
           WantedBy=media-cryptstick.mount
 
-      notify: Reload systemd
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: cryptstick_key.stat.exists
 
     - name: enable Systemd-Service
@@ -407,7 +409,7 @@
       when: cryptstick_key.stat.exists
 
   handlers:
-    - name: Reload systemd
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd"
       ansible.builtin.systemd:
         daemon_reload: true
 

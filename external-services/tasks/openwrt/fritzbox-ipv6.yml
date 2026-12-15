@@ -12,11 +12,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: FRITZ!Box IPv6 - ULA off, allow fritzbox LAN, prefix hotplug
+- name: "{{ l_playbookname }} - FRITZ!Box IPv6 - ULA off, allow fritzbox LAN, prefix hotplug"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "fritzbox-ipv6.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     # Keep the legacy id: it keys managed.json and saved playbook vars.
@@ -99,7 +100,7 @@
       - { key: "firewall.fritz_lan_bypass_udp.target",  value: "ACCEPT" }
 
   tasks:
-    - name: Set UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
     - name: Clear stale dynamic FRITZ!Box IPv6 values
       ansible.builtin.raw: |
@@ -333,5 +334,5 @@
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

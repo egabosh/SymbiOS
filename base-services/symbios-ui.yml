@@ -43,11 +43,12 @@
 #   actions:
 
 ---
-- name: symbios-ui
+- name: "{{ l_playbookname }} - Deploy SymbiOS WebUI"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "symbios-ui.yml"
     service_name: "symbios-ui"
     authelia_domain: "auth.{{ base_domain }}"
     traefik_domain: "traefik.{{ base_domain }}"
@@ -98,7 +99,7 @@
         owner: root
         group: docker
         mode: "0440"
-      notify: Restart {{ service_name }}
+      notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: docker-compose.yml
       ansible.builtin.blockinfile:
@@ -151,7 +152,7 @@
             symbios_base_services:
               external: true
         backup: true
-      notify: Restart {{ service_name }}
+      notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: Sync webui source
       ansible.builtin.copy:
@@ -164,7 +165,7 @@
         # the directory mode (0770) and ownership (10000:10000) stay stable across
         # runs; otherwise this task would reset the webui dir and flip it back.
         directory_mode: "0770"
-      notify: Restart {{ service_name }}
+      notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: Set permissions
       ansible.builtin.command:
@@ -196,7 +197,7 @@
         # do not depend on jsDelivr being reachable.
         force: false
       loop: "{{ webui_vendor_assets }}"
-      notify: Restart {{ service_name }}
+      notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: Generate SSH key for webui remote execution
       ansible.builtin.command:
@@ -622,14 +623,14 @@
         dest: /symbios/git/symbios
         state: link
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "symbios-ui"
         state_playbook: "base-services/symbios-ui.yml"
   handlers:
 
-    - name: Restart {{ service_name }}
+    - name: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
       ansible.builtin.shell: |
         if docker compose build --no-cache
         then

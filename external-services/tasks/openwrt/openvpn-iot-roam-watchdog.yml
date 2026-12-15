@@ -12,9 +12,11 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: openvpn IoT roam watchdog
+- name: "{{ l_playbookname }} - openvpn IoT roam watchdog"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "openvpn-iot-roam-watchdog.yml"
 
   tasks:
     - name: install watchdog script and cronjob on the IoT VPN server

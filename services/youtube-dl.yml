@@ -60,10 +60,11 @@
 #     reload: docker compose -f /symbios/services/youtube-dl/docker-compose.yml build
 #
 ---
-- name: youtube-dl
+- name: "{{ l_playbookname }} - Deploy YouTube-DL"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "youtube-dl.yml"
     service_name: youtube-dl
     # Finished downloads land directly in the shared video library
     # (see mediapaths.md) so Jellyfin picks them up. Points at a
@@ -108,7 +109,7 @@
           # Run yt-dlp directly, the compose file passes the URL
           ENTRYPOINT ["/usr/local/bin/yt-dlp"]
         backup: true
-      notify: Rebuild youtube-dl
+      notify: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
 
     # /symbios/services/youtube-dl/docker-compose.yml Container Configuration
     - name: /symbios/services/youtube-dl/docker-compose.yml Container Configuration
@@ -145,7 +146,7 @@
                   bind:
                     create_host_path: false
         backup: true
-      notify: Rebuild youtube-dl
+      notify: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
 
     # Earlier releases installed a wrapper in /usr/local/bin. The script now
     # lives only in git_root/scripts and is called by its bare name from PATH.
@@ -160,7 +161,7 @@
         chdir: "/symbios/services/{{ service_name }}"
       changed_when: false
 
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: youtube-dl
@@ -174,12 +175,12 @@
         check_desc: "Verifies that the youtube-dl job is ready: compose config and download target directory exist. The image is rebuilt on demand by the wrapper and is not required."
         check_error: "Healthcheck failed for youtube-dl: compose config or download target directory missing"
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
-    - name: Rebuild youtube-dl
+    - name: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
       ansible.builtin.shell: docker compose build --pull
       args:
         chdir: "/symbios/services/{{ service_name }}"

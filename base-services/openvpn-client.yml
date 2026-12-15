@@ -44,11 +44,12 @@
 #     stop: for t in $(ls /etc/openvpn/*.conf 2>/dev/null); do systemctl stop openvpn@$(basename $t .conf); done
 #     restart: for t in $(ls /etc/openvpn/*.conf 2>/dev/null); do systemctl restart openvpn@$(basename $t .conf); done
 ---
-- name: Configure OpenVPN client tunnels
+- name: "{{ l_playbookname }} - Configure OpenVPN client tunnels"
   hosts: localhost
   gather_facts: false
   become: true
   vars:
+    l_playbookname: "openvpn-client.yml"
     # Tunnel configs hold private keys - they live encrypted on the data
     # volume (0700) and are bind-mounted into /etc/openvpn at runtime, so
     # no plaintext ever lands on the unencrypted SD card. The distro
@@ -210,7 +211,7 @@
       changed_when: '"bound" in _openvpn_binds.stdout'
       failed_when: false
 
-    - name: Allow tunnel ports on the tunnel interface
+    - name: "INCLUDE openvpn-ufw.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
       ansible.builtin.include_tasks: ../shared-tasks/openvpn-ufw.yml
       loop: "{{ _openvpn_tunnels }}"
       loop_control:
@@ -315,7 +316,7 @@
             done
           {{ _openvpn_boot_starts | default('') }}fi
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "openvpn-client"

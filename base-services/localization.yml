@@ -32,9 +32,11 @@
 #     versions:
 #     - '13'
 
-- name: Basic Debian Linux localization
+- name: "{{ l_playbookname }} - Basic Debian Linux localization"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "localization.yml"
 
   tasks:
 
@@ -55,7 +57,7 @@
         regexp: '^XKBLAYOUT=".+$'
         line: 'XKBLAYOUT="{{ keyboard }}"'
         backup: true
-      notify: setupcon
+      notify: "HANDLER {{ l_playbookname }} - setupcon"
       when: nocontainer.stat.exists == true
 
     - name: nodeadkeys
@@ -64,7 +66,7 @@
         regexp: '^XKBVARIANT=".+$'
         line: 'XKBVARIANT="nodeadkeys"'
         backup: true
-      notify: setupcon
+      notify: "HANDLER {{ l_playbookname }} - setupcon"
       when: nocontainer.stat.exists == true
 
     # The locale has to be converged, not just generated. basics.yml already
@@ -159,10 +161,10 @@
           sources=[('xkb', '{{ keyboard }}+nodeadkeys')]
           [org/gnome/desktop/input-sources]
           sources=[('xkb', '{{ keyboard }}+nodeadkeys')]
-      notify: dconf update
+      notify: "HANDLER {{ l_playbookname }} - dconf update"
       when: nocontainer.stat.exists == true and dconf_bin.rc == 0
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "localization"
@@ -170,8 +172,8 @@
 
   handlers:
 
-    - name: setupcon
+    - name: "HANDLER {{ l_playbookname }} - setupcon"
       ansible.builtin.shell: setupcon
 
-    - name: dconf update
+    - name: "HANDLER {{ l_playbookname }} - dconf update"
       ansible.builtin.command: dconf update

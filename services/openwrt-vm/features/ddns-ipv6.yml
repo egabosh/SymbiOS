@@ -1,9 +1,10 @@
 ---
-- name: ddns ipv6 desec.io
+- name: "{{ l_playbookname }} - ddns ipv6 desec.io"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "ddns-ipv6.yml"
     openwrt_packages:
       - ddns-scripts
       - luci-app-ddns

@@ -29,11 +29,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: SMTP Config for sending Mails
+- name: "{{ l_playbookname }} - SMTP Config for sending Mails"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "smtp.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     mailserver_port: "587"
@@ -96,5 +97,5 @@
       no_log: true
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

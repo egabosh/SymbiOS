@@ -49,10 +49,11 @@
 
 ---
 
-- name: docker
+- name: "{{ l_playbookname }} - Install and configure Docker"
   hosts: all
   gather_facts: true
   vars:
+    l_playbookname: "docker.yml"
     # First /24 of this pool becomes docker0; its gateway is the first address.
     docker_bridge_pool: "10.42.0.0/16"
     docker_bridge_pool_size: 24
@@ -302,7 +303,7 @@
           [Resolve]
           DNSStubListenerExtra=127.0.0.2
           DNSStubListenerExtra={{ docker_bridge_ip }}
-      notify: Restart systemd-resolved
+      notify: "HANDLER {{ l_playbookname }} - Restart systemd-resolved"
 
 
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
@@ -400,23 +401,23 @@
           #innodb_log_buffer_size=512K
         backup: true
 
-    - name: Ensure platform Docker networks exist
+    - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
       ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
 
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "docker"
         state_playbook: "base-services/docker.yml"
   handlers:
 
-    - name: Restart docker
+    - name: "HANDLER {{ l_playbookname }} - Restart docker"
       ansible.builtin.service:
         name: docker
         state: restarted
 
-    - name: Restart systemd-resolved
+    - name: "HANDLER {{ l_playbookname }} - Restart systemd-resolved"
       ansible.builtin.service:
         name: systemd-resolved
         state: restarted

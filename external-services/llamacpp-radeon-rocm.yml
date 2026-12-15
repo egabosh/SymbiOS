@@ -15,7 +15,7 @@
 #     __playbook__: Install/Update
 #     show_api_key: "test -r /etc/llama-server/api-key && sed -n 's/^LLAMA_API_KEY=//p' /etc/llama-server/api-key || echo 'No API key found at /etc/llama-server/api-key on this host'"
 ---
-- name: Setup & Update llama.cpp ROCm Server with model
+- name: "{{ l_playbookname }} - Setup & Update llama.cpp ROCm Server with model"
   hosts: all
   gather_facts: false
 
@@ -23,6 +23,7 @@
     TMPDIR: /opt/tmp
 
   vars:
+    l_playbookname: "llamacpp-radeon-rocm.yml"
     llama_user: "llama"
     # Classic llama.cpp + ROCm 7.2.4 is the stable combo on this host.
     # (rdna-boosts + ROCm 10.2.0 proved unstable on 2x RX 7900 XTX/gfx1100, 2026-12-11.)
@@ -188,7 +189,7 @@
       register: build_result
       changed_when: build_result.rc == 0
       when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
-      notify: Restart llama-server
+      notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
     - name: Check for existing GGUF model (shard 1)
       ansible.builtin.stat:
@@ -389,7 +390,7 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Restart llama-server
+      notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
     - name: Enable and start service
       ansible.builtin.systemd:
@@ -403,14 +404,14 @@
         rule: allow
         port: "{{ server_port }}"
         proto: tcp
-      notify: reload ufw
+      notify: "HANDLER {{ l_playbookname }} - reload ufw"
 
   handlers:
 
-    - name: reload ufw
+    - name: "HANDLER {{ l_playbookname }} - reload ufw"
       ansible.builtin.command: ufw reload
 
-    - name: Restart llama-server
+    - name: "HANDLER {{ l_playbookname }} - Restart llama-server"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         state: restarted

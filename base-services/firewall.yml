@@ -47,9 +47,11 @@
 
 ---
 
-- name: Firewall with ufw
+- name: "{{ l_playbookname }} - Firewall with ufw"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "firewall.yml"
   tasks:
 
     - name: Install Basic Packages
@@ -59,12 +61,12 @@
         update_cache: false
         install_recommends: false
 
-    - name: Allow all access to tcp port 33 (ssh)
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow all access to tcp port 33 (ssh)"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '33'
 
-    - name: Allow chromecats port 8010 from all IPv4/IPv6 private networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow chromecats port 8010 from all IPv4/IPv6 private networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8010'
@@ -75,7 +77,7 @@
         - 192.168.0.0/16
         - fc00::/7
 
-    - name: Allow webui port 8080 from all IPv4/IPv6 private networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow webui port 8080 from all IPv4/IPv6 private networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8080'
@@ -86,7 +88,7 @@
         - 192.168.0.0/16
         - fc00::/7
 
-    - name: Allow syslog port 514 from all IPv4/IPv6 private networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow syslog port 514 from all IPv4/IPv6 private networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '514'
@@ -113,7 +115,7 @@
 
     # Default-bridge/build containers query the host DNS stub directly.
     # Only the Docker pools need access - keep the whole LAN out of it.
-    - name: Allow DNS port 53 from the Docker networks
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow DNS port 53 from the Docker networks"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '53'
@@ -121,7 +123,7 @@
         ufw_src: "{{ item.0 }}"
       loop: "{{ ['10.42.0.0/16', 'fdab::/64'] | product(['tcp', 'udp']) | list }}"
 
-    - name: Allow extra inbound ports for IPv6 port forwarding
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow extra inbound ports for IPv6 port forwarding"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: "{{ item.port | string }}"
@@ -132,7 +134,7 @@
     # itself (later): without this, a locked /symbios after reboot is only
     # reachable via provider console - the web unlock API stays silent
     # behind the firewall (seen Oct 2026: curl hung, UFW BLOCK on :443).
-    - name: Allow https from all clients
+    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '443'
@@ -143,7 +145,7 @@
         policy: deny
 
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "firewall"

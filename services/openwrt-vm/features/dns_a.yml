@@ -1,9 +1,10 @@
 ---
-- name: dns-config
+- name: "{{ l_playbookname }} - dns-config"
   hosts: all
   gather_facts: false
  
   vars:
+    l_playbookname: "dns_a.yml"
 
     uci_vars:
       - { key: "dhcp.host_{{ host | replace('.', '_') }}", value: "domain" }

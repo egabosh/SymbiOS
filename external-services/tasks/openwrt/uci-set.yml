@@ -23,7 +23,7 @@
 
 # Reject anything that could break out of a shell word or inject extra UCI
 # lines before any shell command runs (single source of truth in the validator).
-- name: Validate UCI keys and values
+- name: "{{ l_playbookname }} - Validate UCI keys and values"
   ansible.builtin.include_tasks: uci-validate.yml
 
 # Remove stale options (e.g. old ddns section names) before setting new ones.

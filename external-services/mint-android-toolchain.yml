@@ -13,11 +13,12 @@
 #   healthcheck:
 #     command: go version && gomobile version
 ---
-- name: Android build toolchain (Go, JDK, Android SDK/NDK, gomobile)
+- name: "{{ l_playbookname }} - Android build toolchain (Go, JDK, Android SDK/NDK, gomobile)"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "mint-android-toolchain.yml"
     # Go toolchain; firestack requires >= 1.27.3
     android_go_version: "1.27.5"
     android_go_sha256: "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"

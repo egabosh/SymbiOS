@@ -12,15 +12,16 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: netboot via ipxe and netboot.xyz
+- name: "{{ l_playbookname }} - netboot via ipxe and netboot.xyz"
   hosts: all
   gather_facts: false
 
   pre_tasks:
-    - name: resolve LAN IPv4 for the PXE DHCP option
+    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the PXE DHCP option"
       ansible.builtin.include_tasks: resolve-lan-ip.yml
 
   vars:
+    l_playbookname: "netboot.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     # Keep the legacy id: it keys managed.json and saved playbook vars.
@@ -54,7 +55,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: Validate UCI keys and values
+    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
@@ -91,5 +92,5 @@
           when: uci_set_result.changed
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

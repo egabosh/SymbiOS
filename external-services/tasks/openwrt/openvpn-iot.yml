@@ -21,11 +21,12 @@
 #     __playbook__: Install/Update
 #
 ---
-- name: openvpn server for br-iot
+- name: "{{ l_playbookname }} - openvpn server for br-iot"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "openvpn-iot.yml"
     # Defaults keep the playbook runnable standalone; the WebUI passes
     # the same names as extra vars (which take precedence).
     iot_bridge_port: "tap1"
@@ -86,7 +87,7 @@
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
-    - name: resolve LAN IPv4 for the OpenVPN server
+    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the OpenVPN server"
       ansible.builtin.include_tasks: resolve-lan-ip.yml
 
   tasks:
@@ -420,7 +421,7 @@
 
 
 
-    - name: Set UCI values (shell-safe)
+    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: uci-set.yml
     - name: apply changes
       block:
@@ -434,5 +435,5 @@
           when: uci_changed
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: Record managed state
+    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: ../../_managed-state.yml

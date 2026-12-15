@@ -62,10 +62,11 @@
 #     reload: docker compose -f /symbios/services/dabo/docker-compose.yml up -d
 #
 ---
-- name: dabo
+- name: "{{ l_playbookname }} - Deploy Dabo"
   hosts: all
   gather_facts: false
   vars:
+    l_playbookname: "dabo.yml"
     service_name: dabo
     service_domain: "{{ service_name }}.{{ base_domain }}"
     docker_path: "{{ services_root }}/dabo"
@@ -86,7 +87,7 @@
         repo: 'https://github.com/egabosh/dabo.git'
         dest: /symbios/services/dabo
         force: true
-      notify: Restart dabo
+      notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Create the initiate.sh script that sets up SSH keys and directories
     - name: /symbios/services/dabo/initiate.sh
@@ -113,7 +114,7 @@
           chown -R 10000:10000 dabo data home strategies dabo-bot.conf
         backup: true
         validate: /bin/bash -n %s
-      notify: run initiate.sh
+      notify: "HANDLER {{ l_playbookname }} - run initiate.sh"
 
     # Add shebang to initiate.sh
     - name: /symbios/services/dabo/initiate.sh shebang
@@ -135,7 +136,7 @@
           URL=dabo.{{ base_domain }}
         validate: /bin/bash -n %s
         backup: true
-      notify: Restart dabo
+      notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Create docker-compose.override.yml - rename containers, add Traefik network
     - name: /symbios/services/dabo/docker-compose.override.yml Container and Network Configuration
@@ -184,10 +185,10 @@
             dabo-healthcheck:
               container_name: symbios-dabo-healthcheck
         backup: true
-      notify: Restart dabo
+      notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Traefik routing via the shared single-router task
-    - name: Traefik provider snippet for dabo
+    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for dabo"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags:
         - traefik-route
@@ -236,13 +237,13 @@
       failed_when: false
 
     # Create LDAP group for dabo access control (forward-auth)
-    - name: Create LDAP group for dabo access control
+    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for dabo access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for dabo group restriction
     # The enforced factor count follows the central twofa_enabled variable
     # (inventory.yml): two_factor when 2FA is enabled, otherwise one_factor.
-    - name: Write Authelia access_control for dabo group restriction
+    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for dabo group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
@@ -254,34 +255,34 @@
       args:
         chdir: /symbios/services/dabo
       changed_when: false
-      notify: Restart dabo
+      notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Ensure the dabo container is running
-    - name: Ensure dabo is running
+    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure dabo is running"
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # Deploy healthcheck script
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     # Register playbook as installed in the state file
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     # Run initiate.sh when changed (generates SSH keys, sets permissions)
-    - name: run initiate.sh
+    - name: "HANDLER {{ l_playbookname }} - run initiate.sh"
       ansible.builtin.shell: ./initiate.sh
       args:
         chdir: /symbios/services/dabo
-      notify: Restart dabo
+      notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Restart the dabo container
-    - name: Restart dabo
+    - name: "HANDLER {{ l_playbookname }} - Restart dabo"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     # Restart Authelia when access_control changes
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

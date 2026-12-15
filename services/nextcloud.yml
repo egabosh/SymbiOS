@@ -81,11 +81,12 @@
 #
 
 ---
-- name: nextcloud
+- name: "{{ l_playbookname }} - Deploy Nextcloud"
   hosts: all
   gather_facts: false
 
   vars:
+    l_playbookname: "nextcloud.yml"
     service_name: nextcloud
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Shared media libraries as read-only external storage (see mediapaths.md).
@@ -187,7 +188,7 @@
           sed -i "s/\!REDISPASSWORD\!/$g_redispassword/g" env
         backup: true
         validate: /bin/bash -n %s
-      notify: run genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
     - name: /symbios/services/nextcloud/genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -195,7 +196,7 @@
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
+    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: nextcloud
@@ -203,7 +204,7 @@
     # The generated env files stay plaintext (Compose env_file: requires it),
     # but the central store becomes their source of truth: first run imports
     # the generated values, later runs regenerate from the store.
-    - name: Bind generated env files to the secret store
+    - name: "INCLUDE secret-env.yml {{ l_playbookname }} - Bind generated env files to the secret store"
       ansible.builtin.include_tasks: ../shared-tasks/secret-env.yml
       vars:
         secret_env_notify:
@@ -235,7 +236,7 @@
           wget -q https://github.com/nextcloud/docker/raw/master/.examples/dockerfiles/full/apache/supervisord.conf -O supervisord.conf
         backup: true
         validate: /bin/bash -n %s
-      notify: run fulldockerfile.sh
+      notify: "HANDLER {{ l_playbookname }} - run fulldockerfile.sh"
 
     - name: /symbios/services/nextcloud/fulldockerfile.sh shebang
       ansible.builtin.lineinfile:
@@ -279,7 +280,7 @@
           sed -i "s/!COLLABORA_PASSWORD!/$g_collabora_password/g" env.collabora
         backup: true
         validate: /bin/bash -n %s
-      notify: run collabora.genpw.sh
+      notify: "HANDLER {{ l_playbookname }} - run collabora.genpw.sh"
 
     - name: /symbios/services/nextcloud/collabora.genpw.sh shebang
       ansible.builtin.lineinfile:
@@ -307,7 +308,7 @@
           RemoteIPInternalProxy 172.16.0.0/12
           RemoteIPInternalProxy 192.168.0.0/16
         backup: true
-      notify: Restart nextcloud
+      notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
     - name: /symbios/services/nextcloud/turnserver.conf
       ansible.builtin.blockinfile:
@@ -566,7 +567,7 @@
               external: true
 
         backup: true
-      notify: Restart nextcloud
+      notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
     - name: Patch Redis password into docker-compose.yml
       ansible.builtin.shell: |
@@ -579,7 +580,7 @@
         chdir: /symbios/services/nextcloud
       changed_when: false
 
-    - name: Resolve Traefik host access for nextcloud
+    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for nextcloud"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
@@ -661,7 +662,7 @@
     #### OIDC Authelia ####
     #######################
 
-    - name: Ensure LDAP groups for OIDC login (nextcloud-users / nextcloud-admins)
+    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (nextcloud-users / nextcloud-admins)"
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Create oidc client secret for Nextcloud
@@ -670,7 +671,7 @@
       changed_when: false
       failed_when: false
 
-    - name: Write OIDC config in authelias configuration.yml for nextcloud
+    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for nextcloud"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Nextcloud"
@@ -679,7 +680,7 @@
           - "https://nextcloud.{{ base_domain }}/apps/user_oidc/code"
 
 
-    - name: Start nextcloud
+    - name: "INCLUDE compose-recreate.yml {{ l_playbookname }} - Start nextcloud"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         compose_quiet: true
@@ -733,7 +734,7 @@
         block: "{{ lookup('template', git_root + '/services/nextcloud/templates/nextcloud.init.sh.j2') }}"
         backup: true
         validate: /bin/bash -n %s
-      notify: run nextcloud.init
+      notify: "HANDLER {{ l_playbookname }} - run nextcloud.init"
 
     - name: Run nextcloud.init after install - can take a long time while installing addons
       ansible.builtin.shell: bash /symbios/services/nextcloud/nextcloud.init.sh
@@ -783,7 +784,7 @@
       failed_when: false
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml)
-    - name: Deploy autoupdate script
+    - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
       ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_content: |
@@ -880,10 +881,10 @@
     - name: Run nextcloud.update when it changed
       ansible.builtin.command: /bin/true
       changed_when: autoupdate_result is changed
-      notify: run nextcloud.update
+      notify: "HANDLER {{ l_playbookname }} - run nextcloud.update"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: Deploy healthcheck
+    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     # The HTTP healthcheck cannot see file locks; a stale one blocks editing
@@ -928,22 +929,22 @@
         backup: true
         validate: /bin/bash -n %s
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
-    - name: run genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/nextcloud
-      notify: Restart nextcloud
+      notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
-    - name: run fulldockerfile.sh
+    - name: "HANDLER {{ l_playbookname }} - run fulldockerfile.sh"
       ansible.builtin.shell: ./fulldockerfile.sh
       args:
         chdir: /symbios/services/nextcloud
 
-    - name: run nextcloud.update
+    - name: "HANDLER {{ l_playbookname }} - run nextcloud.update"
       ansible.builtin.shell:
         cmd: |
           . /etc/bash/gaboshlib.include
@@ -951,18 +952,18 @@
           source {{ data_root }}/autoupdate.d/nextcloud.update
         executable: /bin/bash
 
-    - name: run nextcloud.init
+    - name: "HANDLER {{ l_playbookname }} - run nextcloud.init"
       ansible.builtin.shell: bash /symbios/services/nextcloud/nextcloud.init.sh
 
-    - name: Restart nextcloud
+    - name: "HANDLER {{ l_playbookname }} - Restart nextcloud"
       ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
-    - name: run collabora.genpw.sh
+    - name: "HANDLER {{ l_playbookname }} - run collabora.genpw.sh"
       ansible.builtin.shell: ./collabora.genpw.sh
       args:
         chdir: /symbios/services/nextcloud
-      notify: Restart nextcloud
+      notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
-    - name: Restart authelia
+    - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

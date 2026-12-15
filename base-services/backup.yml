@@ -36,9 +36,11 @@
 #       command: tail -F /var/log/syslog | grep backup
 
 ---
-- name: Backups
+- name: "{{ l_playbookname }} - Backups"
   hosts: all
   gather_facts: false
+  vars:
+    l_playbookname: "backup.yml"
   tasks:
     - name: Install Packages
       ansible.builtin.apt:
@@ -109,7 +111,7 @@
     # The backup healthcheck lives in scripts/runchecks.d/ and is picked
     # up automatically (runchecks.sh scans the git tree).
 
-    - name: Register playbook as installed
+    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "backup"
