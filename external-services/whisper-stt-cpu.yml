@@ -26,12 +26,12 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    - name: "Update apt cache"
+    - name: "01/14 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
-    - name: "Install build dependencies"
+    - name: "02/14 {{ l_playbookname }} - Install build dependencies"
       ansible.builtin.apt:
         name:
           - "build-essential"
@@ -42,7 +42,7 @@
           - "wget"
         state: "present"
 
-    - name: "Clone/Update whisper.cpp repository"
+    - name: "03/14 {{ l_playbookname }} - Clone/Update whisper.cpp repository"
       ansible.builtin.git:
         repo: "https://github.com/ggerganov/whisper.cpp.git"
         dest: "{{ whisper_dir }}"
@@ -51,7 +51,7 @@
         update: true
       notify: "HANDLER {{ l_playbookname }} - Rebuild whisper.cpp for CPU"
 
-    - name: "Create directories"
+    - name: "04/14 {{ l_playbookname }} - Create directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -60,17 +60,17 @@
         - "{{ whisper_dir }}"
         - "{{ whisper_dir }}/models"
 
-    - name: "Check for existing Whisper model"
+    - name: "05/14 {{ l_playbookname }} - Check for existing Whisper model"
       ansible.builtin.stat:
         path: "{{ whisper_dir }}/models/{{ whisper_model }}"
       register: "whisper_model_stat"
 
-    - name: "Check for Whisper model checksum sidecar"
+    - name: "06/14 {{ l_playbookname }} - Check for Whisper model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
       register: "whisper_model_checksum_stat"
 
-    - name: "Download Whisper model (if not present)"
+    - name: "07/14 {{ l_playbookname }} - Download Whisper model (if not present)"
       ansible.builtin.get_url:
         url: "{{ whisper_model_url }}"
         dest: "{{ whisper_dir }}/models/{{ whisper_model }}"
@@ -80,7 +80,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', whisper_dir + '/models/' + whisper_model + '.sha256') | trim).split() | first)) if whisper_model_checksum_stat.stat.exists else omit }}"
       when: "not whisper_model_stat.stat.exists"
 
-    - name: "Write Whisper model checksum sidecar"
+    - name: "08/14 {{ l_playbookname }} - Write Whisper model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ whisper_dir }}/models/{{ whisper_model }}" | awk '{print $1}' > "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
@@ -89,7 +89,7 @@
         creates: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
       when: "whisper_model_stat.stat.exists or (not whisper_model_checksum_stat.stat.exists)"
 
-    - name: "Deploy systemd service file"
+    - name: "09/14 {{ l_playbookname }} - Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -130,14 +130,14 @@
         mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-server"
 
-    - name: "Enable and start whisper-server service"
+    - name: "10/14 {{ l_playbookname }} - Enable and start whisper-server service"
       ansible.builtin.systemd:
         name: "whisper-server"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: "Deploy OpenAI-compatible whisper proxy script"
+    - name: "11/14 {{ l_playbookname }} - Deploy OpenAI-compatible whisper proxy script"
       ansible.builtin.copy:
         dest: "/opt/whisper_openai_proxy.py"
         owner: "llama"
@@ -281,7 +281,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-openai-proxy"
 
 
-    - name: "Deploy whisper-openai-proxy systemd service"
+    - name: "12/14 {{ l_playbookname }} - Deploy whisper-openai-proxy systemd service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/whisper-openai-proxy.service"
         owner: "root"
@@ -308,14 +308,14 @@
           WantedBy=multi-user.target
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-openai-proxy"
 
-    - name: "Enable and start whisper-openai-proxy service"
+    - name: "13/14 {{ l_playbookname }} - Enable and start whisper-openai-proxy service"
       ansible.builtin.systemd:
         name: "whisper-openai-proxy"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: Allow whisper proxy port {{ proxy_port  }} in UFW
+    - name: "14/14 {{ l_playbookname }} - Allow whisper proxy port {{ proxy_port  }} in UFW"
       community.general.ufw:
         rule: "allow"
         port: "{{ proxy_port  }}"

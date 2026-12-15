@@ -118,32 +118,32 @@
       - "smtp_password"
 
   pre_tasks:
-    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "01/31 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
     # Load the instance list from the WebUI-managed config file. When the file
     # does not exist yet, the loops below simply render no instances.
-    - name: "Read Mastodon instance config file"
+    - name: "02/31 {{ l_playbookname }} - Read Mastodon instance config file"
       ansible.builtin.slurp:
         src: "{{ mastodon_instances_file }}"
       register: "mastodon_instances_slurp"
       failed_when: false
 
-    - name: "Set mastodon_instances from config file"
+    - name: "03/31 {{ l_playbookname }} - Set mastodon_instances from config file"
       ansible.builtin.set_fact:
         mastodon_instances: "{{ ((mastodon_instances_slurp.content | default('') | b64decode) | from_yaml | default([], true)) }}"
       when: "mastodon_instances_slurp.content | default('') | length > 0"
 
-    - name: "Set empty mastodon_instances when no config exists"
+    - name: "04/31 {{ l_playbookname }} - Set empty mastodon_instances when no config exists"
       ansible.builtin.set_fact:
         mastodon_instances: []
       when: "mastodon_instances is not defined"
 
     # LOCAL_DOMAIN is immutable in Mastodon, so validate the WebUI data before
     # rendering any files. Duplicate names would collide on container names.
-    - name: "Validate Mastodon instance names and domains"
+    - name: "05/31 {{ l_playbookname }} - Validate Mastodon instance names and domains"
       ansible.builtin.assert:
         that:
           - "item.name is match('^[a-z0-9][a-z0-9-]*$')"
@@ -153,12 +153,12 @@
       loop_control:
         label: "{{ item.name }}"
 
-    - name: "Assert unique Mastodon instance names"
+    - name: "06/31 {{ l_playbookname }} - Assert unique Mastodon instance names"
       ansible.builtin.assert:
         that: "mastodon_instances | map(attribute='name') | list | unique | length == mastodon_instances | length"
         fail_msg: "Mastodon instance names must be unique"
 
-    - name: "Create Mastodon service directory"
+    - name: "07/31 {{ l_playbookname }} - Create Mastodon service directory"
       ansible.builtin.file:
         path: "{{ mastodon_service_root }}"
         owner: "root"
@@ -168,14 +168,14 @@
 
     # The OIDC client secret must exist before the env files are rendered:
     # Authelia stores the digest, Mastodon needs the plaintext counterpart.
-    - name: "Create the OIDC client secret of each instance"
+    - name: "08/31 {{ l_playbookname }} - Create the OIDC client secret of each instance"
       ansible.builtin.shell: >
         {{ base_services_root | default('/symbios/base-services') }}/authelia/gen-oidc-client-secret.sh
         {{ mastodon_service_root }}/{{ item.name }}-oidc
       loop: "{{ mastodon_instances }}"
       changed_when: false
 
-    - name: "Generate persistent secrets of each instance"
+    - name: "09/31 {{ l_playbookname }} - Generate persistent secrets of each instance"
       ansible.builtin.shell: >
         {{ git_root }}/scripts/symbios-mastodon-secrets.sh
         {{ mastodon_instances | map(attribute='name') | join(' ') }}
@@ -185,7 +185,7 @@
     # Group names are the gate for the named Authelia policy and the source of
     # the Mastodon admin role sync. The shared task creates users + admins and
     # puts the admin user into the admins group.
-    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Create LDAP groups of each Mastodon instance"
+    - name: "10/31 INCLUDE oidc-groups.yml {{ l_playbookname }} - Create LDAP groups of each Mastodon instance"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -193,7 +193,7 @@
       vars:
         service_name: "mastodon-{{ item.name }}"
 
-    - name: "Deploy Mastodon admin role sync hook"
+    - name: "11/31 {{ l_playbookname }} - Deploy Mastodon admin role sync hook"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/mastodon-admin-sync.hook"
         content: |
@@ -214,7 +214,7 @@
     # Named policy per instance: only members of that instance's LDAP groups
     # may complete the OIDC flow. No forward auth on the site itself, otherwise
     # WebFinger, ActivityPub and public APIs would break.
-    - name: "Write named Authelia policy of each instance"
+    - name: "12/31 {{ l_playbookname }} - Write named Authelia policy of each instance"
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC POLICY mastodon-{{ item.name }}"
@@ -230,7 +230,7 @@
         mastodon_instance: "{{ item }}"
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
-    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC client of each instance in Authelia"
+    - name: "13/31 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC client of each instance in Authelia"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -248,12 +248,12 @@
     # Prune stale client and policy blocks of instances removed from the
     # config. Clients go first: Authelia rejects a client that references a
     # policy which no longer exists.
-    - name: "Read Authelia configuration for stale Mastodon blocks"
+    - name: "14/31 {{ l_playbookname }} - Read Authelia configuration for stale Mastodon blocks"
       ansible.builtin.slurp:
         src: "/symbios/base-services/authelia/authelia-data/configuration.yml"
       register: "mastodon_authelia_cfg"
 
-    - name: "Detect stale Mastodon OIDC clients and policies"
+    - name: "15/31 {{ l_playbookname }} - Detect stale Mastodon OIDC clients and policies"
       ansible.builtin.set_fact:
         mastodon_stale_clients: "{{ (mastodon_authelia_cfg.content | b64decode | regex_findall('^# BEGIN ANSIBLE MANAGED BLOCK OIDC (mastodon-[^ ]+)$', multiline=True) | list) | difference(mastodon_current_names) }}"
         mastodon_stale_policies: "{{ (mastodon_authelia_cfg.content | b64decode | regex_findall('^# BEGIN ANSIBLE MANAGED BLOCK OIDC POLICY (mastodon-[^ ]+)$', multiline=True) | list) | difference(mastodon_current_names) }}"
@@ -261,7 +261,7 @@
         mastodon_current_names: "{{ mastodon_instances | map(attribute='name') | map('regex_replace', '^', 'mastodon-') | list }}"
       changed_when: false
 
-    - name: "Remove stale Mastodon OIDC clients"
+    - name: "16/31 {{ l_playbookname }} - Remove stale Mastodon OIDC clients"
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC {{ item }}"
@@ -270,7 +270,7 @@
       loop: "{{ mastodon_stale_clients }}"
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
-    - name: "Remove stale Mastodon OIDC policies"
+    - name: "17/31 {{ l_playbookname }} - Remove stale Mastodon OIDC policies"
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC POLICY {{ item }}"
@@ -281,7 +281,7 @@
 
     # Render the per-instance .env.production files from the generated secrets
     # and the central SMTP / OIDC settings. Secrets are never passed as args.
-    - name: "Render Mastodon environment of each instance"
+    - name: "18/31 {{ l_playbookname }} - Render Mastodon environment of each instance"
       ansible.builtin.template:
         src: "mastodon/templates/mastodon.env.j2"
         dest: "{{ mastodon_service_root }}/{{ item.name }}.env.production"
@@ -296,7 +296,7 @@
         mastodon_secret_dir: "{{ mastodon_service_root }}/{{ item.name }}-secrets"
         mastodon_oidc_secret_file: "{{ mastodon_service_root }}/{{ item.name }}-oidc/oidc_password"
 
-    - name: "Render Mastodon compose stack"
+    - name: "19/31 {{ l_playbookname }} - Render Mastodon compose stack"
       ansible.builtin.template:
         src: "mastodon/templates/docker-compose.yml.j2"
         dest: "{{ mastodon_service_root }}/docker-compose.yml"
@@ -308,7 +308,7 @@
 
     # Traffic reaches the public web UI, WebFinger, ActivityPub and the
     # streaming endpoint. No Authelia forward auth middleware is used here.
-    - name: "Render Mastodon Traefik provider"
+    - name: "20/31 {{ l_playbookname }} - Render Mastodon Traefik provider"
       ansible.builtin.template:
         src: "mastodon/templates/traefik-mastodon.yml.j2"
         dest: "/symbios/base-services/traefik/providers/mastodon.yml"
@@ -317,7 +317,7 @@
         mode: 0444
       when: "mastodon_instances | length > 0"
 
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy HTTP healthcheck of each instance"
+    - name: "21/31 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy HTTP healthcheck of each instance"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -326,13 +326,13 @@
         service_name: "mastodon-{{ item.name }}"
         service_domain: "{{ item.domain }}"
 
-    - name: "Detect deployed Mastodon instance healthchecks"
+    - name: "22/31 {{ l_playbookname }} - Detect deployed Mastodon instance healthchecks"
       ansible.builtin.find:
         paths: "{{ data_root }}/runchecks.d"
         patterns: "symbios-healthcheck-mastodon-*.check"
       register: "mastodon_hc_existing"
 
-    - name: "Remove healthchecks of removed Mastodon instances"
+    - name: "23/31 {{ l_playbookname }} - Remove healthchecks of removed Mastodon instances"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -343,7 +343,7 @@
 
     # Bring up databases and Redis first, run Rails migrations with a one-off
     # web container, then start the full stack. This also covers first boot.
-    - name: "Remove the Mastodon stack when no instances are configured"
+    - name: "24/31 {{ l_playbookname }} - Remove the Mastodon stack when no instances are configured"
       ansible.builtin.shell: "docker compose down --remove-orphans"
       args:
         chdir: "{{ mastodon_service_root }}"
@@ -351,20 +351,20 @@
       failed_when: false
       when: "mastodon_instances | length == 0"
 
-    - name: "Remove the Mastodon Traefik provider when no instances are configured"
+    - name: "25/31 {{ l_playbookname }} - Remove the Mastodon Traefik provider when no instances are configured"
       ansible.builtin.file:
         path: "/symbios/base-services/traefik/providers/mastodon.yml"
         state: "absent"
       when: "mastodon_instances | length == 0"
 
-    - name: "Start Mastodon databases and Redis"
+    - name: "26/31 {{ l_playbookname }} - Start Mastodon databases and Redis"
       ansible.builtin.shell: docker compose up -d {{ mastodon_instances | map(attribute='name') | map('regex_replace', '^', 'mastodon-') | map('regex_replace', '$', '-db') | join(' ') }} {{ mastodon_instances | map(attribute='name') | map('regex_replace', '^', 'mastodon-') | map('regex_replace', '$', '-redis') | join(' ') }}
       args:
         chdir: "{{ mastodon_service_root }}"
       changed_when: false
       when: "mastodon_instances | length > 0"
 
-    - name: "Create database and run Mastodon migrations"
+    - name: "27/31 {{ l_playbookname }} - Create database and run Mastodon migrations"
       ansible.builtin.shell: docker compose run --rm mastodon-{{ item.name }}-web bundle exec rails db:create db:migrate
       args:
         chdir: "{{ mastodon_service_root }}"
@@ -373,7 +373,7 @@
         label: "{{ item.name }}"
       changed_when: false
 
-    - name: "Start Mastodon stack"
+    - name: "28/31 {{ l_playbookname }} - Start Mastodon stack"
       ansible.builtin.shell: "docker compose up -d --remove-orphans"
       args:
         chdir: "{{ mastodon_service_root }}"
@@ -383,7 +383,7 @@
     # Registration stays closed permanently; accounts are provisioned by the
     # first Authelia login. Retry briefly because tootctl needs a ready web
     # container after a fresh install.
-    - name: "Close registrations of each instance"
+    - name: "29/31 {{ l_playbookname }} - Close registrations of each instance"
       ansible.builtin.shell: docker exec symbios-mastodon-{{ item.name }}-web tootctl settings registrations close
       loop: "{{ mastodon_instances }}"
       loop_control:
@@ -395,7 +395,7 @@
       timeout: 30
       changed_when: false
 
-    - name: "Reconcile Mastodon admin roles from LDAP"
+    - name: "30/31 {{ l_playbookname }} - Reconcile Mastodon admin roles from LDAP"
       ansible.builtin.shell: >
         {{ git_root }}/scripts/symbios-mastodon-admin-sync.sh {{ item.name }} reconcile
       loop: "{{ mastodon_instances }}"
@@ -403,7 +403,7 @@
         label: "{{ item.name }}"
       changed_when: false
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register Mastodon playbook as installed"
+    - name: "31/31 INCLUDE state-register.yml {{ l_playbookname }} - Register Mastodon playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

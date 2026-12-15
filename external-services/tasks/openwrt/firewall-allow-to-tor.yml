@@ -106,7 +106,7 @@
       - { key: "firewall.rule_forward_tor_{{ rule_name }}.dest_ip",     value: "{{ dest_ip | default('') }}" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/11 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "state in ['present', 'absent']"
@@ -119,10 +119,10 @@
 
   tasks:
     # --- absent: remove the rule ----------------------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
+    - name: "02/11 INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
       when: "state == 'absent'"
       block:
-        - name: "Delete the rule section"
+        - name: "03/11 {{ l_playbookname }} - Delete the rule section"
           ansible.builtin.raw: |
             changed=0
             for prefix in rule_forward_tor rule_forward_lan
@@ -144,12 +144,12 @@
           register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: "Reload the firewall"
+        - name: "04/11 {{ l_playbookname }} - Reload the firewall"
           ansible.builtin.raw: "/etc/init.d/firewall reload"
           when: "delete_result is changed"
 
         # A removal must not leave a stale entry in managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "05/11 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
@@ -157,10 +157,10 @@
               - "openwrt_firewall_allow_to_tor.yml/{{ rule_name }}"
 
     # --- present: create or update the rule -----------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
+    - name: "06/11 INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
       when: "state != 'absent'"
       block:
-        - name: "Migrate a legacy rule_forward_lan Tor section"
+        - name: "07/11 {{ l_playbookname }} - Migrate a legacy rule_forward_lan Tor section"
           ansible.builtin.raw: |
             legacy="firewall.rule_forward_lan_{{ rule_name }}"
             current="firewall.rule_forward_tor_{{ rule_name }}"
@@ -180,7 +180,7 @@
           register: "tor_migration_result"
           changed_when: "tor_migration_result.stdout | trim == 'changed'"
 
-        - name: "Set the uci values if needed"
+        - name: "08/11 {{ l_playbookname }} - Set the uci values if needed"
           ansible.builtin.raw: |
             current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
             desired="{{ item.value }}"
@@ -201,11 +201,11 @@
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: "Remember whether any uci value changed"
+        - name: "09/11 {{ l_playbookname }} - Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ (uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0) or tor_migration_result.changed }}"
 
-        - name: "Apply the changes"
+        - name: "10/11 {{ l_playbookname }} - Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -213,5 +213,5 @@
           when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "11/11 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"

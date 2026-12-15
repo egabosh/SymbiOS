@@ -107,15 +107,15 @@
     healthcheck_url: "https://crowdsec.{{ base_domain }}/api/health"
 
   pre_tasks:
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/28 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
-    - name: "Check OIDC secret generator"
+    - name: "02/28 {{ l_playbookname }} - Check OIDC secret generator"
       ansible.builtin.stat:
         path: "{{ base_services_root }}/authelia/gen-oidc-client-secret.sh"
       register: "crowdsec_oidc_generator"
 
-    - name: "Require configured Authelia installation"
+    - name: "03/28 {{ l_playbookname }} - Require configured Authelia installation"
       ansible.builtin.assert:
         that:
           - "crowdsec_oidc_generator.stat.exists"
@@ -124,7 +124,7 @@
 
   tasks:
     # --- Stack layout ---
-    - name: "Create CrowdSec directories"
+    - name: "04/28 {{ l_playbookname }} - Create CrowdSec directories"
       ansible.builtin.file:
         path: "{{ crowdsec_dir }}/{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -158,7 +158,7 @@
     # skipped by that install, so the override survives restarts and hub
     # updates. A copy task replaces the file atomically (new inode), which
     # invalidates a stale bind mount - hence the recreate on change.
-    - name: "Deploy local Traefik ClientUsername enrich parser"
+    - name: "05/28 {{ l_playbookname }} - Deploy local Traefik ClientUsername enrich parser"
       ansible.builtin.copy:
         dest: "{{ crowdsec_dir }}/parsers/s02-enrich/traefik-client-username.yaml"
         owner: "root"
@@ -182,7 +182,7 @@
               expression: "TrimSpace(evt.Unmarshaled.traefik.ClientUsername ?? '')"
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
-    - name: "Deploy auth-aware http-crawl-non_statics scenario override"
+    - name: "06/28 {{ l_playbookname }} - Deploy auth-aware http-crawl-non_statics scenario override"
       ansible.builtin.copy:
         dest: "{{ crowdsec_dir }}/scenarios/http-crawl-non_statics.yaml"
         owner: "root"
@@ -223,7 +223,7 @@
     # --- Engine and web UI configuration ---
     # The file is 0644 (not 0444) because service playbooks append their own
     # managed blocks to it via shared-tasks/crowdsec-source.yml.
-    - name: "Deploy CrowdSec acquisition configuration"
+    - name: "07/28 {{ l_playbookname }} - Deploy CrowdSec acquisition configuration"
       ansible.builtin.blockinfile:
         path: "{{ crowdsec_dir }}/acquis.yaml"
         create: true
@@ -260,7 +260,7 @@
             type: "syslog"
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
-    - name: "Deploy CrowdSec docker-compose.yml"
+    - name: "08/28 {{ l_playbookname }} - Deploy CrowdSec docker-compose.yml"
       ansible.builtin.blockinfile:
         path: "{{ crowdsec_dir }}/docker-compose.yml"
         create: true
@@ -373,7 +373,7 @@
 
     # The placeholder stays only until the engine can issue real watcher
     # credentials; it is never a valid password.
-    - name: "Ensure LAPI password placeholder exists"
+    - name: "09/28 {{ l_playbookname }} - Ensure LAPI password placeholder exists"
       ansible.builtin.copy:
         dest: "{{ crowdsec_dir }}/secrets/lapi_password"
         content: "placeholder"
@@ -383,7 +383,7 @@
         group: "root"
       no_log: true
 
-    - name: "Generate OIDC client secret and Authelia digest"
+    - name: "10/28 {{ l_playbookname }} - Generate OIDC client secret and Authelia digest"
       ansible.builtin.shell: |
         if [[ -s "{{ crowdsec_dir }}/oidc_password" && -s "{{ crowdsec_dir }}/oidc_digest" ]]
         then
@@ -403,7 +403,7 @@
       no_log: true
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
-    - name: "Make OIDC client secret readable by the web UI user"
+    - name: "11/28 {{ l_playbookname }} - Make OIDC client secret readable by the web UI user"
       ansible.builtin.file:
         path: "{{ crowdsec_dir }}/oidc_password"
         owner: "1000"
@@ -411,19 +411,19 @@
         mode: 0400
 
     # --- LDAP and Authelia ---
-    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for CrowdSec OIDC login"
+    - name: "12/28 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for CrowdSec OIDC login"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     # The shared task reads the generated digest with a lookup. A --check run
     # never creates it, so defer this task to real runs only.
-    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Register OIDC client in Authelia"
+    - name: "13/28 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Register OIDC client in Authelia"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "CrowdSec"
       when: "not ansible_check_mode | bool"
 
     # --- Traefik routing ---
-    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Deploy CrowdSec Traefik provider"
+    - name: "14/28 INCLUDE traefik-provider.yml {{ l_playbookname }} - Deploy CrowdSec Traefik provider"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
         - "traefik-route"
@@ -433,7 +433,7 @@
     # the engine mount resolves on hosts where that playbook has not run yet.
     # Service-owned sources (for example SFTP or Mailcow) are ensured by their
     # own playbooks via shared-tasks/crowdsec-source.yml.
-    - name: "Ensure log source directories exist"
+    - name: "15/28 {{ l_playbookname }} - Ensure log source directories exist"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -443,18 +443,18 @@
       loop:
         - "{{ base_services_root }}/ssh/log"
 
-    - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
+    - name: "16/28 INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
       ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
 
     # Both lifecycle tasks need the real stack; --check cannot create it.
-    - name: "Start CrowdSec stack with placeholder credentials"
+    - name: "17/28 {{ l_playbookname }} - Start CrowdSec stack with placeholder credentials"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "{{ crowdsec_dir }}"
       changed_when: false
       when: "not ansible_check_mode | bool"
 
-    - name: "Provision CrowdSec web UI watcher credentials"
+    - name: "18/28 {{ l_playbookname }} - Provision CrowdSec web UI watcher credentials"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-crowdsec-watcher.sh"
@@ -467,14 +467,14 @@
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
       when: "not ansible_check_mode | bool"
 
-    - name: "Make LAPI password readable by the web UI user"
+    - name: "19/28 {{ l_playbookname }} - Make LAPI password readable by the web UI user"
       ansible.builtin.file:
         path: "{{ crowdsec_dir }}/secrets/lapi_password"
         owner: "1000"
         group: "1000"
         mode: 0400
 
-    - name: "Apply pending container and Authelia restarts"
+    - name: "20/28 {{ l_playbookname }} - Apply pending container and Authelia restarts"
       ansible.builtin.meta: "flush_handlers"
 
     # --- Decision bouncer (replaces the fail2ban blocking) ---
@@ -482,7 +482,7 @@
     # them every 15 seconds and reconciles UFW deny rules plus DOCKER-USER
     # drops, the same mechanisms the former fail2ban action used. Expired
     # decisions are unbanned within one poll interval.
-    - name: "Create CrowdSec bouncer state directory (rootfs)"
+    - name: "21/28 {{ l_playbookname }} - Create CrowdSec bouncer state directory (rootfs)"
       ansible.builtin.file:
         path: "/var/lib/symbios"
         owner: "root"
@@ -490,7 +490,7 @@
         mode: 0755
         state: "directory"
 
-    - name: "Deploy CrowdSec decision bouncer (rootfs)"
+    - name: "22/28 {{ l_playbookname }} - Deploy CrowdSec decision bouncer (rootfs)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-crowdsec-bouncer.sh"
         dest: "/usr/local/sbin/symbios-crowdsec-bouncer.sh"
@@ -498,7 +498,7 @@
         owner: "root"
         group: "root"
 
-    - name: "Deploy CrowdSec bouncer service"
+    - name: "23/28 {{ l_playbookname }} - Deploy CrowdSec bouncer service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/symbios-crowdsec-bouncer.service"
         mode: 0644
@@ -515,7 +515,7 @@
       notify:
       - "Reload systemd unit definitions"
 
-    - name: "Deploy CrowdSec bouncer timer"
+    - name: "24/28 {{ l_playbookname }} - Deploy CrowdSec bouncer timer"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/symbios-crowdsec-bouncer.timer"
         mode: 0644
@@ -543,7 +543,7 @@
     # symbios-after-mount.sh starts the timer post-mount (OnActiveSec then
     # fires the first poll). Only the timer is registered: the oneshot service
     # is static and can never be boot-enabled anyway.
-    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register CrowdSec bouncer for after-mount start"
+    - name: "25/28 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register CrowdSec bouncer for after-mount start"
       ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
         after_mount_unit: "symbios-crowdsec-bouncer.timer"
@@ -555,7 +555,7 @@
     # sync with the private ranges plus the RA-announced delegated prefixes;
     # the pool can change at any time (ISP change), so this runs every five
     # minutes like symbios-arpwatch. The guard keeps pre-mount ticks quiet.
-    - name: "Deploy CrowdSec allowlist reconciler cron"
+    - name: "26/28 {{ l_playbookname }} - Deploy CrowdSec allowlist reconciler cron"
       ansible.builtin.copy:
         dest: "/etc/cron.d/symbios-crowdsec-allowlist"
         mode: 0644
@@ -569,10 +569,10 @@
           */5 * * * * root [ -x "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" ] && "{{ git_root }}/scripts/symbios-crowdsec-allowlist.sh" reconcile >/dev/null 2>&1
 
     # --- Healthcheck and state ---
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy CrowdSec healthcheck"
+    - name: "27/28 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy CrowdSec healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "28/28 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         state_playbook: "base-services/crowdsec.yml"

@@ -19,7 +19,7 @@
   # Same role check as in openwrt_basics.yml: only a router that runs dnsmasq
   # (the master) may advertise a v6 default route, slaves must not.
   pre_tasks:
-    - name: "detect the resolver role"
+    - name: "01/18 {{ l_playbookname }} - detect the resolver role"
       ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
@@ -34,12 +34,12 @@
     # plain access point br-tor is only an L2 bridge into the OpenVPN tunnel -
     # pushing the segment config there duplicates the master's addresses on
     # the shared L2 segment and starts a second DHCP server.
-    - name: "this playbook runs on the segment owner only"
+    - name: "02/18 {{ l_playbookname }} - this playbook runs on the segment owner only"
       ansible.builtin.assert:
         that: "resolver_role.stdout | trim == 'resolver'"
         fail_msg: "{{ inventory_hostname }} is a plain access point; run openwrt_tor.yml on the master (resolver) only."
 
-    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for dnsmasq forwarding"
+    - name: "03/18 INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for dnsmasq forwarding"
       ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   vars:
@@ -314,7 +314,7 @@
   tasks:
     # A preceding play may have just reloaded the firewall or resolver, so
     # the first mirror refresh can still see stale indexes; retry briefly.
-    - name: "update apk db"
+    - name: "04/18 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       register: "apk_update_result"
       until: "apk_update_result.rc == 0"
@@ -322,24 +322,24 @@
       delay: 5
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "05/18 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "06/18 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
-    - name: "use local upstream dns"
+    - name: "07/18 {{ l_playbookname }} - use local upstream dns"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.tor
         nameserver {{ tor_upstream_dns }}
         EOF
       changed_when: false
 
-    - name: "create tor config and run tor"
+    - name: "08/18 {{ l_playbookname }} - create tor config and run tor"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/tor/torrc
@@ -373,10 +373,10 @@
       changed_when: false
 
 
-    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
+    - name: "09/18 INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: "set uci values if needed"
+    - name: "10/18 {{ l_playbookname }} - set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -400,7 +400,7 @@
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
 
-    - name: "write, run and create cronjob /etc/scripts/tor-nodes-blocklist-update.sh"
+    - name: "11/18 {{ l_playbookname }} - write, run and create cronjob /etc/scripts/tor-nodes-blocklist-update.sh"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor-nodes-blocklist-update.sh
@@ -460,7 +460,7 @@
 
       changed_when: false
 
-    - name: "write, run and create cronjob /etc/scripts/tor_whitelist.sh"
+    - name: "12/18 {{ l_playbookname }} - write, run and create cronjob /etc/scripts/tor_whitelist.sh"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor_whitelist.sh
@@ -492,14 +492,14 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: "write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh"
+    - name: "13/18 {{ l_playbookname }} - write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh"
       ansible.builtin.raw: |
         /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor
         cronjob="1 5 * * *   /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor"
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false        
 
-    - name: "write /etc/nftables.d/10-tor_routing.sh"
+    - name: "14/18 {{ l_playbookname }} - write /etc/nftables.d/10-tor_routing.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/nftables.d/10-tor_routing.sh
         #!/bin/sh
@@ -579,9 +579,9 @@
 
 
 
-    - name: "apply changes"
+    - name: "15/18 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit and reload network, tor and firewall"
+        - name: "16/18 {{ l_playbookname }} - commit and reload network, tor and firewall"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -594,7 +594,7 @@
         # The resolver owns the segment's DHCP/RA service; on a plain access
         # point restarting it is what answered DHCP for the whole shared L2
         # bridge (own IP handed out as gateway/DNS).
-        - name: "restart the local resolver on change"
+        - name: "17/18 {{ l_playbookname }} - restart the local resolver on change"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq restart"
@@ -604,5 +604,5 @@
             - "resolver_role.stdout | trim == 'resolver'"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "18/18 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

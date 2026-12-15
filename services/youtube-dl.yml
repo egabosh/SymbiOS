@@ -72,7 +72,7 @@
     youtube_dl_downloaddir: "{{ media_videos | default('/symbios/media/videos') }}/downloads"
   tasks:
 
-    - name: "Create /symbios/services/youtube-dl dir"
+    - name: "01/08 {{ l_playbookname }} - Create /symbios/services/youtube-dl dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}"
         owner: "root"
@@ -80,7 +80,7 @@
         state: "directory"
         mode: 0550
 
-    - name: "Create the download target directory"
+    - name: "02/08 {{ l_playbookname }} - Create the download target directory"
       ansible.builtin.file:
         path: "{{ youtube_dl_downloaddir }}"
         owner: "root"
@@ -89,7 +89,7 @@
         mode: 2770
 
     # /symbios/services/youtube-dl/Dockerfile
-    - name: "/symbios/services/youtube-dl/Dockerfile"
+    - name: "03/08 {{ l_playbookname }} - /symbios/services/youtube-dl/Dockerfile"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/Dockerfile"
         create: true
@@ -112,7 +112,7 @@
       notify: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
 
     # /symbios/services/youtube-dl/docker-compose.yml Container Configuration
-    - name: "/symbios/services/youtube-dl/docker-compose.yml Container Configuration"
+    - name: "04/08 {{ l_playbookname }} - /symbios/services/youtube-dl/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
         create: true
@@ -150,18 +150,18 @@
 
     # Earlier releases installed a wrapper in /usr/local/bin. The script now
     # lives only in git_root/scripts and is called by its bare name from PATH.
-    - name: "Remove legacy /usr/local/bin/youtube-dl"
+    - name: "05/08 {{ l_playbookname }} - Remove legacy /usr/local/bin/youtube-dl"
       ansible.builtin.file:
         path: "/usr/local/bin/youtube-dl"
         state: "absent"
 
-    - name: "Build the youtube-dl image"
+    - name: "06/08 {{ l_playbookname }} - Build the youtube-dl image"
       ansible.builtin.shell: "docker compose build"
       args:
         chdir: "/symbios/services/{{ service_name }}"
       changed_when: false
 
-    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "07/08 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
         service_name: "youtube-dl"
@@ -175,7 +175,7 @@
         check_desc: "Verifies that the youtube-dl job is ready: compose config and download target directory exist. The image is rebuilt on demand by the wrapper and is not required."
         check_error: "Healthcheck failed for youtube-dl: compose config or download target directory missing"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "08/08 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

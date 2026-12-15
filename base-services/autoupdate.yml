@@ -42,7 +42,7 @@
     l_playbookname: "autoupdate.yml"
   tasks:
 
-    - name: "Create updates dir /usr/local/sbin/autoupdate.d"
+    - name: "01/03 {{ l_playbookname }} - Create updates dir /usr/local/sbin/autoupdate.d"
       ansible.builtin.file:
         path: "/usr/local/sbin/autoupdate.d"
         owner: "root"
@@ -50,7 +50,7 @@
         state: "directory"
         mode: 0700
 
-    - name: "Create updates dir /symbios/autoupdate.d"
+    - name: "02/03 {{ l_playbookname }} - Create updates dir /symbios/autoupdate.d"
       ansible.builtin.file:
         path: "{{ data_root }}/autoupdate.d"
         owner: "root"
@@ -61,7 +61,7 @@
     # Scheduling lives in base-services/maintenance.yml: the single cron job
     # calls symbios-maintenance.sh, which runs backup.sh before this dispatcher.
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "03/03 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "autoupdate"

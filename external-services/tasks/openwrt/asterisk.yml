@@ -94,7 +94,7 @@
       - { key: "firewall.rule_homephone_sip.name",    value: "ansible_homephone_sip" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/17 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "accounts is defined"
@@ -108,26 +108,26 @@
 
   tasks:
 
-    - name: "update apk db"
+    - name: "02/17 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "03/17 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "04/17 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
-    - name: "stop asterisk"
+    - name: "05/17 {{ l_playbookname }} - stop asterisk"
       ansible.builtin.raw: |
         /etc/init.d/asterisk stop
       changed_when: false
 
-    - name: "write /etc/asterisk/asterisk.conf"
+    - name: "06/17 {{ l_playbookname }} - write /etc/asterisk/asterisk.conf"
       ansible.builtin.raw: |
         mkdir -p /srv/asterisk
         if ! [ -e /srv/asterisk/cache ]
@@ -180,7 +180,7 @@
         EOF
       changed_when: false
 
-    - name: "write /etc/asterisk/extensions.conf"
+    - name: "07/17 {{ l_playbookname }} - write /etc/asterisk/extensions.conf"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/asterisk/extensions.conf
         [general]
@@ -271,7 +271,7 @@
         chmod 644 /etc/asterisk/extensions.conf
       changed_when: false
 
-    - name: "get IPs of sip server"
+    - name: "08/17 {{ l_playbookname }} - get IPs of sip server"
       ansible.builtin.raw: |
         if host "{{ sip_server_hostname }}" >/etc/sip_server_ips.tmp
         then
@@ -282,7 +282,7 @@
         fi
       changed_when: false
 
-    - name: "write /etc/asterisk/pjsip.conf"
+    - name: "09/17 {{ l_playbookname }} - write /etc/asterisk/pjsip.conf"
       ansible.builtin.raw: |
         mkdir -p /etc/asterisk
 
@@ -426,7 +426,7 @@
       changed_when: false
       no_log: true
 
-    - name: "write /etc/asterisk/voicemail.conf"
+    - name: "10/17 {{ l_playbookname }} - write /etc/asterisk/voicemail.conf"
       ansible.builtin.raw: |
         mkdir -p /etc/asterisk
         cat << 'EOF' > /etc/asterisk/voicemail.conf
@@ -462,9 +462,9 @@
         chmod 644 /etc/asterisk/voicemail.conf
       changed_when: false
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "11/17 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "add sip server IPs"
+    - name: "12/17 {{ l_playbookname }} - add sip server IPs"
       ansible.builtin.raw: |
         for ip in $(cat /etc/sip_server_ips)
         do
@@ -479,7 +479,7 @@
       register: "uci_set_result_ips"
       changed_when: "not 'unchanged' in uci_set_result_ips.stdout"
 
-    - name: "restart asterisk on new ip"
+    - name: "13/17 {{ l_playbookname }} - restart asterisk on new ip"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/hotplug.d/iface/99-asterisk
         [ "$INTERFACE" = "wan" ] && [ "$ACTION" = "ifup" ] && /etc/init.d/asterisk restart
@@ -487,15 +487,15 @@
         chmod 755 /etc/hotplug.d/iface/99-asterisk
       changed_when: false
 
-    - name: "start and enable asterisk"
+    - name: "14/17 {{ l_playbookname }} - start and enable asterisk"
       ansible.builtin.raw: |
         /etc/init.d/asterisk start
         /etc/init.d/asterisk enable
       changed_when: false
 
-    - name: "apply changes"
+    - name: "15/17 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "16/17 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -503,5 +503,5 @@
           when: "uci_changed or uci_set_result_ips.changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "17/17 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

@@ -43,7 +43,7 @@
       - { key: "network.wan.peerdns", value: "1" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/03 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "pppoe_pw is defined and (pppoe_pw | string | length) > 0"
@@ -52,9 +52,9 @@
         quiet: true
 
   tasks:
-    - name: "INCLUDE wan-pppoe.yml {{ l_playbookname }} - Configure Telekom VDSL WAN"
+    - name: "02/03 INCLUDE wan-pppoe.yml {{ l_playbookname }} - Configure Telekom VDSL WAN"
       ansible.builtin.include_tasks: "wan-pppoe.yml"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "03/03 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

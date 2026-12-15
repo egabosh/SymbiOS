@@ -7,7 +7,7 @@
 # Optional var:  check_error     (message reported on failure; default mentions
 #                "container not running", which is wrong for one-shot jobs)
 
-- name: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
+- name: "01/01 SHARED runcheck-docker.yml {{ l_playbookname }} - {{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
   ansible.builtin.blockinfile:
     path: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
     mode: 0400

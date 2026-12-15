@@ -52,14 +52,14 @@
   vars:
     l_playbookname: "dedyn.yml"
   tasks:
-    - name: Needed software
+    - name: "01/16 {{ l_playbookname }} - Needed software"
       ansible.builtin.apt:
         name:
           - curl
         update_cache: false
         install_recommends: false
 
-    - name: /etc/cron.d/dedyn_local
+    - name: "02/16 {{ l_playbookname }} - /etc/cron.d/dedyn_local"
       ansible.builtin.blockinfile:
         path: /etc/cron.d/dedyn_local
         create: true
@@ -84,7 +84,7 @@
     # propagates in seconds instead of waiting for the next cron tick. The unit
     # config lives on the rootfs but its script and log target are below
     # /symbios, so it must not be boot-enabled (registered via after-mount).
-    - name: Deploy GUA monitor service
+    - name: "03/16 {{ l_playbookname }} - Deploy GUA monitor service"
       ansible.builtin.copy:
         dest: /etc/systemd/system/symbios-dedyn-monitor.service
         mode: 0644
@@ -112,12 +112,12 @@
           WantedBy=multi-user.target
       notify: "HANDLER {{ l_playbookname }} - Reload systemd and restart GUA monitor"
 
-    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register GUA monitor for after-mount start"
+    - name: "04/16 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register GUA monitor for after-mount start"
       ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
       vars:
         after_mount_unit: symbios-dedyn-monitor.service
 
-    - name: /etc/cron.d/host-ip
+    - name: "05/16 {{ l_playbookname }} - /etc/cron.d/host-ip"
       ansible.builtin.blockinfile:
         path: /etc/cron.d/host-ip
         create: true
@@ -141,14 +141,14 @@
     # without dropping the link. use_tempaddr=2 on all/default makes temporary
     # addresses the preferred outbound source even before NM applies the
     # profile.
-    - name: IPv6 stable address token + privacy extensions
+    - name: "06/16 {{ l_playbookname }} - IPv6 stable address token + privacy extensions"
       block:
-        - name: Check for NetworkManager
+        - name: "07/16 {{ l_playbookname }} - Check for NetworkManager"
           ansible.builtin.stat:
             path: /usr/bin/nmcli
           register: nmcli_binary
 
-        - name: Find active ethernet connection profiles
+        - name: "08/16 {{ l_playbookname }} - Find active ethernet connection profiles"
           ansible.builtin.command: nmcli -t -f NAME,DEVICE,TYPE con show --active
           register: nm_active
           changed_when: false
@@ -159,7 +159,7 @@
         # the ':42' marker, e.g. ::89e:a0d6:a8e4:42 (NM stores exactly this
         # normalised form; leading zeros per group are dropped). A re-run
         # keeps whatever token is already in the profile.
-        - name: Generate random IPv6 token IID (once per host)
+        - name: "09/16 {{ l_playbookname }} - Generate random IPv6 token IID (once per host)"
           ansible.builtin.shell: |
             set -o pipefail
             r1=$(( (RANDOM << 1) | (RANDOM & 1) ))
@@ -173,7 +173,7 @@
           changed_when: false
           when: nmcli_binary.stat.exists
 
-        - name: Read current IPv6 token of ethernet profiles
+        - name: "10/16 {{ l_playbookname }} - Read current IPv6 token of ethernet profiles"
           ansible.builtin.command: nmcli -g ipv6.token con show "{{ item.split(':')[0] }}"
           loop: "{{ nm_active.stdout_lines | default([]) }}"
           loop_control:
@@ -189,7 +189,7 @@
         # profile carries no token or still the fixed legacy '::42'. nmcli -g
         # escapes colons (\:\:42), hence the replace before comparing. The
         # ethernet type check also excludes the skipped non-ethernet items.
-        - name: Set stable IPv6 token on ethernet profiles
+        - name: "11/16 {{ l_playbookname }} - Set stable IPv6 token on ethernet profiles"
           ansible.builtin.command: nmcli con modify "{{ item.item.split(':')[0] }}" ipv6.token {{ nm_token_gen.stdout | default(item.stdout | default('') | trim | replace('\:', ':')) }}
           loop: "{{ nm_token_read.results | default([]) }}"
           when:
@@ -197,7 +197,7 @@
             - item.item.split(':')[2] == '802-3-ethernet'
             - (item.stdout | default('') | trim | replace('\:', ':')) in ['', '::', '::42']
 
-        - name: Force eui64 address generation and prefer temporary addresses
+        - name: "12/16 {{ l_playbookname }} - Force eui64 address generation and prefer temporary addresses"
           community.general.nmcli:
             conn_name: "{{ item.split(':')[0] }}"
             type: ethernet
@@ -213,7 +213,7 @@
         # Reapply only when something actually changed, so a stable host is
         # not bounced on every playbook run. reapply takes the DEVICE name
         # (field 2), not the connection name.
-        - name: Reapply ethernet connections (token + privacy take effect)
+        - name: "13/16 {{ l_playbookname }} - Reapply ethernet connections (token + privacy take effect)"
           ansible.builtin.command: nmcli device reapply "{{ item.item.split(':')[1] }}"
           loop: "{{ nm_token_read.results | default([]) }}"
           when:
@@ -225,7 +225,7 @@
 
         # Kernel-level default so temporary addresses are preferred even on
         # interfaces NM does not manage and before the profile is applied.
-        - name: IPv6 privacy sysctl drop-in
+        - name: "14/16 {{ l_playbookname }} - IPv6 privacy sysctl drop-in"
           ansible.builtin.copy:
             dest: /etc/sysctl.d/99-symbios-ipv6-privacy.conf
             content: |
@@ -236,12 +236,12 @@
             mode: 0644
           register: sysctl_privacy
 
-        - name: Apply IPv6 privacy sysctls
+        - name: "15/16 {{ l_playbookname }} - Apply IPv6 privacy sysctls"
           ansible.builtin.command: sysctl -p /etc/sysctl.d/99-symbios-ipv6-privacy.conf
           when: sysctl_privacy.changed
       when: ansible_facts['os_family'] == 'Debian'
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "16/16 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "dedyn"

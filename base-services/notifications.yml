@@ -50,19 +50,19 @@
     # root alias executes it as an unprivileged user that cannot traverse
     # the 0750 /symbios data root, so a symlink would break root-mail
     # delivery. The script is self-sufficient via /etc/symbios-notify.conf.
-    - name: "Check /usr/local/bin/notify.sh type"
+    - name: "01/11 {{ l_playbookname }} - Check /usr/local/bin/notify.sh type"
       ansible.builtin.stat:
         path: "/usr/local/bin/notify.sh"
         follow: false
       register: "notify_sh_stat"
 
-    - name: "Remove symlinked /usr/local/bin/notify.sh"
+    - name: "02/11 {{ l_playbookname }} - Remove symlinked /usr/local/bin/notify.sh"
       ansible.builtin.file:
         path: "/usr/local/bin/notify.sh"
         state: "absent"
       when: "notify_sh_stat.stat.exists and notify_sh_stat.stat.islnk | default(false)"
 
-    - name: "Deploy /usr/local/bin/notify.sh from symbios-notify.sh"
+    - name: "03/11 {{ l_playbookname }} - Deploy /usr/local/bin/notify.sh from symbios-notify.sh"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-notify.sh"
         dest: "/usr/local/bin/notify.sh"
@@ -73,18 +73,18 @@
         validate: "/bin/bash -n %s"
 
     # --- Resolve effective targets (tolerant no-op when unconfigured) ---
-    - name: "Resolve notification targets"
+    - name: "04/11 {{ l_playbookname }} - Resolve notification targets"
       ansible.builtin.set_fact:
         notify_mail_active: "{{ notify_mail_enabled | default(false) | bool }}"
         notify_matrix_active: "{{ notify_matrix_enabled | default(false) | bool }}"
         notify_smtp_ready: "{{ smtp_server is defined and smtp_server | length > 0 }}"
 
-    - name: "Warn when mail notifications lack an SMTP relay"
+    - name: "05/11 {{ l_playbookname }} - Warn when mail notifications lack an SMTP relay"
       ansible.builtin.debug:
         msg: "notify_mail_enabled is true but no SMTP server is configured - mail target falls back to local root mailbox."
       when: "notify_mail_active | bool and not notify_smtp_ready | bool"
 
-    - name: "Set root alias targets"
+    - name: "06/11 {{ l_playbookname }} - Set root alias targets"
       ansible.builtin.set_fact:
         # No spaces in the -s subject: postfix pipe commands are split
         # without a shell, so quoted multi-word subjects would break.
@@ -95,7 +95,7 @@
     # notify.sh as an unprivileged user that cannot read the 0600
     # inventory.yml. Contains no secrets (matrix credentials stay in the
     # matrix-client daemon store; delivery there goes via the FIFO).
-    - name: "Write /etc/symbios-notify.conf delivery config"
+    - name: "07/11 {{ l_playbookname }} - Write /etc/symbios-notify.conf delivery config"
       ansible.builtin.copy:
         dest: "/etc/symbios-notify.conf"
         mode: 0644
@@ -111,7 +111,7 @@
           notify_fifo=/usr/local/share/matrix-room-notify.fifo
 
     # --- /etc/aliases routes root mails to mail and/or matrix ---
-    - name: "Route root to mail recipient and matrix pipe"
+    - name: "08/11 {{ l_playbookname }} - Route root to mail recipient and matrix pipe"
       ansible.builtin.lineinfile:
         path: "/etc/aliases"
         regexp: '^root:'
@@ -120,7 +120,7 @@
       when: "(notify_mail_active | bool or notify_matrix_active | bool) and notify_smtp_ready | bool and notify_root_mail | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
-    - name: "Route root to local mailbox and matrix pipe (no SMTP relay)"
+    - name: "09/11 {{ l_playbookname }} - Route root to local mailbox and matrix pipe (no SMTP relay)"
       ansible.builtin.lineinfile:
         path: "/etc/aliases"
         regexp: '^root:'
@@ -129,7 +129,7 @@
       when: "(notify_mail_active | bool or notify_matrix_active | bool) and (not notify_smtp_ready | bool or notify_root_mail | length == 0)"
       notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
-    - name: "Reset root alias to local delivery (notifications disabled)"
+    - name: "10/11 {{ l_playbookname }} - Reset root alias to local delivery (notifications disabled)"
       ansible.builtin.lineinfile:
         path: "/etc/aliases"
         regexp: '^root:'
@@ -138,7 +138,7 @@
       when: "not notify_mail_active | bool and not notify_matrix_active | bool"
       notify: "HANDLER {{ l_playbookname }} - Rebuild aliases"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "11/11 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "notifications"

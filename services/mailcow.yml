@@ -163,13 +163,13 @@
 
   pre_tasks:
     # Fail early if no public domain is configured yet.
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/49 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
 
     # Create the service directory
-    - name: Create {{ services_root }}/mailcow dir
+    - name: "02/49 {{ l_playbookname }} - Create {{ services_root }}/mailcow dir"
       ansible.builtin.file:
         path: "{{ mailcow_root }}"
         owner: "root"
@@ -180,7 +180,7 @@
     # Clone the mailcow-dockerized repository.
     # Updates are handled by mailcow's own update.sh (autoupdate.d/mailcow.update),
     # so the git module must never update the working tree.
-    - name: "Clone mailcow-dockerized"
+    - name: "03/49 {{ l_playbookname }} - Clone mailcow-dockerized"
       ansible.builtin.git:
         repo: 'https://github.com/mailcow/mailcow-dockerized.git'
         version: "master"
@@ -192,7 +192,7 @@
     # Admin password helper: hashes a fresh random password with doveadm and
     # (re)creates the 'admin' user in the mailcow database. Only executed on
     # first setup (guarded by the .adminpw marker file).
-    - name: "{{ mailcow_root }}/adminpw.sh"
+    - name: "04/49 {{ l_playbookname }} - {{ mailcow_root }}/adminpw.sh"
       ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/adminpw.sh"
         create: true
@@ -221,7 +221,7 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "{{ mailcow_root }}/adminpw.sh shebang"
+    - name: "05/49 {{ l_playbookname }} - {{ mailcow_root }}/adminpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "{{ mailcow_root }}/adminpw.sh"
         insertbefore: "BOF"
@@ -229,18 +229,18 @@
 
     # Load the WebUI-managed options. The file holds one options row;
     # without it both optional scanners keep their previous disabled state.
-    - name: "Read mailcow options config file"
+    - name: "06/49 {{ l_playbookname }} - Read mailcow options config file"
       ansible.builtin.slurp:
         src: "{{ mailcow_options_file }}"
       register: "mailcow_options_slurp"
       failed_when: false
 
-    - name: "Set mailcow_options from config file (first row)"
+    - name: "07/49 {{ l_playbookname }} - Set mailcow_options from config file (first row)"
       ansible.builtin.set_fact:
         mailcow_options: "{{ (mailcow_options_slurp.content | default('') | b64decode) | from_yaml | default([], true) | first | default({}) }}"
       when: "mailcow_options_slurp.content | default('') | length > 0"
 
-    - name: "Resolve optional mailcow scanners"
+    - name: "08/49 {{ l_playbookname }} - Resolve optional mailcow scanners"
       ansible.builtin.set_fact:
         mailcow_clamav_enabled: "{{ (mailcow_options.get('clamav_enabled', false)) | bool }}"
         mailcow_fts_enabled: "{{ (mailcow_options.get('fts_enabled', false)) | bool }}"
@@ -250,7 +250,7 @@
     # HTTP/HTTPS are bound to the symbios_services gateway; Traefik terminates TLS
     # and talks plain HTTP to port 9080.
     # SKIP_LETS_ENCRYPT=y because Traefik (ACME) provides the certificates.
-    - name: "{{ mailcow_root }}/mailcow.conf Mailcow Configuration"
+    - name: "09/49 {{ l_playbookname }} - {{ mailcow_root }}/mailcow.conf Mailcow Configuration"
       ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/mailcow.conf"
         create: true
@@ -336,7 +336,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Docker Compose reads the project configuration from .env.
-    - name: "Symlink .env to mailcow.conf"
+    - name: "10/49 {{ l_playbookname }} - Symlink .env to mailcow.conf"
       ansible.builtin.file:
         src: "{{ mailcow_root }}/mailcow.conf"
         dest: "{{ mailcow_root }}/.env"
@@ -353,7 +353,7 @@
     #
     # Upstream: Docker's embedded resolver at 127.0.0.11, present in every
     # user-defined bridge network. 
-    - name: "{{ mailcow_root }}/data/conf/unbound/unbound.conf"
+    - name: "11/49 {{ l_playbookname }} - {{ mailcow_root }}/data/conf/unbound/unbound.conf"
       ansible.builtin.copy:
         dest: "{{ mailcow_root }}/data/conf/unbound/unbound.conf"
         owner: "root"
@@ -409,7 +409,7 @@
     # the mailcow containers run their entrypoints as root and fix up
     # ownership inside, exactly as with upstream named volumes. Migrated
     # data is copied in with numeric UID/GID preserved (see migration docs).
-    - name: "Create mailcow volume backing dirs"
+    - name: "12/49 {{ l_playbookname }} - Create mailcow volume backing dirs"
       ansible.builtin.file:
         path: "{{ mailcow_root }}/volumes/{{ item }}"
         state: "directory"
@@ -426,7 +426,7 @@
     # store then lives as ordinary files in the service directory, and
     # "docker system prune -af" can not remove it while the stack is
     # down.
-    - name: "{{ mailcow_root }}/docker-compose.override.yml"
+    - name: "13/49 {{ l_playbookname }} - {{ mailcow_root }}/docker-compose.override.yml"
       ansible.builtin.template:
         src: "mailcow/templates/docker-compose.override.yml.j2"
         dest: "{{ mailcow_root }}/docker-compose.override.yml"
@@ -436,7 +436,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Autodiscovery/autoconfig document root
-    - name: "Create autoconfig htdocs directory"
+    - name: "14/49 {{ l_playbookname }} - Create autoconfig htdocs directory"
       ansible.builtin.file:
         path: "{{ mailcow_root }}/autoconfig/htdocs/mail"
         state: "directory"
@@ -444,7 +444,7 @@
         owner: "root"
         group: "root"
 
-    - name: "{{ mailcow_root }}/autoconfig/htdocs/index.html"
+    - name: "15/49 {{ l_playbookname }} - {{ mailcow_root }}/autoconfig/htdocs/index.html"
       ansible.builtin.copy:
         dest: "{{ mailcow_root }}/autoconfig/htdocs/index.html"
         content: "OK\n"
@@ -453,7 +453,7 @@
     # Mozilla autoconfig XML for automatic client configuration. Served under
     # https://autoconfig.{{ base_domain }}/mail/config-v1.1.xml (Thunderbird)
     # and lookup of autodiscover.{{ base_domain }} for other clients.
-    - name: "{{ mailcow_root }}/autoconfig/htdocs/mail/config-v1.1.xml"
+    - name: "16/49 {{ l_playbookname }} - {{ mailcow_root }}/autoconfig/htdocs/mail/config-v1.1.xml"
       ansible.builtin.copy:
         dest: "{{ mailcow_root }}/autoconfig/htdocs/mail/config-v1.1.xml"
         mode: 0644
@@ -482,18 +482,18 @@
 
     # Traefik file-provider for the mailcow Web UI. Mailcow manages its
     # own users and runs its own login; there is no Authelia forward-auth.
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for mailcow"
+    - name: "17/49 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for mailcow"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
-    - name: "Render Traefik access middlewares for mailcow"
+    - name: "18/49 {{ l_playbookname }} - Render Traefik access middlewares for mailcow"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         mailcow_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: "/symbios/base-services/traefik/providers/mailcow.yml Routing Configuration"
+    - name: "19/49 {{ l_playbookname }} - /symbios/base-services/traefik/providers/mailcow.yml Routing Configuration"
       tags:
         - "traefik-route"
       ansible.builtin.blockinfile:
@@ -526,7 +526,7 @@
     # Trigger Traefik to request an ACME certificate for mail.{{ base_domain }}.
     # Traefik issues the certificate lazily on the first request, so we hit the
     # HTTPS entrypoint directly (127.0.0.1 bypasses the public routing/Hairpin).
-    - name: Trigger Traefik certificate generation for {{ service_domain }}
+    - name: "20/49 {{ l_playbookname }} - Trigger Traefik certificate generation for {{ service_domain }}"
       ansible.builtin.shell: |
         for i in $(seq 1 12)
         do
@@ -541,7 +541,7 @@
       failed_when: false
 
     # Poll acme.json until the mailcow certificate has been issued.
-    - name: Wait for ACME certificate of {{ service_domain }}
+    - name: "21/49 {{ l_playbookname }} - Wait for ACME certificate of {{ service_domain }}"
       ansible.builtin.shell: |
         jq -r '.letsencrypt.Certificates[] | select(.domain.main=="{{ service_domain }}") | .certificate' \
           {{ base_services_root }}/traefik/letsencrypt/acme.json 2>/dev/null | base64 -d 2>/dev/null | head -c 100
@@ -553,7 +553,7 @@
 
     # Copy the Traefik certificates into mailcow's nginx ssl directory so the
     # Web UI can serve the mailcow hostname directly on its internal HTTPS port.
-    - name: "Create mailcow ssl directory"
+    - name: "22/49 {{ l_playbookname }} - Create mailcow ssl directory"
       ansible.builtin.file:
         path: "{{ mailcow_root }}/data/assets/ssl"
         state: "directory"
@@ -561,21 +561,21 @@
         owner: "root"
         group: "docker"
 
-    - name: "Extract TLS private key from acme.json"
+    - name: "23/49 {{ l_playbookname }} - Extract TLS private key from acme.json"
       ansible.builtin.shell: |
         jq -r '.letsencrypt.Certificates[] | select(.domain.main=="{{ service_domain }}") | .key' \
           {{ base_services_root }}/traefik/letsencrypt/acme.json | base64 -d \
           > {{ mailcow_root }}/data/assets/ssl/key.pem
       changed_when: false
 
-    - name: "Extract TLS certificate from acme.json"
+    - name: "24/49 {{ l_playbookname }} - Extract TLS certificate from acme.json"
       ansible.builtin.shell: |
         jq -r '.letsencrypt.Certificates[] | select(.domain.main=="{{ service_domain }}") | .certificate' \
           {{ base_services_root }}/traefik/letsencrypt/acme.json | base64 -d \
           > {{ mailcow_root }}/data/assets/ssl/cert.pem
       changed_when: false
 
-    - name: "Read permissions for mailcow ssl files"
+    - name: "25/49 {{ l_playbookname }} - Read permissions for mailcow ssl files"
       ansible.builtin.file:
         path: "{{ mailcow_root }}/data/assets/ssl/{{ item }}"
         mode: 0440
@@ -591,7 +591,7 @@
     # it from data/assets/ssl-example/dhparams.pem, but this playbook bypasses
     # generate_config.sh - so copy it here idempotently (force=no keeps a
     # user-provided dhparams.pem untouched).
-    - name: "Ensure dovecot DH parameters (data/assets/ssl/dhparams.pem)"
+    - name: "26/49 {{ l_playbookname }} - Ensure dovecot DH parameters (data/assets/ssl/dhparams.pem)"
       ansible.builtin.copy:
         src: "{{ mailcow_root }}/data/assets/ssl-example/dhparams.pem"
         dest: "{{ mailcow_root }}/data/assets/ssl/dhparams.pem"
@@ -605,14 +605,14 @@
     # mailcow.conf for these ports). SMTP_PORT is 25; the SymbiOS host postfix
     # is bound to loopback-only by basics.yml, so there is no conflict. If a
     # port is in use the user is informed - postfix stays untouched by design.
-    - name: "Check that required mail ports are free"
+    - name: "27/49 {{ l_playbookname }} - Check that required mail ports are free"
       ansible.builtin.shell: |
         ss -tlnH | awk '{print $4}' | grep -oE ':(25|465|587|993|4190)$' | tr -d ':' | sort -u
       register: "mailcow_ports_in_use"
       changed_when: false
       failed_when: false
 
-    - name: "Report occupied mail ports (informational)"
+    - name: "28/49 {{ l_playbookname }} - Report occupied mail ports (informational)"
       ansible.builtin.debug:
         msg: >-
           WARNING: "the following mail ports are already in use on this host:"
@@ -622,7 +622,7 @@
 
     # Start/initialize mailcow. The docker-compose.override.yml is picked up
     # automatically by docker compose.
-    - name: "Start mailcow"
+    - name: "29/49 {{ l_playbookname }} - Start mailcow"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "{{ mailcow_root }}"
@@ -633,7 +633,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # The admin password helper needs a working dovecot + mysql container.
-    - name: "Wait for mailcow dovecot container to be running"
+    - name: "30/49 {{ l_playbookname }} - Wait for mailcow dovecot container to be running"
       ansible.builtin.shell: |
         docker ps --filter name=dovecot-mailcow --filter status=running --quiet | grep -q .
       register: "mailcow_dovecot"
@@ -647,19 +647,19 @@
     # hybrid post-quantum group to Postfix's classic-only curve list. It runs
     # after the stack is up because the Postfix curve list is only written
     # when the running image advertises X25519MLKEM768.
-    - name: "Ensure mailcow TLS helper is executable"
+    - name: "31/49 {{ l_playbookname }} - Ensure mailcow TLS helper is executable"
       ansible.builtin.file:
         path: "{{ git_root }}/scripts/symbios-mailcow-tls.sh"
         mode: 0755
 
-    - name: "Apply mailcow TLS policy"
+    - name: "32/49 {{ l_playbookname }} - Apply mailcow TLS policy"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-mailcow-tls.sh"
       register: "mailcow_tls"
       changed_when: "'mailcow-tls-changed' in mailcow_tls.stdout"
       notify: "HANDLER {{ l_playbookname }} - Restart mailcow TLS services"
 
     # First-run only: create/reset the 'admin' mailcow account.
-    - name: "Generate mailcow admin password (first run only)"
+    - name: "33/49 {{ l_playbookname }} - Generate mailcow admin password (first run only)"
       ansible.builtin.shell: "{{ mailcow_root }}/adminpw.sh"
       args:
         chdir: "{{ mailcow_root }}"
@@ -668,27 +668,27 @@
 
     # Firewall rules for inbound mail. Ports 143/995/110 (plain IMAP/POP) are
     # kept closed by default; modern clients use 993/465/587 with TLS.
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTP (tcp 25)"
+    - name: "34/49 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTP (tcp 25)"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '25'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTPS (tcp 465)"
+    - name: "35/49 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow SMTPS (tcp 465)"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '465'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Submission (tcp 587)"
+    - name: "36/49 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Submission (tcp 587)"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '587'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow IMAPS (tcp 993)"
+    - name: "37/49 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow IMAPS (tcp 993)"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '993'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Sieve (tcp 4190)"
+    - name: "38/49 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Sieve (tcp 4190)"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '4190'
@@ -703,7 +703,7 @@
     # blocks are removed by marker on uninstall
     # (docs.uninstall.crowdsec_sources), so no Mailcow trace survives there.
 
-    - name: "INCLUDE crowdsec-source.yml {{ l_playbookname }} - Register Mailcow log sources with CrowdSec"
+    - name: "39/49 INCLUDE crowdsec-source.yml {{ l_playbookname }} - Register Mailcow log sources with CrowdSec"
       ansible.builtin.include_tasks: "../shared-tasks/crowdsec-source.yml"
       vars:
         crowdsec_source_name: "mailcow"
@@ -733,7 +733,7 @@
     # the ssh forwarder (rootfs helper, after-mount start) and stays in a
     # quiet retry loop while the containers are not running, so no install
     # detection is needed: restarting Mailcow switches it on by itself.
-    - name: "Deploy Mailcow log forwarder (rootfs)"
+    - name: "40/49 {{ l_playbookname }} - Deploy Mailcow log forwarder (rootfs)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-mailcow-log-forward.sh"
         dest: "/usr/local/sbin/symbios-mailcow-log-forward.sh"
@@ -741,7 +741,7 @@
         owner: "root"
         group: "root"
 
-    - name: "Deploy Mailcow log forwarder service"
+    - name: "41/49 {{ l_playbookname }} - Deploy Mailcow log forwarder service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/symbios-mailcow-log-forward.service"
         mode: 0644
@@ -768,7 +768,7 @@
       notify:
       - "Reload systemd unit definitions"
 
-    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register Mailcow log forwarder for after-mount start"
+    - name: "42/49 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register Mailcow log forwarder for after-mount start"
       ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
         after_mount_unit: "symbios-mailcow-log-forward.service"
@@ -776,7 +776,7 @@
     # Mailcow backup module. Uses mailcow's own backup_and_restore.sh which
     # dumps the MySQL database, redis and crypto keys into g_backupdir
     # (set by scripts/backup.sh to ${backup_root}/db).
-    - name: "{{ data_root }}/backup.d/mailcow.backup"
+    - name: "43/49 {{ l_playbookname }} - {{ data_root }}/backup.d/mailcow.backup"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/mailcow.backup"
         create: true
@@ -794,7 +794,7 @@
 
     # Autoupdate module: run mailcow's update.sh, then sync the Traefik
     # certificates into mailcow and restart the mail services that read them.
-    - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
+    - name: "44/49 INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
       ansible.builtin.include_tasks: "../shared-tasks/autoupdate.yml"
       vars:
         autoupdate_mode: '0550'
@@ -856,12 +856,12 @@
     # database instead of being written here: new domains must get their
     # routes without a playbook edit. SymbiOS Traefik uses the file provider
     # (no Docker provider), so the script writes into the provider directory.
-    - name: "Ensure mailcow autoconfig sync script is executable"
+    - name: "45/49 {{ l_playbookname }} - Ensure mailcow autoconfig sync script is executable"
       ansible.builtin.file:
         path: "{{ git_root }}/scripts/symbios-mailcow-autoconfig-sync.sh"
         mode: 0755
 
-    - name: "Deploy cron for mailcow autoconfig sync"
+    - name: "46/49 {{ l_playbookname }} - Deploy cron for mailcow autoconfig sync"
       ansible.builtin.copy:
         dest: "/etc/cron.d/symbios-mailcow-autoconfig"
         content: |
@@ -873,7 +873,7 @@
         owner: "root"
         group: "root"
 
-    - name: "Sync autoconfig/autodiscover routes from mailcow domains (initial)"
+    - name: "47/49 {{ l_playbookname }} - Sync autoconfig/autodiscover routes from mailcow domains (initial)"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-mailcow-autoconfig-sync.sh"
       register: "autoconf_sync"
       changed_when: "'updated' in autoconf_sync.stdout or 'created' in autoconf_sync.stdout"
@@ -892,7 +892,7 @@
     # mailcow pins container_name, so these names are stable across recreates.
     # getent hosts returns only the AAAA record when IPv6 is enabled; ahosts
     # lists both families so the static IPv4 alias stays verifiable.
-    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "48/49 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
         check_desc: "Verifies unbound's static IP, nginx's name resolution and TLS (certificate + version) on IMAPS, SMTPS and submission."
@@ -900,7 +900,7 @@
         check_error: "Healthcheck failed for mailcow: DNS, or TLS on IMAPS 993 / SMTPS 465 / submission 587 broken (certificate or version; WebUI Restart recreates the stack)"
 
     # Register playbook as installed in the state file
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "49/49 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

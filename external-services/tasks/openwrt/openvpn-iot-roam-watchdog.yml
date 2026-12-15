@@ -19,7 +19,7 @@
     l_playbookname: "openvpn-iot-roam-watchdog.yml"
 
   tasks:
-    - name: "install watchdog script and cronjob on the IoT VPN server"
+    - name: "01/01 {{ l_playbookname }} - install watchdog script and cronjob on the IoT VPN server"
       ansible.builtin.raw: |
         if ! uci get openvpn.iotvpn.port 2>/dev/null | grep -qx '1195'
         then

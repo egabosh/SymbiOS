@@ -50,12 +50,12 @@
       - "authelia"
 
   pre_tasks:
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/17 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
 
-    - name: "Read forwards data file"
+    - name: "02/17 {{ l_playbookname }} - Read forwards data file"
       tags:
         - "traefik-route"
       ansible.builtin.slurp:
@@ -63,21 +63,21 @@
       register: "traefik_proxy_slurp"
       failed_when: false
 
-    - name: "Set forwards list from data file"
+    - name: "03/17 {{ l_playbookname }} - Set forwards list from data file"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         traefik_proxy_forwards: "{{ (traefik_proxy_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: "traefik_proxy_slurp.content | default('') | length > 0"
 
-    - name: "Default to empty forwards list"
+    - name: "04/17 {{ l_playbookname }} - Default to empty forwards list"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         traefik_proxy_forwards: []
       when: "traefik_proxy_forwards is not defined"
 
-    - name: "Validate forward names"
+    - name: "05/17 {{ l_playbookname }} - Validate forward names"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -85,7 +85,7 @@
       when: "item.name is not defined or item.name is not regex('^[a-z0-9][a-z0-9-]*$')"
       loop: "{{ traefik_proxy_forwards }}"
 
-    - name: "Validate forward names are not reserved"
+    - name: "06/17 {{ l_playbookname }} - Validate forward names are not reserved"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -93,7 +93,7 @@
       when: "item.name in traefik_proxy_reserved"
       loop: "{{ traefik_proxy_forwards }}"
 
-    - name: "Validate forward hosts"
+    - name: "07/17 {{ l_playbookname }} - Validate forward hosts"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -101,7 +101,7 @@
       when: "item.host is not defined or item.host is not regex('^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}$')"
       loop: "{{ traefik_proxy_forwards }}"
 
-    - name: "Validate forward targets"
+    - name: "08/17 {{ l_playbookname }} - Validate forward targets"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -109,7 +109,7 @@
       when: "item.scheme | default('http') not in ['http', 'https'] or item.target is not defined or item.target is not regex('^[A-Za-z0-9.-]+$') or item.port | default(0) | int < 1 or item.port | default(0) | int > 65535"
       loop: "{{ traefik_proxy_forwards }}"
 
-    - name: "Validate forward access mode"
+    - name: "09/17 {{ l_playbookname }} - Validate forward access mode"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -117,7 +117,7 @@
       when: "item.access | default('open') not in ['open', 'local', 'authelia']"
       loop: "{{ traefik_proxy_forwards }}"
 
-    - name: "Validate no duplicate hosts"
+    - name: "10/17 {{ l_playbookname }} - Validate no duplicate hosts"
       tags:
         - "traefik-route"
       ansible.builtin.fail:
@@ -126,7 +126,7 @@
         traefik_proxy_hosts: "{{ traefik_proxy_forwards | map(attribute='host') | list }}"
       when: "traefik_proxy_hosts | unique | length != traefik_proxy_hosts | length"
 
-    - name: "Collect names of active forwards"
+    - name: "11/17 {{ l_playbookname }} - Collect names of active forwards"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
@@ -134,20 +134,20 @@
 
     # Network exposure follows the global access default; the forward's own
     # access choice stays about authentication (open/local/authelia).
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for proxy forwards"
+    - name: "12/17 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for proxy forwards"
       tags:
         - "traefik-route"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       vars:
         service_name: "traefik-proxy"
 
-    - name: "Render access middlewares for forwards without explicit local-only access"
+    - name: "13/17 {{ l_playbookname }} - Render access middlewares for forwards without explicit local-only access"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         traefik_proxy_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '- \"\\1\"') | join('\n        ') }}"
 
-    - name: "Render provider snippet per active forward"
+    - name: "14/17 {{ l_playbookname }} - Render provider snippet per active forward"
       tags:
         - "traefik-route"
       ansible.builtin.copy:
@@ -181,7 +181,7 @@
       loop: "{{ traefik_proxy_forwards }}"
       when: "item.name in traefik_proxy_active"
 
-    - name: "List rendered proxy snippets"
+    - name: "15/17 {{ l_playbookname }} - List rendered proxy snippets"
       tags:
         - "traefik-route"
       ansible.builtin.find:
@@ -189,7 +189,7 @@
         patterns: "proxy-*.yml"
       register: "traefik_proxy_files"
 
-    - name: "Remove snippets of inactive or deleted forwards"
+    - name: "16/17 {{ l_playbookname }} - Remove snippets of inactive or deleted forwards"
       tags:
         - "traefik-route"
       ansible.builtin.file:
@@ -198,7 +198,7 @@
       when: "item.path | basename | regex_replace('^proxy-(.*)\\.yml$', '\\\\1') not in traefik_proxy_active"
       loop: "{{ traefik_proxy_files.files }}"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "17/17 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "traefik-proxy"

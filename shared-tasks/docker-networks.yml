@@ -7,7 +7,7 @@
 # Callers: base-services/docker.yml (canonical owner), traefik.yml.
 # No vars required.
 
-- name: "Ensure symbios_base_services network exists"
+- name: "01/02 SHARED docker-networks.yml {{ l_playbookname }} - Ensure symbios_base_services network exists"
   ansible.builtin.shell: |
     docker network inspect symbios_base_services >/dev/null 2>&1 && exit 0
     docker network create --ipv6 --driver bridge \
@@ -17,7 +17,7 @@
       symbios_base_services
   changed_when: false
 
-- name: "Ensure symbios_services network exists"
+- name: "02/02 SHARED docker-networks.yml {{ l_playbookname }} - Ensure symbios_services network exists"
   ansible.builtin.shell: |
     docker network inspect symbios_services >/dev/null 2>&1 && exit 0
     docker network create --ipv6 --driver bridge \

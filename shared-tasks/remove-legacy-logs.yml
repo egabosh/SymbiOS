@@ -13,13 +13,13 @@
 #     vars:
 #       legacy_logs: sshd.log
 
-- name: "Resolve legacy log glob patterns"
+- name: "01/03 SHARED remove-legacy-logs.yml {{ l_playbookname }} - Resolve legacy log glob patterns"
   ansible.builtin.set_fact:
     legacy_log_patterns: "{{ [legacy_logs] | flatten }}"
 
 # Matches files AND directories (a whole rotated log directory is removed
 # recursively by the file module below).
-- name: "Find legacy logs on the root filesystem"
+- name: "02/03 SHARED remove-legacy-logs.yml {{ l_playbookname }} - Find legacy logs on the root filesystem"
   ansible.builtin.find:
     paths: "/var/log"
     patterns: "{{ legacy_log_patterns }}"
@@ -27,7 +27,7 @@
     recurse: false
   register: "legacy_log_matches"
 
-- name: "Remove legacy logs from the root filesystem"
+- name: "03/03 SHARED remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy logs from the root filesystem"
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: "absent"

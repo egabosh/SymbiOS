@@ -23,11 +23,11 @@ features:
       domain: "domainname"
       apikey: "apikey"
     params:
-      - name: "domain"
+      - name: "01/07 {{ l_playbookname }} - domain"
         type: "text"
         label: "Domain (z.B. dedyn.io)"
         required: true
-      - name: "apikey"
+      - name: "02/07 {{ l_playbookname }} - apikey"
         type: "password"
         label: "deSEC API-Key"
         required: true
@@ -44,15 +44,15 @@ features:
       ip: "ip"
       mac: "mac"
     params:
-      - name: "name"
+      - name: "03/07 {{ l_playbookname }} - name"
         type: "text"
         label: "Hostname"
         required: true
-      - name: "ip"
+      - name: "04/07 {{ l_playbookname }} - ip"
         type: "text"
         label: "IPv4-Adresse"
         required: true
-      - name: "mac"
+      - name: "05/07 {{ l_playbookname }} - mac"
         type: "text"
         label: "MAC-Adresse"
         required: true
@@ -69,11 +69,11 @@ features:
       hostname: "host"
       ip: "ip"
     params:
-      - name: "hostname"
+      - name: "06/07 {{ l_playbookname }} - hostname"
         type: "text"
         label: "Hostname"
         required: true
-      - name: "ip"
+      - name: "07/07 {{ l_playbookname }} - ip"
         type: "text"
         label: "IPv4-Adresse"
         required: true

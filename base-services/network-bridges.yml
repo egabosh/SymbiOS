@@ -43,7 +43,7 @@
     l_playbookname: "network-bridges.yml"
   become: true
   tasks:
-    - name: "Ensure iproute2 is installed (bridge support via ip link)"
+    - name: "01/05 {{ l_playbookname }} - Ensure iproute2 is installed (bridge support via ip link)"
       ansible.builtin.apt:
         name:
           - "iproute2"
@@ -54,7 +54,7 @@
     # The healthcheck lives in git (scripts/runchecks.d/...) and is picked up
     # automatically by runchecks.sh; no host copy is needed. The assignment
     # script itself applies and persists the interface-to-bridge mapping.
-    - name: "Apply configured bridge assignments (idempotent reapply)"
+    - name: "02/05 {{ l_playbookname }} - Apply configured bridge assignments (idempotent reapply)"
       ansible.builtin.command:
         cmd: "{{ git_root }}/scripts/symbios-bridge-assign.sh"
       register: "_bridge_apply"
@@ -70,7 +70,7 @@
     # Boot policy (AGENTS.md): the unit ExecStart lives below /symbios
     # (git_root), so it is NOT boot-enabled - symbios-after-mount.sh starts
     # it from rc.local after the mount instead.
-    - name: "Deploy bridge-assignment retry service"
+    - name: "03/05 {{ l_playbookname }} - Deploy bridge-assignment retry service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/symbios-bridge-assign.service"
         content: |
@@ -87,14 +87,14 @@
         group: "root"
         mode: 0644
 
-    - name: "Disable bridge-assignment boot autostart (started by symbios-after-mount.sh)"
+    - name: "04/05 {{ l_playbookname }} - Disable bridge-assignment boot autostart (started by symbios-after-mount.sh)"
       ansible.builtin.systemd:
         name: "symbios-bridge-assign.service"
         enabled: false
         state: "started"
         daemon_reload: true
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "05/05 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "network-bridges"

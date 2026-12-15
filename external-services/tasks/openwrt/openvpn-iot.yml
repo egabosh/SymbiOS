@@ -80,27 +80,27 @@
       - { key: "openvpn.iotvpn.up", value: "/etc/openvpn/iot-dev2bridge.sh" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/14 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "iot_clients is defined"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
-    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the OpenVPN server"
+    - name: "02/14 INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the OpenVPN server"
       ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   tasks:
-    - name: "update apk db"
+    - name: "03/14 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "04/14 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "05/14 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
@@ -109,7 +109,7 @@
     # cannot be reached here would keep a config the server no longer has.
     # Fail before the PKI is touched instead of locking that client out.
     # homeassistant is the only client that is not a router.
-    - name: "check that all vpn clients are reachable"
+    - name: "06/14 {{ l_playbookname }} - check that all vpn clients are reachable"
       ansible.builtin.raw: |
         failed=""
         for client in {{ iot_clients }}
@@ -131,7 +131,7 @@
         echo ok
       changed_when: false
 
-    - name: "hotplug skript if br-iot is restarted"
+    - name: "07/14 {{ l_playbookname }} - hotplug skript if br-iot is restarted"
       ansible.builtin.raw: |
         cat << 'EOF' >/etc/hotplug.d/iface/99-openvpn-br-iot
         [ "$ACTION" = "ifup" -a "$INTERFACE" = "br-iot" ] && {
@@ -142,7 +142,7 @@
         chmod 644 /etc/hotplug.d/iface/99-openvpn-br-iot
       changed_when: false
 
-    - name: "/etc/openvpn/iot-dev2bridge.sh"
+    - name: "08/14 {{ l_playbookname }} - /etc/openvpn/iot-dev2bridge.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/openvpn/iot-dev2bridge.sh
         #!/bin/bash
@@ -168,7 +168,7 @@
       changed_when: false
 
 
-    - name: "create script for easy-rsa pki and cronjob"
+    - name: "09/14 {{ l_playbookname }} - create script for easy-rsa pki and cronjob"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/openvpn-iot-easyrsa.sh
@@ -377,7 +377,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: "create script for add tap in bridge if not in"
+    - name: "10/14 {{ l_playbookname }} - create script for add tap in bridge if not in"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/openvpn-iot-tap-in-bridge.sh
         #!/bin/bash
@@ -421,11 +421,11 @@
 
 
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "11/14 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "apply changes"
+    - name: "12/14 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "13/14 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -435,5 +435,5 @@
           when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "14/14 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

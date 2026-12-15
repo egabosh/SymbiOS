@@ -33,7 +33,7 @@
     rpcd_fd_threshold: 800
 
   tasks:
-    - name: "write the rpcd fd-leak watchdog script"
+    - name: "01/05 {{ l_playbookname }} - write the rpcd fd-leak watchdog script"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /tmp/rpcd-fd-watchdog.sh.new
@@ -95,7 +95,7 @@
       register: "rpcd_watchdog_script_result"
       changed_when: "rpcd_watchdog_script_result.stdout | trim == 'changed'"
 
-    - name: "install the cron job"
+    - name: "02/05 {{ l_playbookname }} - install the cron job"
       ansible.builtin.raw: |
         cronjob="{{ rpcd_watchdog_cron }}   /etc/scripts/rpcd-fd-watchdog.sh"
         if grep -Fq "$cronjob" /etc/crontabs/root 2>/dev/null
@@ -108,14 +108,14 @@
       register: "rpcd_watchdog_cron_result"
       changed_when: "rpcd_watchdog_cron_result.stdout | trim == 'changed'"
 
-    - name: "restart cron to pick up the new job"
+    - name: "03/05 {{ l_playbookname }} - restart cron to pick up the new job"
       ansible.builtin.raw: "/etc/init.d/cron restart"
       changed_when: false
       when: "rpcd_watchdog_cron_result.changed"
 
     # Prove the job can run: the script must be executable and the crontab
     # must carry the line, otherwise the watchdog silently never fires.
-    - name: "verify script and cron entry"
+    - name: "04/05 {{ l_playbookname }} - verify script and cron entry"
       ansible.builtin.raw: |
         [ -x /etc/scripts/rpcd-fd-watchdog.sh ] || { echo "rpcd-fd-watchdog.sh missing or not executable"; exit 1; }
         grep -Fq "{{ rpcd_watchdog_cron }}   /etc/scripts/rpcd-fd-watchdog.sh" /etc/crontabs/root || { echo "cron entry missing"; exit 1; }
@@ -123,5 +123,5 @@
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "05/05 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

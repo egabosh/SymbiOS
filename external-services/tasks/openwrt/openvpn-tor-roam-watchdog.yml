@@ -19,7 +19,7 @@
     l_playbookname: "openvpn-tor-roam-watchdog.yml"
 
   tasks:
-    - name: "install watchdog script and cronjob on the Tor VPN server"
+    - name: "01/01 {{ l_playbookname }} - install watchdog script and cronjob on the Tor VPN server"
       ansible.builtin.raw: |
         if ! uci get openvpn.torvpn.port 2>/dev/null | grep -qx '1194'
         then

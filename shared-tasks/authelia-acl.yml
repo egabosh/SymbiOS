@@ -21,7 +21,7 @@
 #                  are first-match-wins and the central no2fa/LAN rules must
 #                  not shadow it.
 
-- name: "write Authelia bypass resources rule for {{ service_name }} (top of rules, first-match-wins)"
+- name: "01/04 SHARED authelia-acl.yml {{ l_playbookname }} - write Authelia bypass resources rule for {{ service_name }} (top of rules, first-match-wins)"
   ansible.builtin.blockinfile:
     path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK {{ service_name }} BYPASS RESOURCES"
@@ -37,19 +37,19 @@
 # key. Without it a service playbook would silently fall back to one_factor
 # and downgrade every service whenever 2FA is enabled. authelia.yml persists
 # the result before services run (symbios-playbooks-for-vars.sh ordering).
-- name: "Read the admin-mail state persisted by authelia.yml"
+- name: "02/04 SHARED authelia-acl.yml {{ l_playbookname }} - Read the admin-mail state persisted by authelia.yml"
   ansible.builtin.slurp:
     src: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/authelia-admin-has-mail"
   register: "authelia_admin_mail_state"
   changed_when: false
   failed_when: false
 
-- name: Determine the effective Authelia policy for {{ service_name }}
+- name: "03/04 SHARED authelia-acl.yml {{ l_playbookname }} - Determine the effective Authelia policy for {{ service_name }}"
   ansible.builtin.set_fact:
     authelia_effective_policy: >-
       {{ authelia_policy | default('two_factor' if (twofa_enabled | default(false) | bool and (((authelia_admin_mail_state | default({})).content | default('')) | b64decode | trim == 'true')) else 'one_factor') }}
 
-- name: "write Authelia access_control for {{ service_name }} group restriction"
+- name: "04/04 SHARED authelia-acl.yml {{ l_playbookname }} - write Authelia access_control for {{ service_name }} group restriction"
   ansible.builtin.blockinfile:
     path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK {{ service_name }} ACCESS CONTROL"

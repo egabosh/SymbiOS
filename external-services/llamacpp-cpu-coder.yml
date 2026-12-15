@@ -88,14 +88,14 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    - name: "Update apt cache"
+    - name: "01/21 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
     # libomp gives the CPU backend its OpenMP worker threads, libcurl keeps
     # llama-server's own hf:// download support usable for debugging.
-    - name: "Install build dependencies"
+    - name: "02/21 {{ l_playbookname }} - Install build dependencies"
       ansible.builtin.apt:
         name:
           - "build-essential"
@@ -110,12 +110,12 @@
           - "ufw"
         state: "present"
 
-    - name: "Ensure the inference user exists"
+    - name: "03/21 {{ l_playbookname }} - Ensure the inference user exists"
       ansible.builtin.user:
         name: "{{ llama_user }}"
         state: "present"
 
-    - name: "Create llama directories"
+    - name: "04/21 {{ l_playbookname }} - Create llama directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -124,7 +124,7 @@
         - "{{ llama_dir }}"
         - "{{ models_dir }}"
 
-    - name: "Clone/Update llama.cpp repository"
+    - name: "05/21 {{ l_playbookname }} - Clone/Update llama.cpp repository"
       ansible.builtin.git:
         repo: "https://github.com/ggerganov/llama.cpp.git"
         dest: "{{ llama_dir }}"
@@ -133,7 +133,7 @@
         update: true
       register: "llama_git"
 
-    - name: "Check if llama-server binary exists"
+    - name: "06/21 {{ l_playbookname }} - Check if llama-server binary exists"
       ansible.builtin.stat:
         path: "{{ llama_dir }}/build/bin/llama-server"
       register: "llama_binary"
@@ -142,7 +142,7 @@
     # force_rebuild=true. No GPU backend is enabled: this is a pure CPU build,
     # so plain `cmake` (defaults: Release-native, OpenMP, no offload).
     # RAM-aware job count avoids OOM while many translation units link.
-    - name: "Rebuild llama.cpp for CPU"
+    - name: "07/21 {{ l_playbookname }} - Rebuild llama.cpp for CPU"
       ansible.builtin.shell: |
         rm -rf build/
         cmake -B build \
@@ -161,17 +161,17 @@
       when: "(not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)"
       notify: "HANDLER {{ l_playbookname }} - Restart llama-coder"
 
-    - name: "Check for existing GGUF model"
+    - name: "08/21 {{ l_playbookname }} - Check for existing GGUF model"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}"
       register: "model_stat"
 
-    - name: "Check for GGUF model checksum sidecar"
+    - name: "09/21 {{ l_playbookname }} - Check for GGUF model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}.sha256"
       register: "model_checksum_stat"
 
-    - name: "Download GGUF model (if not present)"
+    - name: "10/21 {{ l_playbookname }} - Download GGUF model (if not present)"
       ansible.builtin.get_url:
         url: "{{ model_url }}"
         dest: "{{ models_dir }}/{{ model_file }}"
@@ -181,7 +181,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_checksum_stat.stat.exists else omit }}"
       when: "not model_stat.stat.exists"
 
-    - name: "Write GGUF model checksum sidecar"
+    - name: "11/21 {{ l_playbookname }} - Write GGUF model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
@@ -190,19 +190,19 @@
         creates: "{{ models_dir }}/{{ model_file }}.sha256"
 
     # Optional draft model for speculative decoding (disabled by default).
-    - name: "Check for existing draft model"
+    - name: "12/21 {{ l_playbookname }} - Check for existing draft model"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ draft_model_file }}"
       register: "draft_stat"
       when: "draft_model_file | length > 0"
 
-    - name: "Check for draft model checksum sidecar"
+    - name: "13/21 {{ l_playbookname }} - Check for draft model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ draft_model_file }}.sha256"
       register: "draft_model_checksum_stat"
       when: "draft_model_file | length > 0"
 
-    - name: "Download draft model (if not present)"
+    - name: "14/21 {{ l_playbookname }} - Download draft model (if not present)"
       ansible.builtin.get_url:
         url: "{{ draft_model_url }}"
         dest: "{{ models_dir }}/{{ draft_model_file }}"
@@ -212,7 +212,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + draft_model_file + '.sha256') | trim).split() | first)) if (draft_model_checksum_stat.stat.exists | default(false)) else omit }}"
       when: "(draft_model_file | length > 0) and (not (draft_stat.stat.exists | default(false)))"
 
-    - name: "Write draft model checksum sidecar"
+    - name: "15/21 {{ l_playbookname }} - Write draft model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ draft_model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ draft_model_file }}.sha256"
@@ -222,7 +222,7 @@
       when: "draft_model_file | length > 0"
 
     # API key auth: generated once on the server, referenced by all clients.
-    - name: "Create llama API key directory"
+    - name: "16/21 {{ l_playbookname }} - Create llama API key directory"
       ansible.builtin.file:
         path: "{{ api_key_file | dirname }}"
         state: "directory"
@@ -230,7 +230,7 @@
         group: "{{ llama_user }}"
         mode: 0750
 
-    - name: "Generate llama API key (idempotent)"
+    - name: "17/21 {{ l_playbookname }} - Generate llama API key (idempotent)"
       ansible.builtin.shell: |
         [ -s {{ api_key_file }} ] || \
         printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > {{ api_key_file }}
@@ -238,14 +238,14 @@
         creates: "{{ api_key_file }}"
       changed_when: false
 
-    - name: "Secure llama API key file"
+    - name: "18/21 {{ l_playbookname }} - Secure llama API key file"
       ansible.builtin.file:
         path: "{{ api_key_file }}"
         owner: "root"
         group: "{{ llama_user }}"
         mode: 0640
 
-    - name: "Deploy systemd service file"
+    - name: "19/21 {{ l_playbookname }} - Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -315,14 +315,14 @@
         mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart llama-coder"
 
-    - name: "Enable and start service"
+    - name: "20/21 {{ l_playbookname }} - Enable and start service"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: "Allow llama port through UFW"
+    - name: "21/21 {{ l_playbookname }} - Allow llama port through UFW"
       community.general.ufw:
         rule: "allow"
         port: "{{ server_port }}"

@@ -21,12 +21,12 @@
   gather_facts: false
   tasks:
 
-    - name: "Install ethtool"
+    - name: "01/03 {{ l_playbookname }} - Install ethtool"
       ansible.builtin.apt:
         name: "ethtool"
         state: "present"
 
-    - name: "Create WoL watchdog script"
+    - name: "02/03 {{ l_playbookname }} - Create WoL watchdog script"
       ansible.builtin.copy:
         dest: "/usr/local/sbin/wol-watch.sh"
         mode: 0755
@@ -51,7 +51,7 @@
             [ -f "$d/power/wakeup" ] && echo enabled > "$d/power/wakeup"
           done
 
-    - name: "Install WoL watchdog cron file"
+    - name: "03/03 {{ l_playbookname }} - Install WoL watchdog cron file"
       ansible.builtin.copy:
         dest: "/etc/cron.d/wol-set-netdev-flag"
         mode: 0644

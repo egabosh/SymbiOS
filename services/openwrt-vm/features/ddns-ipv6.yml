@@ -30,21 +30,21 @@
 
   tasks:
 
-    - name: "update opkg db"
+    - name: "01/07 {{ l_playbookname }} - update opkg db"
       ansible.builtin.raw: "opkg update"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "02/07 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "opkg list-installed"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "03/07 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: opkg install {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
-    - name: "detele config defaults"
+    - name: "04/07 {{ l_playbookname }} - detele config defaults"
       ansible.builtin.raw: |
         # detele default config indices
         while uci show | grep -q "^{{ item }}="
@@ -57,7 +57,7 @@
       register: "uci_delete_result"
       changed_when: "'changed' in uci_delete_result.stdout"
 
-    - name: "set uci values if needed"
+    - name: "05/07 {{ l_playbookname }} - set uci values if needed"
       ansible.builtin.raw: |
         current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
         desired="{{ item.value }}"
@@ -72,9 +72,9 @@
       register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
-    - name: "apply changes"
+    - name: "06/07 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "07/07 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"

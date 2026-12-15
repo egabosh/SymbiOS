@@ -26,7 +26,7 @@
 
 - name: "Apply the WAN configuration"
   block:
-    - name: "Commit and reload the WAN services"
+    - name: "01/01 {{ l_playbookname }} - Commit and reload the WAN services"
       ansible.builtin.raw: "{{ item }}"
       loop:
         - "uci commit"

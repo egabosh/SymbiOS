@@ -35,7 +35,7 @@
     # no crontab, rc.local or hotplug script, and only present on the master.
     # Its uci setting (login_check_for_upgrades) is already part of
     # openwrt_basics.yml, so nothing is lost by removing the file.
-    - name: "remove the legacy autoupdate script"
+    - name: "01/06 {{ l_playbookname }} - remove the legacy autoupdate script"
       ansible.builtin.raw: |
         if [ -f /etc/scripts/autoupdate.sh ]
         then
@@ -47,7 +47,7 @@
       register: "legacy_autoupdate_result"
       changed_when: "legacy_autoupdate_result.stdout | trim == 'changed'"
 
-    - name: "write the daily package-upgrade script"
+    - name: "02/06 {{ l_playbookname }} - write the daily package-upgrade script"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /tmp/package-upgrade.sh.new
@@ -110,7 +110,7 @@
       register: "package_upgrade_script_result"
       changed_when: "package_upgrade_script_result.stdout | trim == 'changed'"
 
-    - name: "install the cron job"
+    - name: "03/06 {{ l_playbookname }} - install the cron job"
       ansible.builtin.raw: |
         cronjob="{{ autoupdate_cron }}   /etc/scripts/package-upgrade.sh"
         if grep -Fq "$cronjob" /etc/crontabs/root 2>/dev/null
@@ -123,14 +123,14 @@
       register: "package_upgrade_cron_result"
       changed_when: "package_upgrade_cron_result.stdout | trim == 'changed'"
 
-    - name: "restart cron to pick up the new job"
+    - name: "04/06 {{ l_playbookname }} - restart cron to pick up the new job"
       ansible.builtin.raw: "/etc/init.d/cron restart"
       changed_when: false
       when: "package_upgrade_cron_result.changed"
 
     # Prove the job can run: the script must be executable and the crontab
     # must carry the line, otherwise the daily run silently never happens.
-    - name: "verify script and cron entry"
+    - name: "05/06 {{ l_playbookname }} - verify script and cron entry"
       ansible.builtin.raw: |
         [ -x /etc/scripts/package-upgrade.sh ] || { echo "package-upgrade.sh missing or not executable"; exit 1; }
         grep -Fq "{{ autoupdate_cron }}   /etc/scripts/package-upgrade.sh" /etc/crontabs/root || { echo "cron entry missing"; exit 1; }
@@ -138,5 +138,5 @@
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "06/06 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

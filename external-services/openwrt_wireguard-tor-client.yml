@@ -145,7 +145,7 @@
       - { key: "dhcp.host_{{ client_name }}.name", value: "wgtor-{{ client_name | replace('_', '-') }}.tor" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/30 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "client_name is defined"
@@ -156,7 +156,7 @@
 
     # The section name goes into shell commands unquoted, so a name with
     # other characters must never reach the target.
-    - name: "Read the segment addresses already in use"
+    - name: "02/30 {{ l_playbookname }} - Read the segment addresses already in use"
       ansible.builtin.raw: |
         name="{{ client_name }}"
         want="{{ client_num }}"
@@ -199,14 +199,14 @@
       changed_when: false
       when: "state != 'absent'"
 
-    - name: "Read the public WireGuard endpoint domain"
+    - name: "03/30 {{ l_playbookname }} - Read the public WireGuard endpoint domain"
       ansible.builtin.raw: "uci -q get ddns.dedyn_ipv6_openwrt.domain"
       register: "ddns_domain"
       changed_when: false
       failed_when: false
       when: "state != 'absent'"
 
-    - name: "Require a configured public endpoint domain"
+    - name: "04/30 {{ l_playbookname }} - Require a configured public endpoint domain"
       ansible.builtin.assert:
         that:
           - "ddns_domain.stdout | trim | length > 0"
@@ -214,12 +214,12 @@
         quiet: true
       when: "state != 'absent'"
 
-    - name: "Use the given or the next free client number"
+    - name: "05/30 {{ l_playbookname }} - Use the given or the next free client number"
       ansible.builtin.set_fact:
         client_num_resolved: "{{ client_num_result.stdout | trim }}"
       when: "state != 'absent'"
 
-    - name: "Validate the client number"
+    - name: "06/30 {{ l_playbookname }} - Validate the client number"
       ansible.builtin.assert:
         that:
           - "client_num_resolved is match('^[0-9]+$')"
@@ -229,14 +229,14 @@
         quiet: true
       when: "state != 'absent'"
 
-    - name: "Read the access policy of the tunnel"
+    - name: "07/30 {{ l_playbookname }} - Read the access policy of the tunnel"
       ansible.builtin.raw: "cat /etc/wg_tor/access.conf 2>/dev/null || true"
       register: "access_conf"
       changed_when: false
       when: "state != 'absent'"
 
     # Without a stored policy the clients reach the LAN the router serves.
-    - name: "Read the LAN network of the router"
+    - name: "08/30 {{ l_playbookname }} - Read the LAN network of the router"
       ansible.builtin.raw: |
         eval "$(ipcalc.sh "$(uci -q get network.lan.ipaddr)" "$(uci -q get network.lan.netmask)")"
         echo "$NETWORK/$PREFIX"
@@ -244,7 +244,7 @@
       changed_when: false
       when: "state != 'absent'"
 
-    - name: "Resolve the access policy of the tunnel"
+    - name: "09/30 {{ l_playbookname }} - Resolve the access policy of the tunnel"
       ansible.builtin.set_fact:
         client_access_networks: >-
           {{ (access_conf.stdout | regex_findall('(?m)^allowed_networks=(.*)$') | first | default('') | replace(' ', '') | trim)
@@ -253,7 +253,7 @@
           {{ ((access_conf.stdout | regex_findall('(?m)^internet=(.*)$') | first | default('')) | lower | trim) == 'yes' }}
       when: "state != 'absent'"
 
-    - name: "Resolve the internet mode of this client"
+    - name: "10/30 {{ l_playbookname }} - Resolve the internet mode of this client"
       ansible.builtin.set_fact:
         # The WebUI sends a real boolean, a standalone run may pass yes/no as
         # text. Empty or no = local-only (default, least privilege): the
@@ -261,7 +261,7 @@
         client_internet_resolved: "{{ (internet | string | trim | lower) in ('yes', 'true') }}"
       when: "state != 'absent'"
 
-    - name: "Require internet mode of the tunnel for internet clients"
+    - name: "11/30 {{ l_playbookname }} - Require internet mode of the tunnel for internet clients"
       ansible.builtin.assert:
         that:
           - "not client_internet_resolved or client_access_internet"
@@ -269,7 +269,7 @@
         quiet: true
       when: "state != 'absent'"
 
-    - name: "Build the client configuration values"
+    - name: "12/30 {{ l_playbookname }} - Build the client configuration values"
       ansible.builtin.set_fact:
         # A bare IP becomes a /32; the tunnel segment itself is always routed.
         # The pattern uses [.] and the replacement a single-backslash \1:
@@ -287,7 +287,7 @@
         client_dns: "{{ '192.168.142.1,fd12:3456:142::1' if (client_internet_resolved | bool) else '' }}"
       when: "state != 'absent'"
 
-    - name: "Validate the resolved client routing"
+    - name: "13/30 {{ l_playbookname }} - Validate the resolved client routing"
       ansible.builtin.assert:
         that:
           - "client_allowed_ips | length > 0"
@@ -298,19 +298,19 @@
 
   tasks:
     # --- absent: remove peer and DNS/DHCP record ----------------------------
-    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the WireGuard Tor client"
+    - name: "14/30 INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the WireGuard Tor client"
       when: "state == 'absent'"
       block:
         # Read before deletion: the dnsmasq override is keyed by name+address
         # and the address is no longer in UCI once the host section is gone.
-        - name: "Read the AAAA address of the client"
+        - name: "15/30 {{ l_playbookname }} - Read the AAAA address of the client"
           ansible.builtin.raw: |
             uci -q get dhcp.host_{{ client_name }}.ip6 2>/dev/null \
               | tr ' ' '\n' | grep -oE '^[0-9a-fA-F:.]+$' | head -1
           register: "client_ip6_result"
           changed_when: false
 
-        - name: "Delete the client sections"
+        - name: "16/30 {{ l_playbookname }} - Delete the client sections"
           ansible.builtin.raw: |
             changed=0
             for s in network.wg_tor_{{ client_name }} dhcp.host_{{ client_name }}
@@ -332,7 +332,7 @@
           register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the AAAA override of the client"
+        - name: "17/30 INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the AAAA override of the client"
           ansible.builtin.include_tasks: "tasks/openwrt/dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "wgtor-{{ client_name | replace('_', '-') }}.tor"
@@ -340,11 +340,11 @@
             dns_aaaa_override_state: "absent"
           when: "client_ip6_result.stdout | trim | length > 0"
 
-        - name: "Commit the AAAA override removal"
+        - name: "18/30 {{ l_playbookname }} - Commit the AAAA override removal"
           ansible.builtin.raw: "uci commit dhcp"
           when: "dns_aaaa_override_changed | default(false) | bool"
 
-        - name: "Reload network and DNS"
+        - name: "19/30 {{ l_playbookname }} - Reload network and DNS"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/network reload"
@@ -353,11 +353,11 @@
             - "ifup wg_tor"
           when: "delete_result is changed or (dns_aaaa_override_changed | default(false) | bool)"
 
-        - name: "Keep key material of the removed client"
+        - name: "20/30 {{ l_playbookname }} - Keep key material of the removed client"
           ansible.builtin.debug:
             msg: "Removed client {{ client_name }}. The key files in /etc/wg_tor/{{ client_name }}_* are kept - delete them manually if the peer must not come back with the same identity."
 
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "21/30 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "_managed-state.yml"
           vars:
             managed_id: ""
@@ -365,10 +365,10 @@
               - "openwrt_wireguard-tor-client.yml/{{ client_name }}"
 
     # --- present: create or update the peer ---------------------------------
-    - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the WireGuard Tor client"
+    - name: "22/30 INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the WireGuard Tor client"
       when: "state != 'absent'"
       block:
-        - name: "Set the uci values if needed"
+        - name: "23/30 {{ l_playbookname }} - Set the uci values if needed"
           ansible.builtin.raw: |
             current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
             desired="{{ item.value }}"
@@ -392,7 +392,7 @@
 
         # Older revisions stored an endpoint on the server peer too. The
         # setter only adds values, so drop the stale pair explicitly.
-        - name: "Drop stale server-side peer endpoint"
+        - name: "24/30 {{ l_playbookname }} - Drop stale server-side peer endpoint"
           ansible.builtin.raw: |
             changed=0
             for k in endpoint_host endpoint_port
@@ -409,18 +409,18 @@
 
         # The effective AAAA answer is a dnsmasq address list entry; option
         # ip6 alone is only metadata on OpenWrt 25.12.
-        - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the AAAA override of the client"
+        - name: "25/30 INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the AAAA override of the client"
           ansible.builtin.include_tasks: "tasks/openwrt/dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "wgtor-{{ client_name | replace('_', '-') }}.tor"
             dns_aaaa_override_ip6: "fdaa:a192:b168:cd45::{{ client_num_resolved }}"
             dns_aaaa_override_state: "present"
 
-        - name: "Remember whether any uci value changed"
+        - name: "26/30 {{ l_playbookname }} - Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ (uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0) or endpoint_cleanup_result.changed or (dns_aaaa_override_changed | bool) }}"
 
-        - name: "Generate the client keys if missing"
+        - name: "27/30 {{ l_playbookname }} - Generate the client keys if missing"
           ansible.builtin.raw: |
             if ! uci -q get network.wg_tor_{{ client_name }}.private_key > /dev/null
             then
@@ -440,7 +440,7 @@
           register: "key_result"
           changed_when: "key_result.stdout | trim == 'changed'"
 
-        - name: "Write the client configuration file"
+        - name: "28/30 {{ l_playbookname }} - Write the client configuration file"
           ansible.builtin.raw: |
             umask 077
             mkdir -p /etc/wg_tor
@@ -494,7 +494,7 @@
           register: "conf_result"
           changed_when: "conf_result.stdout | trim == 'changed'"
 
-        - name: "Apply the changes"
+        - name: "29/30 {{ l_playbookname }} - Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -504,5 +504,5 @@
             - "ifup wg_tor"
           when: "key_result is changed or (uci_changed | default(false) | bool)"
 
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "30/30 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "_managed-state.yml"

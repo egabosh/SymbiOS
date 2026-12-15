@@ -48,7 +48,7 @@
   vars:
     l_playbookname: "ssh-keys.yml"
   tasks:
-    - name: "Ensure .ssh directory exists"
+    - name: "01/04 {{ l_playbookname }} - Ensure .ssh directory exists"
       ansible.builtin.file:
         path: "/root/.ssh"
         state: "directory"
@@ -57,12 +57,12 @@
         group: "root"
       become: true
 
-    - name: "Read webui SSH public key"
+    - name: "02/04 {{ l_playbookname }} - Read webui SSH public key"
       ansible.builtin.slurp:
         src: "{{ base_services_root }}/symbios-ui/config/.ssh/id_symbios.pub"
       register: "symbios_ssh_pubkey_raw"
 
-    - name: "Re-assert webui exec-gateway key (never removed by key edits)"
+    - name: "03/04 {{ l_playbookname }} - Re-assert webui exec-gateway key (never removed by key edits)"
       ansible.builtin.lineinfile:
         path: "/root/.ssh/authorized_keys"
         regexp: ".*symbios-base-webui$"
@@ -71,7 +71,7 @@
       become: true
 
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "04/04 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "ssh-keys"

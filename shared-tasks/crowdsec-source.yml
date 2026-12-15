@@ -26,7 +26,7 @@
 #   source directories are ensured so create_host_path: false never breaks
 #   the engine start)
 
-- name: Ensure CrowdSec log directories for {{ crowdsec_source_name }}
+- name: "01/04 SHARED crowdsec-source.yml {{ l_playbookname }} - Ensure CrowdSec log directories for {{ crowdsec_source_name }}"
   ansible.builtin.file:
     path: "{{ item.source }}"
     state: "directory"
@@ -35,7 +35,7 @@
     mode: 0755
   loop: "{{ crowdsec_mounts | default([]) }}"
 
-- name: Register CrowdSec log sources for {{ crowdsec_source_name }}
+- name: "02/04 SHARED crowdsec-source.yml {{ l_playbookname }} - Register CrowdSec log sources for {{ crowdsec_source_name }}"
   ansible.builtin.blockinfile:
     path: "{{ base_services_root }}/crowdsec/acquis.yaml"
     create: true
@@ -55,7 +55,7 @@
 # blocks below append list items to it. It is written here (not in
 # crowdsec.yml) so a service can register before the CrowdSec playbook has
 # ever run - the file simply stays inert until the engine exists.
-- name: "Ensure CrowdSec mount skeleton in compose override"
+- name: "03/04 SHARED crowdsec-source.yml {{ l_playbookname }} - Ensure CrowdSec mount skeleton in compose override"
   ansible.builtin.blockinfile:
     path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
     create: true
@@ -71,7 +71,7 @@
           volumes:
   when: "crowdsec_mounts | default([]) | length > 0"
 
-- name: Register CrowdSec log mounts for {{ crowdsec_source_name }}
+- name: "04/04 SHARED crowdsec-source.yml {{ l_playbookname }} - Register CrowdSec log mounts for {{ crowdsec_source_name }}"
   ansible.builtin.blockinfile:
     path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC MOUNT {{ crowdsec_source_name }}"

@@ -84,7 +84,7 @@
     matrix_mas_provider_id: "01JQZ8X5N7K4M2P6R9T3V0W1YB"
   tasks:
 
-    - name: "Create /symbios/services/matrix dir"
+    - name: "01/59 {{ l_playbookname }} - Create /symbios/services/matrix dir"
       ansible.builtin.file:
         path: "/symbios/services/matrix"
         owner: "root"
@@ -92,7 +92,7 @@
         state: "directory"
         mode: 0550
 
-    - name: "Create /symbios/services/matrix/data dir"
+    - name: "02/59 {{ l_playbookname }} - Create /symbios/services/matrix/data dir"
       ansible.builtin.file:
         path: "/symbios/services/matrix/data"
         owner: 3000
@@ -100,18 +100,18 @@
         state: "directory"
         mode: 0750
 
-    - name: "Gen initial passwords if not exists"
+    - name: "03/59 {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.shell: docker run --rm -v ./data:/data -e SYNAPSE_SERVER_NAME=matrix.{{ base_domain }} -e SYNAPSE_HTTP_PORT=8008 -e SYNAPSE_REPORT_STATS=no -e UID=3000 -e GID=3000 matrixdotorg/synapse:latest generate
       args:
         chdir: "/symbios/services/matrix"
         creates: "/symbios/services/matrix/data/homeserver.yaml"
 
-    - name: "get turn secret"
+    - name: "04/59 {{ l_playbookname }} - get turn secret"
       ansible.builtin.shell: "bash -c 'source /symbios/services/turn/env ; echo $TURN_SECRET'"
       register: "turnsecret"
       changed_when: false
 
-    - name: "Create oidc client secret for Matrix"
+    - name: "05/59 {{ l_playbookname }} - Create oidc client secret for Matrix"
       ansible.builtin.shell: |
         /symbios/base-services/authelia/gen-oidc-client-secret.sh /symbios/services/matrix
       changed_when: false
@@ -121,7 +121,7 @@
     #### Matrix Authentication Service ####
     ###################################
 
-    - name: "Create /symbios/services/matrix/mas dir (MAS secrets)"
+    - name: "06/59 {{ l_playbookname }} - Create /symbios/services/matrix/mas dir (MAS secrets)"
       ansible.builtin.file:
         path: "/symbios/services/matrix/mas"
         owner: 65532
@@ -129,13 +129,13 @@
         state: "directory"
         mode: 0500
 
-    - name: "Generate MAS encryption key"
+    - name: "07/59 {{ l_playbookname }} - Generate MAS encryption key"
       ansible.builtin.shell: "openssl rand -hex 32 > encryption.key"
       args:
         chdir: "/symbios/services/matrix/mas"
         creates: "/symbios/services/matrix/mas/encryption.key"
 
-    - name: "Generate MAS shared secret and database password"
+    - name: "08/59 {{ l_playbookname }} - Generate MAS shared secret and database password"
       ansible.builtin.shell: pwgen -s 32 1 > {{ item }}
       args:
         chdir: "/symbios/services/matrix/mas"
@@ -144,7 +144,7 @@
         - "matrix-secret"
         - "db-password"
 
-    - name: "Generate MAS signing key"
+    - name: "09/59 {{ l_playbookname }} - Generate MAS signing key"
       community.crypto.openssl_privatekey:
         path: "/symbios/services/matrix/mas/rsa.pem"
         type: "RSA"
@@ -155,7 +155,7 @@
 
     # MAS runs as uid/gid 65532 (distroless) and reads the bind-mounted files
     # directly, so they belong to that user and carry no group/other bits.
-    - name: "Restrict MAS secret permissions"
+    - name: "10/59 {{ l_playbookname }} - Restrict MAS secret permissions"
       ansible.builtin.file:
         path: "/symbios/services/matrix/mas/{{ item }}"
         owner: 65532
@@ -167,7 +167,7 @@
         - "db-password"
         - "rsa.pem"
 
-    - name: "/symbios/services/matrix/mas-config.yaml (Matrix Authentication Service)"
+    - name: "11/59 {{ l_playbookname }} - /symbios/services/matrix/mas-config.yaml (Matrix Authentication Service)"
       ansible.builtin.copy:
         dest: "/symbios/services/matrix/mas-config.yaml"
         owner: 65532
@@ -179,19 +179,19 @@
             public_base: "https://matrix-auth.{{ base_domain }}/"
             listeners:
               # Everything a browser or client talks to goes through Traefik.
-              - name: "web"
+              - name: "12/59 {{ l_playbookname }} - web"
                 resources:
-                  - name: "discovery"
-                  - name: "human"
-                  - name: "oauth"
-                  - name: "compat"
-                  - name: "graphql"
-                  - name: "assets"
+                  - name: "13/59 {{ l_playbookname }} - discovery"
+                  - name: "14/59 {{ l_playbookname }} - human"
+                  - name: "15/59 {{ l_playbookname }} - oauth"
+                  - name: "16/59 {{ l_playbookname }} - compat"
+                  - name: "17/59 {{ l_playbookname }} - graphql"
+                  - name: "18/59 {{ l_playbookname }} - assets"
                 binds:
                   - address: '[::]:8080'
-              - name: "internal"
+              - name: "19/59 {{ l_playbookname }} - internal"
                 resources:
-                  - name: "health"
+                  - name: "20/59 {{ l_playbookname }} - health"
                 binds:
                   - address: '[::]:8081'
           database:
@@ -275,7 +275,7 @@
       # The rendered file contains the secrets read by the lookups above
       no_log: true
 
-    - name: "Edit Matrix/Synapse config"
+    - name: "21/59 {{ l_playbookname }} - Edit Matrix/Synapse config"
       ansible.builtin.blockinfile:
         path: "/symbios/services/matrix/data/homeserver.yaml"
         create: true
@@ -363,13 +363,13 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
-    - name: "Create Matrix Group"
+    - name: "22/59 {{ l_playbookname }} - Create Matrix Group"
       ansible.builtin.group:
         name: "matrix"
         state: "present"
         gid: 1007
 
-    - name: "Hide matrix user from login screen"
+    - name: "23/59 {{ l_playbookname }} - Hide matrix user from login screen"
       ansible.builtin.blockinfile:
         path: "/var/lib/AccountsService/users/matrix"
         mode: 0444
@@ -382,14 +382,14 @@
 
         backup: false
 
-    - name: "Create matrix User"
+    - name: "24/59 {{ l_playbookname }} - Create matrix User"
       ansible.builtin.user:
         name: "matrix"
         comment: "matrix User"
         uid: 1007
         group: "matrix"
 
-    - name: "Create ssh dir"
+    - name: "25/59 {{ l_playbookname }} - Create ssh dir"
       ansible.builtin.file:
         path: "/home/matrix/.ssh"
         owner: "matrix"
@@ -397,14 +397,14 @@
         state: "directory"
         mode: 0700
 
-    - name: "Generate an OpenSSH keypair ed25519"
+    - name: "26/59 {{ l_playbookname }} - Generate an OpenSSH keypair ed25519"
       community.crypto.openssh_keypair:
         owner: "matrix"
         group: "matrix"
         path: "/home/matrix/.ssh/id_ed25519"
         type: "ed25519"
 
-    - name: "Force matrix user to run notify.sh via ssh /usr/local/bin/notify.sh"
+    - name: "27/59 {{ l_playbookname }} - Force matrix user to run notify.sh via ssh /usr/local/bin/notify.sh"
       ansible.builtin.blockinfile:
         path: "/etc/ssh/sshd_config.d/matrix.conf"
         create: true
@@ -416,7 +416,7 @@
           Match User matrix
             ForceCommand /usr/local/bin/notify.sh
 
-    - name: "/symbios/services/matrix/genpw.sh (generate Random PW for Matrix and DB)"
+    - name: "28/59 {{ l_playbookname }} - /symbios/services/matrix/genpw.sh (generate Random PW for Matrix and DB)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/matrix/genpw.sh"
         create: true
@@ -472,19 +472,19 @@
         validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
-    - name: "/symbios/services/matrix/genpw.sh shebang"
+    - name: "29/59 {{ l_playbookname }} - /symbios/services/matrix/genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/matrix/genpw.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
-    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
+    - name: "30/59 INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: "../shared-tasks/genpw-run.yml"
       vars:
         service_name: "matrix"
 
     # Bind the generated env files to the central store (see nextcloud.yml).
-    - name: "INCLUDE secret-env.yml {{ l_playbookname }} - Bind generated env files to the secret store"
+    - name: "31/59 INCLUDE secret-env.yml {{ l_playbookname }} - Bind generated env files to the secret store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-env.yml"
       vars:
         secret_env_notify:
@@ -497,7 +497,7 @@
           - path: "/symbios/services/matrix/env.user"
             prefix: "matrix/env.user"
 
-    - name: "/symbios/services/matrix/nginx-matrix.conf"
+    - name: "32/59 {{ l_playbookname }} - /symbios/services/matrix/nginx-matrix.conf"
       ansible.builtin.blockinfile:
         path: "/symbios/services/matrix/nginx-matrix.conf"
         mode: 0444
@@ -570,7 +570,7 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
-    - name: "Create /symbios/services/matrix/well-known dir"
+    - name: "33/59 {{ l_playbookname }} - Create /symbios/services/matrix/well-known dir"
       ansible.builtin.file:
         path: "/symbios/services/matrix/well-known"
         owner: "root"
@@ -578,7 +578,7 @@
         state: "directory"
         mode: 0555
 
-    - name: "/symbios/services/matrix/well-known/client"
+    - name: "34/59 {{ l_playbookname }} - /symbios/services/matrix/well-known/client"
       ansible.builtin.copy:
         dest: "/symbios/services/matrix/well-known/client"
         mode: 0444
@@ -596,7 +596,7 @@
           }
         backup: true
 
-    - name: "/symbios/services/matrix/well-known/server"
+    - name: "35/59 {{ l_playbookname }} - /symbios/services/matrix/well-known/server"
       ansible.builtin.copy:
         dest: "/symbios/services/matrix/well-known/server"
         mode: 0444
@@ -609,7 +609,7 @@
         backup: true
 
 
-    - name: "Element Web configuration"
+    - name: "36/59 {{ l_playbookname }} - Element Web configuration"
       ansible.builtin.copy:
         dest: "/symbios/services/matrix/element-web-config.json"
         owner: "root"
@@ -668,7 +668,7 @@
           }
         backup: true
 
-    - name: "/symbios/services/matrix/docker-compose.yml Container Configuration"
+    - name: "37/59 {{ l_playbookname }} - /symbios/services/matrix/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/matrix/docker-compose.yml"
         create: true
@@ -798,18 +798,18 @@
 
     # Federation, Synapse and MAS auth hosts stay reachable from the internet
     # in every mode; only the browser/admin hosts follow the host access mode.
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for matrix"
+    - name: "38/59 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for matrix"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
-    - name: "Render Traefik access middlewares for matrix"
+    - name: "39/59 {{ l_playbookname }} - Render Traefik access middlewares for matrix"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         matrix_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: "/symbios/base-services/traefik/providers/matrix.yml Matrix<->Traefik provider"
+    - name: "40/59 {{ l_playbookname }} - /symbios/base-services/traefik/providers/matrix.yml Matrix<->Traefik provider"
       tags:
         - "traefik-route"
       ansible.builtin.blockinfile:
@@ -905,7 +905,7 @@
     #### OIDC Authelia   ####
     ##########################
 
-    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (matrix-users / matrix-admins)"
+    - name: "41/59 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (matrix-users / matrix-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     # Technical accounts (bots, scripts, monitoring) cannot complete the
@@ -913,12 +913,12 @@
     # they carry a local MAS password that follows the LDAP password (password
     # hook below). Deliberately not shared-tasks/ldap-single-group.yml - that
     # task seeds the human admin account, which must never get a password.
-    - name: "Create LDAP group matrix-bots (technical accounts with a Matrix password)"
+    - name: "42/59 {{ l_playbookname }} - Create LDAP group matrix-bots (technical accounts with a Matrix password)"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --name matrix-bots"
       changed_when: false
       failed_when: false
 
-    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for matrix"
+    - name: "43/59 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for matrix"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Matrix"
@@ -932,14 +932,14 @@
 
     # Access control for Matrix web UIs (Element + admin panel)
     # Note: matrix and matrix-synapse routers stay unprotected for federation + OIDC callback
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-admin group restriction"
+    - name: "44/59 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-admin group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:matrix-users"
           - "group:matrix-admins"
 
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-web group restriction"
+    - name: "45/59 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for matrix-web group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         service_name: "matrix-web"
@@ -949,17 +949,17 @@
 
     # The database comes up first: MAS runs its schema migrations on start and
     # needs its database and role to exist by then.
-    - name: "Start matrix database"
+    - name: "46/59 {{ l_playbookname }} - Start matrix database"
       ansible.builtin.shell: "docker compose up -d matrix-db"
       args:
         chdir: "/symbios/services/matrix"
       changed_when: false
 
-    - name: "Wait until matrix install is finished"
+    - name: "47/59 {{ l_playbookname }} - Wait until matrix install is finished"
       ansible.builtin.wait_for:
         path: "/symbios/services/matrix/matrixdb-data/base"
 
-    - name: "Create MAS database role and database"
+    - name: "48/59 {{ l_playbookname }} - Create MAS database role and database"
       ansible.builtin.shell: |
         set -e
         . ./env.db
@@ -985,13 +985,13 @@
       changed_when: false
       no_log: true
 
-    - name: "Start matrix"
+    - name: "49/59 {{ l_playbookname }} - Start matrix"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "/symbios/services/matrix"
         creates: "/symbios/services/matrix/matrixdb-data/postmaster.pid"
 
-    - name: "/symbios/services/matrix/matrix.init.sh"
+    - name: "50/59 {{ l_playbookname }} - /symbios/services/matrix/matrix.init.sh"
       ansible.builtin.blockinfile:
         path: "/symbios/services/matrix/matrix.init.sh"
         mode: 0500
@@ -1034,13 +1034,13 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "Run matrix.init after install"
+    - name: "51/59 {{ l_playbookname }} - Run matrix.init after install"
       ansible.builtin.shell: "bash /symbios/services/matrix/matrix.init.sh"
       args:
         chdir: "/symbios/services/matrix"
         creates: "/symbios/services/matrix/matrix.init.log"
 
-    - name: "Deploy LDAP group-change hook (immediate Synapse admin sync)"
+    - name: "52/59 {{ l_playbookname }} - Deploy LDAP group-change hook (immediate Synapse admin sync)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/matrix-admin-sync.hook"
         content: |
@@ -1057,7 +1057,7 @@
         owner: "root"
         group: "root"
 
-    - name: "Reconcile Synapse admins on every apply (heals drift the hook never saw)"
+    - name: "53/59 {{ l_playbookname }} - Reconcile Synapse admins on every apply (heals drift the hook never saw)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-matrix-admin-sync.sh 2>&1"
       register: "matrix_admin_sync"
       changed_when: "'Promoting' in matrix_admin_sync.stdout or 'Demoting' in matrix_admin_sync.stdout"
@@ -1067,7 +1067,7 @@
     # password (and can therefore bypass Authelia) or none. This hook keeps the
     # local password of the matrix-bots accounts on the LDAP password, so one
     # secret covers both, and leaves every other account without one.
-    - name: "Deploy LDAP password hook (MAS password sync for matrix-bots)"
+    - name: "54/59 {{ l_playbookname }} - Deploy LDAP password hook (MAS password sync for matrix-bots)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/matrix-password-sync.hook"
         content: |
@@ -1089,14 +1089,14 @@
     # symbios-lib.sh. Legacy copies under /usr/local/sbin are moved manually.
     # The jobs point into /symbios, which is unlocked late by rc.local - the
     # executability guard keeps an early tick quiet (see AGENTS.md, boot policy).
-    - name: "Cron synapse-purge daily (safe vacuum/analyze)"
+    - name: "55/59 {{ l_playbookname }} - Cron synapse-purge daily (safe vacuum/analyze)"
       ansible.builtin.cron:
         name: "synapse-purge daily"
         minute: "30"
         hour: "3"
         job: "[ -x \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" ] && \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" daily >/symbios/services/matrix/purge.log 2>&1"
 
-    - name: "Cron synapse-purge weekly (vacuum_full_tables, stops synapse briefly)"
+    - name: "56/59 {{ l_playbookname }} - Cron synapse-purge weekly (vacuum_full_tables, stops synapse briefly)"
       ansible.builtin.cron:
         name: "synapse-purge weekly"
         weekday: "0"
@@ -1104,7 +1104,7 @@
         hour: "5"
         job: "[ -x \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" ] && \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" weekly >/symbios/services/matrix/purge.log 2>&1"
 
-    - name: "Cron synapse-purge monthly (vacuum_full_state, longest downtime)"
+    - name: "57/59 {{ l_playbookname }} - Cron synapse-purge monthly (vacuum_full_state, longest downtime)"
       ansible.builtin.cron:
         name: "synapse-purge monthly"
         day: "1"
@@ -1113,10 +1113,10 @@
         job: "[ -x \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" ] && \"{{ git_root }}/scripts/symbios-synapse-purge.sh\" monthly >/symbios/services/matrix/purge.log 2>&1"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "58/59 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "59/59 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

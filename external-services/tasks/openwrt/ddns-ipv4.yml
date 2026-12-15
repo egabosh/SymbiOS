@@ -66,7 +66,7 @@
       - { key: "ddns.dedyn_ipv4_{{ localhostname }}.ip_url", value: "https://checkipv4.dedyn.io" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/06 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "apikey is defined and (apikey | string | length) > 0"
@@ -78,16 +78,16 @@
 
   tasks:
 
-    - name: "INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
+    - name: "02/06 INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
       ansible.builtin.include_tasks: "packages.yml"
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "03/06 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
       vars:
         uci_secret: true
-    - name: "apply changes"
+    - name: "04/06 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "05/06 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -95,5 +95,5 @@
           when: "uci_changed | default(false) | bool"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "06/06 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

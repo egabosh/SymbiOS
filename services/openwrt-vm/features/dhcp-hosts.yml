@@ -19,7 +19,7 @@
 
   tasks:
 
-    - name: "set uci values if needed"
+    - name: "01/03 {{ l_playbookname }} - set uci values if needed"
       ansible.builtin.raw: |
         desired=$(echo "{{ item.value }}")
         echo "{{ item.key }}" | grep name && desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
@@ -38,9 +38,9 @@
       register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
-    - name: "apply changes"
+    - name: "02/03 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "03/03 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit dhcp"

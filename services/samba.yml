@@ -109,19 +109,19 @@
     # The bind password is authoritative in the central store. On hosts that
     # still have the legacy plaintext value, seed it once (the stat guard keeps
     # a rotation from being overwritten on the next run).
-    - name: "Check whether the Samba bind password is already stored"
+    - name: "01/21 {{ l_playbookname }} - Check whether the Samba bind password is already stored"
       ansible.builtin.stat:
         path: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/secrets/samba/ldap_bindpw.age"
       register: "samba_bindpw_stored"
 
-    - name: "Seed the Samba LDAP bind password into the central secret store"
+    - name: "02/21 {{ l_playbookname }} - Seed the Samba LDAP bind password into the central secret store"
       ansible.builtin.shell:
         cmd: '"{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null && grep "^LDAP_READUSER_PASSWORD=" "{{ base_services_root }}/ldap/env.openldap" | cut -d= -f2- | "{{ git_root }}/scripts/symbios-secret.sh" put samba/ldap_bindpw'
       when: "not samba_bindpw_stored.stat.exists"
       changed_when: true
       no_log: true
 
-    - name: "Read the Samba LDAP bind password into a transient file"
+    - name: "03/21 {{ l_playbookname }} - Read the Samba LDAP bind password into a transient file"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-secret.sh"
@@ -131,21 +131,21 @@
       changed_when: false
       no_log: true
 
-    - name: "Load the Samba LDAP bind password and remove the transient file"
+    - name: "04/21 {{ l_playbookname }} - Load the Samba LDAP bind password and remove the transient file"
       block:
-        - name: "Load the transient bind password"
+        - name: "05/21 {{ l_playbookname }} - Load the transient bind password"
           ansible.builtin.slurp:
             src: "{{ samba_bindpw_get.stdout | trim }}"
           register: "samba_bindpw_bundle"
           changed_when: false
           no_log: true
 
-        - name: "Set the resolved bind password fact"
+        - name: "06/21 {{ l_playbookname }} - Set the resolved bind password fact"
           ansible.builtin.set_fact:
             samba_ldap_readpw_value: "{{ samba_bindpw_bundle.content | b64decode | trim }}"
           no_log: true
       always:
-        - name: "Remove the transient bind password file"
+        - name: "07/21 {{ l_playbookname }} - Remove the transient bind password file"
           ansible.builtin.command:
             argv:
               - "{{ git_root }}/scripts/symbios-secret.sh"
@@ -158,7 +158,7 @@
     # The media group already exists (base-services/media.yml); this only
     # re-asserts it idempotently so the playbook also works on hosts where
     # the media layout was created manually.
-    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ samba_share_ldap_group }} for Samba access control"
+    - name: "08/21 INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ samba_share_ldap_group }} for Samba access control"
       ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
       vars:
         service_name: "samba"
@@ -168,14 +168,14 @@
     # Only private (local) networks may reach the share. One rule per range
     # (UFW rules are single-source); fc00::/7 covers IPv6 ULA clients, so
     # both stacks stay covered by the same list as smb.conf hosts allow.
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Samba port 445 from local networks only"
+    - name: "09/21 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Samba port 445 from local networks only"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '445'
         ufw_src: "{{ item }}"
       loop: "{{ samba_local_networks }}"
 
-    - name: "Create /symbios/services/samba dir"
+    - name: "10/21 {{ l_playbookname }} - Create /symbios/services/samba dir"
       ansible.builtin.file:
         path: "/symbios/services/samba"
         owner: "root"
@@ -183,12 +183,12 @@
         state: "directory"
         mode: 0550
 
-    - name: "Ensure the share directory exists (owned by media.yml, never managed here)"
+    - name: "11/21 {{ l_playbookname }} - Ensure the share directory exists (owned by media.yml, never managed here)"
       ansible.builtin.file:
         path: "{{ samba_share_datadir }}"
         state: "directory"
 
-    - name: "/symbios/services/samba/Dockerfile"
+    - name: "12/21 {{ l_playbookname }} - /symbios/services/samba/Dockerfile"
       ansible.builtin.blockinfile:
         path: "/symbios/services/samba/Dockerfile"
         mode: 0440
@@ -222,7 +222,7 @@
 
     # nslcd.conf stays plaintext because nslcd cannot read the age identity.
     # It is a root-only derived artifact of the store value resolved above.
-    - name: "/symbios/services/samba/nslcd.conf (LDAP user/group resolution)"
+    - name: "13/21 {{ l_playbookname }} - /symbios/services/samba/nslcd.conf (LDAP user/group resolution)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/samba/nslcd.conf"
         mode: 0600
@@ -251,7 +251,7 @@
 
     # LDAP first (real uidNumber for file ownership), winbind as fallback so
     # smbd can resolve accounts it authenticates through.
-    - name: "/symbios/services/samba/nsswitch.conf (files + LDAP + winbind)"
+    - name: "14/21 {{ l_playbookname }} - /symbios/services/samba/nsswitch.conf (files + LDAP + winbind)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/samba/nsswitch.conf"
         mode: 0444
@@ -271,7 +271,7 @@
     # error on invalid input (the container then fails its healthcheck), so
     # no separate validation step is needed. hosts allow/deny mirrors the
     # UFW rules: only private (local) networks may connect, both stacks.
-    - name: "/symbios/services/samba/smb.conf"
+    - name: "15/21 {{ l_playbookname }} - /symbios/services/samba/smb.conf"
       ansible.builtin.blockinfile:
         path: "/symbios/services/samba/smb.conf"
         mode: 0500
@@ -314,7 +314,7 @@
       notify:
       - "Restart samba"
 
-    - name: "/symbios/services/samba/docker-entrypoint.sh"
+    - name: "16/21 {{ l_playbookname }} - /symbios/services/samba/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
         path: "/symbios/services/samba/docker-entrypoint.sh"
         mode: 0555
@@ -353,13 +353,13 @@
       notify:
       - "Restart samba"
 
-    - name: "/symbios/services/samba/docker-entrypoint.sh shebang"
+    - name: "17/21 {{ l_playbookname }} - /symbios/services/samba/docker-entrypoint.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/samba/docker-entrypoint.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash"
 
-    - name: "/symbios/services/samba/docker-compose.yml"
+    - name: "18/21 {{ l_playbookname }} - /symbios/services/samba/docker-compose.yml"
       ansible.builtin.template:
         src: "samba/templates/docker-compose.yml.j2"
         dest: "/symbios/services/samba/docker-compose.yml"
@@ -370,18 +370,18 @@
       notify:
       - "Restart samba"
 
-    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "19/21 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
         service_name: "samba"
 
-    - name: "Ensure samba is running"
+    - name: "20/21 {{ l_playbookname }} - Ensure samba is running"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "/symbios/services/samba"
       changed_when: false
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "21/21 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

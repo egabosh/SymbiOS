@@ -17,7 +17,7 @@
   gather_facts: false
 
   pre_tasks:
-    - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the PXE DHCP option"
+    - name: "01/07 INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the PXE DHCP option"
       ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   vars:
@@ -39,7 +39,7 @@
 
   tasks:
 
-    - name: "use local upstream dns"
+    - name: "02/07 {{ l_playbookname }} - use local upstream dns"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/netboot.sh
         #!/bin/sh
@@ -55,10 +55,10 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
+    - name: "03/07 INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: "set uci values if needed"
+    - name: "04/07 {{ l_playbookname }} - set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -82,9 +82,9 @@
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
 
-    - name: "apply changes"
+    - name: "05/07 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "06/07 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -92,5 +92,5 @@
           when: "uci_set_result.changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "07/07 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

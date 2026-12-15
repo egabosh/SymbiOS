@@ -87,7 +87,7 @@
       - { key: "firewall.rule_allowopenvpn_lanvpn.target",    value: "ACCEPT" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/12 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "lan_clients is defined"
@@ -95,21 +95,21 @@
         quiet: true
 
   tasks:
-    - name: "update apk db"
+    - name: "02/12 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "03/12 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "04/12 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
-    - name: "hotplug skript if br-lan is restarted"
+    - name: "05/12 {{ l_playbookname }} - hotplug skript if br-lan is restarted"
       ansible.builtin.raw: |
         cat << 'EOF' >/etc/hotplug.d/iface/99-openvpn-br-lan
         [ "$ACTION" = "ifup" -a "$INTERFACE" = "br-lan" ] && {
@@ -120,7 +120,7 @@
         chmod 644 /etc/hotplug.d/iface/99-openvpn-br-lan
       changed_when: false
 
-    - name: "/etc/openvpn/lan-dev2bridge.sh"
+    - name: "06/12 {{ l_playbookname }} - /etc/openvpn/lan-dev2bridge.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/openvpn/lan-dev2bridge.sh
         #!/bin/bash
@@ -145,7 +145,7 @@
         chmod 500 /etc/openvpn/lan-dev2bridge.sh
       changed_when: false
 
-    - name: "create script for easy-rsa pki and cronjob"
+    - name: "07/12 {{ l_playbookname }} - create script for easy-rsa pki and cronjob"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/openvpn-lan-easyrsa.sh
@@ -353,7 +353,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: "create script for add tap in bridge if not in"
+    - name: "08/12 {{ l_playbookname }} - create script for add tap in bridge if not in"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/openvpn-lan-tap-in-bridge.sh
         #!/bin/bash
@@ -395,11 +395,11 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "09/12 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "apply changes"
+    - name: "10/12 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "11/12 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -410,5 +410,5 @@
           when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "12/12 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

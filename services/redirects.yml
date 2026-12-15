@@ -96,7 +96,7 @@
     # Load the instance list from the WebUI-managed config file. When the
     # file does not exist yet (service not configured), redirect_instances
     # stays an empty list and the provider renders no router.
-    - name: "Read instance config file"
+    - name: "01/08 {{ l_playbookname }} - Read instance config file"
       tags:
         - "traefik-route"
       ansible.builtin.slurp:
@@ -104,21 +104,21 @@
       register: "redirect_instances_slurp"
       failed_when: false
 
-    - name: "Set redirect_instances from config file"
+    - name: "02/08 {{ l_playbookname }} - Set redirect_instances from config file"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         redirect_instances: "{{ (redirect_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: "redirect_instances_slurp.content | default('') | length > 0"
 
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for redirects"
+    - name: "03/08 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for redirects"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
     # One router per instance, redirecting to the target of the instance.
     # Traefik watches the providers directory, so no reload is required.
-    - name: "/symbios/base-services/traefik/providers/redirects.yml Traefik File Provider"
+    - name: "04/08 {{ l_playbookname }} - /symbios/base-services/traefik/providers/redirects.yml Traefik File Provider"
       tags:
         - "traefik-route"
       ansible.builtin.template:
@@ -131,7 +131,7 @@
 
     # One healthcheck per instance: probes the domain, so a broken
     # redirect (or an unreachable target) is reported.
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
+    - name: "05/08 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       vars:
         service_name: "redirects-{{ item.name }}"
@@ -140,13 +140,13 @@
 
     # Remove healthchecks of instances that were removed from the config
     # file (the orphaned .check would otherwise keep failing every 5 min).
-    - name: "Detect deployed redirect healthchecks"
+    - name: "06/08 {{ l_playbookname }} - Detect deployed redirect healthchecks"
       ansible.builtin.find:
         paths: "{{ data_root }}/runchecks.d"
         patterns: "symbios-healthcheck-redirects-*.check"
       register: "redirect_hc_existing"
 
-    - name: "Remove healthchecks of removed redirect instances"
+    - name: "07/08 {{ l_playbookname }} - Remove healthchecks of removed redirect instances"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -159,5 +159,5 @@
              | list }}
         _redirect_hc_stale: "{{ redirect_hc_existing.files | map(attribute='path') | difference(_redirect_hc_current) | list }}"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "08/08 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"

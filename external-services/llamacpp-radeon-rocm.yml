@@ -92,12 +92,12 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    - name: "Update apt cache"
+    - name: "01/27 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
-    - name: "Install build dependencies"
+    - name: "02/27 {{ l_playbookname }} - Install build dependencies"
       ansible.builtin.apt:
         name:
           - "build-essential"
@@ -112,13 +112,13 @@
           - "ufw"
         state: "present"
 
-    - name: "Ensure user has ROCm device access"
+    - name: "03/27 {{ l_playbookname }} - Ensure user has ROCm device access"
       ansible.builtin.user:
         name: "{{ llama_user }}"
         groups: "video,render"
         append: true
 
-    - name: "Create llama directories"
+    - name: "04/27 {{ l_playbookname }} - Create llama directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -128,7 +128,7 @@
         - "{{ models_dir }}"
         - "/opt/tmp"
 
-    - name: "Verify ROCm install"
+    - name: "05/27 {{ l_playbookname }} - Verify ROCm install"
       ansible.builtin.command:
         argv:
           - "{{ rocm_path }}/bin/rocminfo"
@@ -138,7 +138,7 @@
       failed_when: "rocm_verify.rc != 0"
 
     # Classic llama.cpp (stable on this host with ROCm 7.2.4).
-    - name: "Clone/Update llama.cpp repository"
+    - name: "06/27 {{ l_playbookname }} - Clone/Update llama.cpp repository"
       ansible.builtin.git:
         repo: "{{ llama_repo }}"
         dest: "{{ llama_dir }}"
@@ -148,7 +148,7 @@
       register: "llama_git"
       failed_when: false
 
-    - name: "Configure llama.cpp git safe.directory"
+    - name: "07/27 {{ l_playbookname }} - Configure llama.cpp git safe.directory"
       ansible.builtin.shell: |
         git config --global --get-all safe.directory | grep -Fxq "{{ llama_dir }}" || \
         git config --global --add safe.directory "{{ llama_dir }}"
@@ -156,13 +156,13 @@
         executable: "/bin/bash"
       changed_when: false
 
-    - name: "Check if llama-server binary exists"
+    - name: "08/27 {{ l_playbookname }} - Check if llama-server binary exists"
       ansible.builtin.stat:
         path: "{{ llama_dir }}/{{ llama_build_dir }}/bin/llama-server"
       register: "llama_binary"
 
     # RAM-aware job count avoids OOM during HIP compilation.
-    - name: "Rebuild llama.cpp with ROCm support (classic)"
+    - name: "09/27 {{ l_playbookname }} - Rebuild llama.cpp with ROCm support (classic)"
       ansible.builtin.shell: |
         rm -rf {{ llama_build_dir }}/
         cmake -B {{ llama_build_dir }} \
@@ -191,17 +191,17 @@
       when: "(not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)"
       notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
-    - name: "Check for existing GGUF model (shard 1)"
+    - name: "10/27 {{ l_playbookname }} - Check for existing GGUF model (shard 1)"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}"
       register: "model_stat"
 
-    - name: "Check for GGUF model shard 1 checksum sidecar"
+    - name: "11/27 {{ l_playbookname }} - Check for GGUF model shard 1 checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}.sha256"
       register: "model_stat_checksum"
 
-    - name: "Download GGUF model shard 1 (if not present)"
+    - name: "12/27 {{ l_playbookname }} - Download GGUF model shard 1 (if not present)"
       ansible.builtin.get_url:
         url: "{{ model_url }}"
         dest: "{{ models_dir }}/{{ model_file }}"
@@ -211,7 +211,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_stat_checksum.stat.exists else omit }}"
       when: "not model_stat.stat.exists"
 
-    - name: "Write GGUF model shard 1 checksum sidecar"
+    - name: "13/27 {{ l_playbookname }} - Write GGUF model shard 1 checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
@@ -219,19 +219,19 @@
         executable: "/bin/bash"
         creates: "{{ models_dir }}/{{ model_file }}.sha256"
 
-    - name: "Check for existing GGUF model (shard 2, PLE)"
+    - name: "14/27 {{ l_playbookname }} - Check for existing GGUF model (shard 2, PLE)"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file_2 }}"
       register: "model_stat_2"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "Check for GGUF model shard 2 checksum sidecar"
+    - name: "15/27 {{ l_playbookname }} - Check for GGUF model shard 2 checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file_2 }}.sha256"
       register: "model_stat_2_checksum"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "Download GGUF model shard 2 (if not present)"
+    - name: "16/27 {{ l_playbookname }} - Download GGUF model shard 2 (if not present)"
       ansible.builtin.get_url:
         url: "{{ model_url_2 }}"
         dest: "{{ models_dir }}/{{ model_file_2 }}"
@@ -243,7 +243,7 @@
         - "model_file_2 | default('') | length > 0"
         - "not (model_stat_2.stat.exists | default(false))"
 
-    - name: "Write GGUF model shard 2 checksum sidecar"
+    - name: "17/27 {{ l_playbookname }} - Write GGUF model shard 2 checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ model_file_2 }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file_2 }}.sha256"
@@ -252,17 +252,17 @@
         creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "Check for existing Vision Projector"
+    - name: "18/27 {{ l_playbookname }} - Check for existing Vision Projector"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ mmproj_file }}"
       register: "mmproj_stat"
 
-    - name: "Check for Vision Projector checksum sidecar"
+    - name: "19/27 {{ l_playbookname }} - Check for Vision Projector checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ mmproj_file }}.sha256"
       register: "mmproj_stat_checksum"
 
-    - name: "Download Vision Projector (if not present)"
+    - name: "20/27 {{ l_playbookname }} - Download Vision Projector (if not present)"
       ansible.builtin.get_url:
         url: "{{ mmproj_url }}"
         dest: "{{ models_dir }}/{{ mmproj_file }}"
@@ -272,7 +272,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + mmproj_file + '.sha256') | trim).split() | first)) if mmproj_stat_checksum.stat.exists else omit }}"
       when: "not mmproj_stat.stat.exists and mmproj_file | length > 0"
 
-    - name: "Write Vision Projector checksum sidecar"
+    - name: "21/27 {{ l_playbookname }} - Write Vision Projector checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ mmproj_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ mmproj_file }}.sha256"
@@ -282,7 +282,7 @@
       when: "mmproj_file | length > 0"
 
     # API key auth: generated once on the server, referenced by clients.
-    - name: "Create llama API key directory"
+    - name: "22/27 {{ l_playbookname }} - Create llama API key directory"
       ansible.builtin.file:
         path: "/etc/llama-server"
         state: "directory"
@@ -290,20 +290,20 @@
         group: "{{ llama_user }}"
         mode: 0750
 
-    - name: "Generate llama API key (idempotent)"
+    - name: "23/27 {{ l_playbookname }} - Generate llama API key (idempotent)"
       ansible.builtin.shell: |
         [ -s /etc/llama-server/api-key ] || \
         printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > /etc/llama-server/api-key
       changed_when: false
 
-    - name: "Secure llama API key file"
+    - name: "24/27 {{ l_playbookname }} - Secure llama API key file"
       ansible.builtin.file:
         path: "/etc/llama-server/api-key"
         owner: "root"
         group: "{{ llama_user }}"
         mode: 0640
 
-    - name: "Deploy systemd service file"
+    - name: "25/27 {{ l_playbookname }} - Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -392,14 +392,14 @@
         mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
-    - name: "Enable and start service"
+    - name: "26/27 {{ l_playbookname }} - Enable and start service"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: "Allow llama port through UFW"
+    - name: "27/27 {{ l_playbookname }} - Allow llama port through UFW"
       community.general.ufw:
         rule: "allow"
         port: "{{ server_port }}"

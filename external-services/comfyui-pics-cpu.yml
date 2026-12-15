@@ -27,7 +27,7 @@
 
   tasks:
 
-    - name: "Ensure llama user exists"
+    - name: "01/19 {{ l_playbookname }} - Ensure llama user exists"
       ansible.builtin.user:
         name: "{{ comfyui_user }}"
         groups: "video"
@@ -37,7 +37,7 @@
         shell: "/usr/sbin/nologin"
       ignore_errors: true
 
-    - name: "Install Python and build deps"
+    - name: "02/19 {{ l_playbookname }} - Install Python and build deps"
       ansible.builtin.apt:
         name:
           - "python3"
@@ -52,7 +52,7 @@
         state: "present"
         update_cache: true
 
-    - name: "Clone ComfyUI repository"
+    - name: "03/19 {{ l_playbookname }} - Clone ComfyUI repository"
       ansible.builtin.git:
         repo: "https://github.com/comfyanonymous/ComfyUI.git"
         dest: "{{ comfyui_dir }}"
@@ -62,32 +62,32 @@
       become: true
       become_user: "{{ comfyui_user }}"
 
-    - name: "Create Python virtualenv"
+    - name: "04/19 {{ l_playbookname }} - Create Python virtualenv"
       ansible.builtin.command:
         cmd: python3 -m venv {{ comfyui_dir }}/venv
         creates: "{{ comfyui_dir }}/venv/bin/python"
 
-    - name: "Upgrade pip in venv"
+    - name: "05/19 {{ l_playbookname }} - Upgrade pip in venv"
       ansible.builtin.pip:
         name: "pip"
         state: "latest"
         virtualenv: "{{ comfyui_dir }}/venv"
         virtualenv_python: "python3"
 
-    - name: "CPU torch"
+    - name: "06/19 {{ l_playbookname }} - CPU torch"
       ansible.builtin.pip:
         name: "torch"
         virtualenv: "{{ comfyui_dir }}/venv"
         extra_args: "--index-url https://download.pytorch.org/whl/cpu --force-reinstall"
 
-    - name: "Install ComfyUI Python dependencies in venv"
+    - name: "07/19 {{ l_playbookname }} - Install ComfyUI Python dependencies in venv"
       ansible.builtin.pip:
         requirements: "{{ comfyui_dir }}/requirements.txt"
         virtualenv: "{{ comfyui_dir }}/venv"
         chdir: "{{ comfyui_dir }}"
         extra_args: "--index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple"
 
-    - name: "kornia entfernen (AVX2-Binary crasht auf Xeon E5-2696)"
+    - name: "08/19 {{ l_playbookname }} - kornia entfernen (AVX2-Binary crasht auf Xeon E5-2696)"
       ansible.builtin.pip:
         name:
           - "kornia"
@@ -95,13 +95,13 @@
         virtualenv: "{{ comfyui_dir }}/venv"
         state: "absent"
  
-    - name: "kornia-Import lazy machen (top-level import kornia = Startup-Crash)"
+    - name: "09/19 {{ l_playbookname }} - kornia-Import lazy machen (top-level import kornia = Startup-Crash)"
       ansible.builtin.replace:
         path: "{{ comfyui_dir }}/comfy_extras/nodes_post_processing.py"
         regexp: '^import kornia$'
         replace: '# import kornia (lazy, siehe Funktionen)'
  
-    - name: "Git skip-worktree für gepatche Node-Datei"
+    - name: "10/19 {{ l_playbookname }} - Git skip-worktree für gepatche Node-Datei"
       ansible.builtin.command:
         cmd: "git update-index --skip-worktree comfy_extras/nodes_post_processing.py"
         chdir: "{{ comfyui_dir }}"
@@ -109,25 +109,25 @@
       become: true
       become_user: "{{ comfyui_user }}"
 
-    - name: "create models dir"
+    - name: "11/19 {{ l_playbookname }} - create models dir"
       ansible.builtin.file:
         path: "{{ comfyui_dir }}/models/checkpoints"
         state: "directory"
         mode: 0755
 
-    - name: "Check for SD 1.5 model checksum sidecar"
+    - name: "12/19 {{ l_playbookname }} - Check for SD 1.5 model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
       register: "comfyui_sd15_checksum_stat"
 
-    - name: "downlaod SD 1.5 model"
+    - name: "13/19 {{ l_playbookname }} - downlaod SD 1.5 model"
       ansible.builtin.get_url:
         url: "https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned.safetensors"
         dest: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors"
         timeout: 120
         checksum: "{{ ('sha256:' + ((lookup('file', comfyui_dir + '/models/checkpoints/sd15.safetensors.sha256') | trim).split() | first)) if comfyui_sd15_checksum_stat.stat.exists else omit }}"
 
-    - name: "Write SD 1.5 model checksum sidecar"
+    - name: "14/19 {{ l_playbookname }} - Write SD 1.5 model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors" | awk '{print $1}' > "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
@@ -135,7 +135,7 @@
         executable: "/bin/bash"
         creates: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
 
-    - name: "Deploy ComfyUI systemd service"
+    - name: "15/19 {{ l_playbookname }} - Deploy ComfyUI systemd service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/comfyui.service"
         owner: "root"
@@ -161,13 +161,13 @@
           WantedBy=multi-user.target
       notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
-    - name: "Enable ComfyUI"
+    - name: "16/19 {{ l_playbookname }} - Enable ComfyUI"
       ansible.builtin.systemd:
         name: "comfyui"
         enabled: true
         daemon_reload: true
 
-    - name: "Deploy ComfyUI workflow (API format)"
+    - name: "17/19 {{ l_playbookname }} - Deploy ComfyUI workflow (API format)"
       ansible.builtin.copy:
         dest: "{{ comfyui_dir }}/workflow_api.json"
         owner: "{{ comfyui_user }}"
@@ -239,7 +239,7 @@
           }
       notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
-    - name: "Set ownership on ComfyUI directory"
+    - name: "18/19 {{ l_playbookname }} - Set ownership on ComfyUI directory"
       ansible.builtin.file:
         path: "{{ comfyui_dir }}"
         owner: "{{ comfyui_user }}"
@@ -247,7 +247,7 @@
         recurse: true
 
 
-    - name: Allow ComfyUI port {{ comfyui_port }} in UFW
+    - name: "19/19 {{ l_playbookname }} - Allow ComfyUI port {{ comfyui_port }} in UFW"
       ansible.builtin.shell:
         cmd: ufw allow {{ comfyui_port }}/tcp
       changed_when: false

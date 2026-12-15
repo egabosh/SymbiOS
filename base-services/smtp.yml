@@ -55,15 +55,15 @@
       - "smtp_password"
 
   pre_tasks:
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/26 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
-    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "02/26 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
     # --- Mailclient marker (used by containers / Authelia) ---
-    - name: "Create mailclient marker file if SMTP is configured"
+    - name: "03/26 {{ l_playbookname }} - Create mailclient marker file if SMTP is configured"
       ansible.builtin.copy:
         dest: "{{ base_services_root }}/_defaults/mailclient"
         content: |
@@ -73,50 +73,50 @@
         mode: 0644
       when: "smtp_server is defined and smtp_server | length > 0"
 
-    - name: "Remove mailclient marker file if SMTP is not configured"
+    - name: "04/26 {{ l_playbookname }} - Remove mailclient marker file if SMTP is not configured"
       ansible.builtin.file:
         path: "{{ base_services_root }}/_defaults/mailclient"
         state: "absent"
       when: "smtp_server is not defined or smtp_server | length == 0"
 
     # --- Postfix relay configuration (enables mail(1) on the host) ---
-    - name: "Ensure Postfix is installed"
+    - name: "05/26 {{ l_playbookname }} - Ensure Postfix is installed"
       ansible.builtin.apt:
         name: "postfix"
         state: "present"
       when: "smtp_server is defined and smtp_server | length > 0"
 
-    - name: "Set Postfix relayhost"
+    - name: "06/26 {{ l_playbookname }} - Set Postfix relayhost"
       ansible.builtin.command:
         cmd: "postconf -e 'relayhost = [{{ smtp_server }}]:{{ smtp_port | default('587') }}'"
       when: "smtp_server is defined and smtp_server | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set Postfix myorigin"
+    - name: "07/26 {{ l_playbookname }} - Set Postfix myorigin"
       ansible.builtin.command:
         cmd: "postconf -e 'myorigin = {{ smtp_from.split('@')[-1] }}'"
       when: "smtp_from is defined and smtp_from | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set Postfix myhostname"
+    - name: "08/26 {{ l_playbookname }} - Set Postfix myhostname"
       ansible.builtin.command:
         cmd: "postconf -e 'myhostname = {{ inventory_hostname }}'"
       when: "smtp_server is defined and smtp_server | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set Postfix mydomain"
+    - name: "09/26 {{ l_playbookname }} - Set Postfix mydomain"
       ansible.builtin.command:
         cmd: "postconf -e 'mydomain = {{ base_domain }}'"
       when: "smtp_server is defined and smtp_server | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Enable SASL authentication"
+    - name: "10/26 {{ l_playbookname }} - Enable SASL authentication"
       ansible.builtin.command:
         cmd: "postconf -e 'smtp_sasl_auth_enable = yes'"
       when: "smtp_user is defined and smtp_user | length > 0 and smtp_password is defined and smtp_password | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Ensure postfix secrets directory exists on encrypted /home"
+    - name: "11/26 {{ l_playbookname }} - Ensure postfix secrets directory exists on encrypted /home"
       ansible.builtin.file:
         path: "{{ base_services_root }}/_defaults/postfix"
         state: "directory"
@@ -125,7 +125,7 @@
         group: "root"
       when: "smtp_user is defined and smtp_user | length > 0 and smtp_password is defined and smtp_password | length > 0"
 
-    - name: "Configure SASL password map (stored on encrypted /home)"
+    - name: "12/26 {{ l_playbookname }} - Configure SASL password map (stored on encrypted /home)"
       ansible.builtin.lineinfile:
         path: "{{ base_services_root }}/_defaults/postfix/sasl_passwd"
         line: "[{{ smtp_server }}]:{{ smtp_port | default('587') }} {{ smtp_user }}:{{ smtp_password }}"
@@ -137,26 +137,26 @@
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
       no_log: true
 
-    - name: "Generate SASL password DB"
+    - name: "13/26 {{ l_playbookname }} - Generate SASL password DB"
       ansible.builtin.command:
         cmd: postmap {{ base_services_root }}/_defaults/postfix/sasl_passwd
       when: "smtp_user is defined and smtp_user | length > 0 and smtp_password is defined and smtp_password | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set SASL password map config"
+    - name: "14/26 {{ l_playbookname }} - Set SASL password map config"
       ansible.builtin.command:
         cmd: "postconf -e 'smtp_sasl_password_maps = hash:{{ base_services_root }}/_defaults/postfix/sasl_passwd'"
       when: "smtp_user is defined and smtp_user | length > 0 and smtp_password is defined and smtp_password | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set SASL security options (disable anonymous auth)"
+    - name: "15/26 {{ l_playbookname }} - Set SASL security options (disable anonymous auth)"
       ansible.builtin.command:
         cmd: "postconf -e 'smtp_sasl_security_options = noanonymous'"
       when: "smtp_user is defined and smtp_user | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
     # Rewrite all sender addresses to smtp_from so the SMTP relay accepts them
-    - name: "Create sender canonical map"
+    - name: "16/26 {{ l_playbookname }} - Create sender canonical map"
       ansible.builtin.copy:
         dest: "/etc/postfix/sender_canonical"
         content: |
@@ -165,20 +165,20 @@
       when: "smtp_from is defined and smtp_from | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set sender canonical maps"
+    - name: "17/26 {{ l_playbookname }} - Set sender canonical maps"
       ansible.builtin.command:
         cmd: "postconf -e 'sender_canonical_maps = regexp:/etc/postfix/sender_canonical'"
       when: "smtp_from is defined and smtp_from | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Remove sender canonical map if SMTP not configured"
+    - name: "18/26 {{ l_playbookname }} - Remove sender canonical map if SMTP not configured"
       ansible.builtin.file:
         path: "/etc/postfix/sender_canonical"
         state: "absent"
       when: "smtp_server is not defined or smtp_server | length == 0"
 
     # --- TLS configuration ---
-    - name: "Configure TLS (STARTTLS - port 587)"
+    - name: "19/26 {{ l_playbookname }} - Configure TLS (STARTTLS - port 587)"
       ansible.builtin.shell:
         cmd: |
           postconf -e 'smtp_tls_security_level = encrypt'
@@ -187,7 +187,7 @@
       when: "smtp_tls is defined and smtp_tls == 'starttls'"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Configure TLS (SMTPS - port 465)"
+    - name: "20/26 {{ l_playbookname }} - Configure TLS (SMTPS - port 465)"
       ansible.builtin.shell:
         cmd: |
           postconf -e 'smtp_tls_security_level = encrypt'
@@ -196,7 +196,7 @@
       when: "smtp_tls is defined and smtp_tls == 'tls'"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Disable TLS (plain SMTP)"
+    - name: "21/26 {{ l_playbookname }} - Disable TLS (plain SMTP)"
       ansible.builtin.shell:
         cmd: |
           postconf -e 'smtp_tls_security_level = may'
@@ -205,17 +205,17 @@
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
     # --- General Postfix settings ---
-    - name: "Set mailbox command (for mail(1) compatibility)"
+    - name: "22/26 {{ l_playbookname }} - Set mailbox command (for mail(1) compatibility)"
       ansible.builtin.command:
         cmd: "postconf -e 'mailbox_command ='"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Set inet_interfaces to loopback-only"
+    - name: "23/26 {{ l_playbookname }} - Set inet_interfaces to loopback-only"
       ansible.builtin.command:
         cmd: "postconf -e 'inet_interfaces = loopback-only'"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "Remove SASL password map if SMTP not configured"
+    - name: "24/26 {{ l_playbookname }} - Remove SASL password map if SMTP not configured"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -226,7 +226,7 @@
         - "{{ base_services_root }}/_defaults/postfix/sasl_passwd.db"
       when: "smtp_server is not defined or smtp_server | length == 0"
 
-    - name: "Disable SASL auth if SMTP not configured"
+    - name: "25/26 {{ l_playbookname }} - Disable SASL auth if SMTP not configured"
       ansible.builtin.shell:
         cmd: |
           postconf -e 'relayhost ='
@@ -237,7 +237,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "26/26 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "smtp"

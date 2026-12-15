@@ -132,7 +132,7 @@
     # Load the instance list from the WebUI-managed config file. When the
     # file does not exist yet (service not configured), static_web_instances
     # stays an empty list and the loops render no container.
-    - name: "Read instance config file"
+    - name: "01/20 {{ l_playbookname }} - Read instance config file"
       tags:
         - "traefik-route"
       ansible.builtin.slurp:
@@ -140,14 +140,14 @@
       register: "static_web_instances_slurp"
       failed_when: false
 
-    - name: "Set static_web_instances from config file"
+    - name: "02/20 {{ l_playbookname }} - Set static_web_instances from config file"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         static_web_instances: "{{ (static_web_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: "static_web_instances_slurp.content | default('') | length > 0"
 
-    - name: "Create /symbios/services/static-web dir"
+    - name: "03/20 {{ l_playbookname }} - Create /symbios/services/static-web dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}"
         owner: "root"
@@ -156,7 +156,7 @@
         mode: 0550
 
     # One nginx container per instance, each with its own vhost directory.
-    - name: "Create nginx config dir per instance"
+    - name: "04/20 {{ l_playbookname }} - Create nginx config dir per instance"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}/nginx/{{ item.name }}"
         owner: "root"
@@ -169,7 +169,7 @@
     # stays below /symbios/services/<name>/). The document root is exposed
     # to the SFTP share (sftp-share.yml mounts it) and the group of the
     # site is the write gate.
-    - name: "Create document root per site"
+    - name: "05/20 {{ l_playbookname }} - Create document root per site"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}/htdocs/{{ item.name }}"
         owner: "root"
@@ -178,7 +178,7 @@
         mode: 0750
       loop: "{{ static_web_instances | default([]) }}"
 
-    - name: "Create placeholder index page per site"
+    - name: "06/20 {{ l_playbookname }} - Create placeholder index page per site"
       ansible.builtin.copy:
         dest: "/symbios/services/{{ service_name }}/htdocs/{{ item.name }}/index.html"
         owner: "root"
@@ -195,7 +195,7 @@
 
     # The group of a site is the write gate: its members edit the content
     # via SFTP (sftp-share.yml mounts the document root).
-    - name: "Create the LDAP group of each site"
+    - name: "07/20 {{ l_playbookname }} - Create the LDAP group of each site"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --name static-web-{{ item.name }}"
       loop: "{{ static_web_instances | default([]) }}"
       changed_when: false
@@ -205,7 +205,7 @@
     # group membership cannot grant it access. A numeric-uid ACL grants
     # read/traverse directly; the default ACL inherits it to new uploads.
     # The group of the site gets write access for the SFTP users.
-    - name: "Grant nginx and SFTP access on the document roots"
+    - name: "08/20 {{ l_playbookname }} - Grant nginx and SFTP access on the document roots"
       ansible.builtin.shell: |
         set -e
         # Bind via a 0600 password file so the admin secret never enters
@@ -229,7 +229,7 @@
     # the session cookies - the portal URL has to share the cookie scope
     # with the domain. A protected site outside the scope cannot be
     # authenticated at all, so the playbook fails on it.
-    - name: "Fail on protected sites outside the Authelia session cookie scope"
+    - name: "09/20 {{ l_playbookname }} - Fail on protected sites outside the Authelia session cookie scope"
       ansible.builtin.assert:
         that: >-
           ((item.domain in _static_web_auth_scopes)
@@ -245,7 +245,7 @@
         _static_web_auth_scopes: "{{ [base_domain] + (authelia_cookie_domains | default([])) | map('trim') | select() | list }}"
 
     # One nginx server block per site, replacing the image default site
-    - name: "Create nginx vhost per site"
+    - name: "10/20 {{ l_playbookname }} - Create nginx vhost per site"
       ansible.builtin.copy:
         dest: "/symbios/services/{{ service_name }}/nginx/{{ item.name }}/default.conf"
         owner: "root"
@@ -274,7 +274,7 @@
 
     # /symbios/services/static-web/docker-compose.yml Container Configuration
     # (template: loops do not survive blockinfile, see the .j2 files)
-    - name: "/symbios/services/static-web/docker-compose.yml Container Configuration"
+    - name: "11/20 {{ l_playbookname }} - /symbios/services/static-web/docker-compose.yml Container Configuration"
       ansible.builtin.template:
         src: "static-web/templates/docker-compose.yml.j2"
         dest: "/symbios/services/{{ service_name }}/docker-compose.yml"
@@ -284,13 +284,13 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart static-web"
 
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for static-web"
+    - name: "12/20 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for static-web"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
     # /symbios/base-services/traefik/providers/static-web.yml Traefik File Provider
-    - name: "/symbios/base-services/traefik/providers/static-web.yml Traefik File Provider"
+    - name: "13/20 {{ l_playbookname }} - /symbios/base-services/traefik/providers/static-web.yml Traefik File Provider"
       tags:
         - "traefik-route"
       ansible.builtin.template:
@@ -308,10 +308,10 @@
     # LDAP auth without OIDC: static content cannot start an OIDC flow, so
     # the "static-web" LDAP group is the access list and Authelia checks it while
     # handling the forward-auth request.
-    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for static-web access control"
+    - name: "14/20 INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for static-web access control"
       ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
 
-    - name: "Write Authelia access_control for static-web group restriction"
+    - name: "15/20 {{ l_playbookname }} - Write Authelia access_control for static-web group restriction"
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK {{ service_name }} ACCESS CONTROL"
@@ -323,7 +323,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # One healthcheck per instance: probes the site URL every 5 min.
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
+    - name: "16/20 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       vars:
         service_name: "static-web-{{ item.name }}"
@@ -332,13 +332,13 @@
 
     # Remove healthchecks of instances that were removed from the config
     # file (the orphaned .check would otherwise keep failing every 5 min).
-    - name: "Detect deployed static-web healthchecks"
+    - name: "17/20 {{ l_playbookname }} - Detect deployed static-web healthchecks"
       ansible.builtin.find:
         paths: "{{ data_root }}/runchecks.d"
         patterns: "symbios-healthcheck-static-web*.check"
       register: "static_web_hc_existing"
 
-    - name: "Remove healthchecks of removed static-web instances"
+    - name: "18/20 {{ l_playbookname }} - Remove healthchecks of removed static-web instances"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -351,10 +351,10 @@
              | list }}
         _static_web_hc_stale: "{{ static_web_hc_existing.files | map(attribute='path') | difference(_static_web_hc_current) | list }}"
 
-    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure static-web is running"
+    - name: "19/20 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure static-web is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "20/20 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

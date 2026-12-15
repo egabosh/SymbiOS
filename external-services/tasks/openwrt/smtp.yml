@@ -48,7 +48,7 @@
       - "msmtp-mta"
  
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/06 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "mailserver is defined"
@@ -59,21 +59,21 @@
 
   tasks:
 
-    - name: "update apk db"
+    - name: "02/06 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "03/06 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "04/06 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
-    - name: "write /etc/msmtprc"
+    - name: "05/06 {{ l_playbookname }} - write /etc/msmtprc"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/msmtprc
         defaults
@@ -97,5 +97,5 @@
       no_log: true
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "06/06 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

@@ -7,7 +7,7 @@
 #                shell as changed_when: false for ensure-running tasks)
 # Usable as a regular task and (via include_tasks) from handlers.
 
-- name: Recreate {{ service_name }} compose stack
+- name: "01/01 SHARED compose-recreate.yml {{ l_playbookname }} - Recreate {{ service_name }} compose stack"
   ansible.builtin.shell: docker compose {{ compose_args | default('up -d --force-recreate') }}
   args:
     chdir: /symbios/services/{{ service_name }}

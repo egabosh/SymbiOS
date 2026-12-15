@@ -64,7 +64,7 @@
       - { key: "ddns.dedyn_ipv6_{{ localhostname }}.ip_script", value: "/etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/07 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "apikey is defined and (apikey | string | length) > 0"
@@ -76,14 +76,14 @@
 
   tasks:
 
-    - name: "INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
+    - name: "02/07 INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
       ansible.builtin.include_tasks: "packages.yml"
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "03/07 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
       vars:
         uci_secret: true
-    - name: /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh
+    - name: "04/07 {{ l_playbookname }} - /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh
         #!/bin/sh
@@ -93,9 +93,9 @@
         chmod 500 /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh
       changed_when: false
 
-    - name: "apply changes"
+    - name: "05/07 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "06/07 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -103,5 +103,5 @@
           when: "uci_changed | default(false) | bool"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "07/07 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

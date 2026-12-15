@@ -60,12 +60,12 @@
     traefik_domain: "traefik.{{ base_domain }}"
 
   pre_tasks:
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/26 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
 
-    - name: "{{ docker_path }}/default-basic-auth-genpw.sh (generate Random PW for default-basic-auth)"
+    - name: "02/26 {{ l_playbookname }} - {{ docker_path }}/default-basic-auth-genpw.sh (generate Random PW for default-basic-auth)"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
         create: true
@@ -104,20 +104,20 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "{{ docker_path }}/default-basic-auth-genpw.sh shebang"
+    - name: "03/26 {{ l_playbookname }} - {{ docker_path }}/default-basic-auth-genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
     # Generate initial htpasswd if the users file does not exist yet
-    - name: "Gen initial password if not exists"
+    - name: "04/26 {{ l_playbookname }} - Gen initial password if not exists"
       ansible.builtin.shell: "./default-basic-auth-genpw.sh"
       args:
         chdir: "{{ docker_path }}"
         creates: "{{ docker_path }}/providers/default-basic-auth.usersfile"
 
-    - name: "{{ docker_path }}/docker-compose.yml Traefik Container Configuration"
+    - name: "05/26 {{ l_playbookname }} - {{ docker_path }}/docker-compose.yml Traefik Container Configuration"
       ansible.builtin.copy:
         content: |
           # BEGIN ANSIBLE MANAGED BLOCK
@@ -198,7 +198,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
 
-    - name: "Create traefik dir"
+    - name: "06/26 {{ l_playbookname }} - Create traefik dir"
       ansible.builtin.file:
         path: "{{ docker_path }}/providers"
         owner: "root"
@@ -206,7 +206,7 @@
         state: "directory"
         mode: 0755
 
-    - name: "Defaults for TLS,..."
+    - name: "07/26 {{ l_playbookname }} - Defaults for TLS,..."
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/providers/_default.yml"
         create: true
@@ -277,7 +277,7 @@
 
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
-    - name: "Validate stored Traefik host access modes"
+    - name: "08/26 {{ l_playbookname }} - Validate stored Traefik host access modes"
       tags:
         - "traefik-route"
       ansible.builtin.assert:
@@ -295,19 +295,19 @@
     # upgrades: true = internet, false = internal. Only hosts without the
     # legacy key follow the global default; an explicit
     # traefik_service_access['symbios-ui'] always wins.
-    - name: "Resolve WebUI Traefik host access mode"
+    - name: "09/26 {{ l_playbookname }} - Resolve WebUI Traefik host access mode"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         traefik_ui_access_mode: "{{ (traefik_service_access | default({})).get('symbios-ui', 'default') if ((traefik_service_access | default({})).get('symbios-ui', 'default') != 'default') else ('internet' if (webui_public_access is defined and (webui_public_access | bool)) else ('internal' if (webui_public_access is defined) else (traefik_default_access | default('internet')))) }}"
 
-    - name: "Resolve Traefik dashboard host access mode"
+    - name: "10/26 {{ l_playbookname }} - Resolve Traefik dashboard host access mode"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         traefik_dashboard_access_mode: "{{ (traefik_service_access | default({})).get('traefik-dashboard', 'default') if ((traefik_service_access | default({})).get('traefik-dashboard', 'default') != 'default') else (traefik_default_access | default('internet')) }}"
 
-    - name: "{{ docker_path }}/providers/symbios-services.yml Routing Configuration"
+    - name: "11/26 {{ l_playbookname }} - {{ docker_path }}/providers/symbios-services.yml Routing Configuration"
       tags:
         - "traefik-route"
       ansible.builtin.template:
@@ -320,12 +320,12 @@
 
     # Debian cron ignores files with a dot in /etc/cron.d, so the old
     # *_check_local name never ran. Remove it once, then install the valid name.
-    - name: "Remove obsolete dotted SSL Labs cron file"
+    - name: "12/26 {{ l_playbookname }} - Remove obsolete dotted SSL Labs cron file"
       ansible.builtin.file:
         path: "/etc/cron.d/traefik-qualys-ssl-labs-check_local"
         state: "absent"
 
-    - name: "/etc/cron.d/traefik-qualys-ssl-labs-check"
+    - name: "13/26 {{ l_playbookname }} - /etc/cron.d/traefik-qualys-ssl-labs-check"
       ansible.builtin.blockinfile:
         path: "/etc/cron.d/traefik-qualys-ssl-labs-check"
         create: true
@@ -338,36 +338,36 @@
           @daily root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/traefik-qualys-ssl-labs-check.sh ]] && symbios-cron-run.sh traefik-qualys-ssl-labs-check.sh
         backup: true
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow http from all clients"
+    - name: "14/26 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow http from all clients"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '80'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
+    - name: "15/26 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '443'
 
-    - name: "Allow access from base-services to Docker-Host for services running without docker"
+    - name: "16/26 {{ l_playbookname }} - Allow access from base-services to Docker-Host for services running without docker"
       community.general.ufw:
         rule: "allow"
         interface: "base-services"
         direction: "in"
 
-    - name: "Allow access from services to Docker-Host for services running without docker"
+    - name: "17/26 {{ l_playbookname }} - Allow access from services to Docker-Host for services running without docker"
       community.general.ufw:
         rule: "allow"
         interface: "services"
         direction: "in"
 
-    - name: "Install GoAccess for Traefik access statistics"
+    - name: "18/26 {{ l_playbookname }} - Install GoAccess for Traefik access statistics"
       ansible.builtin.apt:
         name: "goaccess"
         state: "present"
         update_cache: false
         install_recommends: false
 
-    - name: "Install logrotate for Traefik access log"
+    - name: "19/26 {{ l_playbookname }} - Install logrotate for Traefik access log"
       ansible.builtin.copy:
         dest: "/etc/logrotate.d/traefik"
         mode: 0644
@@ -382,7 +382,7 @@
               copytruncate
           }
 
-    - name: "/etc/cron.d/traefik-stats (build GoAccess report hourly)"
+    - name: "20/26 {{ l_playbookname }} - /etc/cron.d/traefik-stats (build GoAccess report hourly)"
       ansible.builtin.blockinfile:
         path: "/etc/cron.d/traefik-stats"
         create: true
@@ -395,7 +395,7 @@
           0 * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-traefik-stats.sh ]] && symbios-traefik-stats.sh >/dev/null 2>&1
         backup: true
 
-    - name: "Ensure ACME account directories exist"
+    - name: "21/26 {{ l_playbookname }} - Ensure ACME account directories exist"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -403,7 +403,7 @@
       loop:
         - "{{ docker_path }}/letsencrypt"
 
-    - name: "Ensure ACME account files are not group/world readable"
+    - name: "22/26 {{ l_playbookname }} - Ensure ACME account files are not group/world readable"
       # Traefik refuses to load acme.json unless its mode is 0600
       # ("permissions ... are too open, please use 600"). The files are written
       # at runtime with the host umask (0027 -> 0640), so this breaks TLS after
@@ -418,13 +418,13 @@
         - "{{ docker_path }}/letsencrypt/acme.json"
 
 
-    - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform networks exist (nightly prune removes unused ones)"
+    - name: "23/26 INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform networks exist (nightly prune removes unused ones)"
       # Traefik cannot start without these (compose declares them
       # external). Shared with base-services/docker.yml, the canonical
       # owner of the subnet definitions.
       ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
 
-    - name: "Ensure traefik is running"
+    - name: "24/26 {{ l_playbookname }} - Ensure traefik is running"
       # A plain up keeps a stopped container as-is - including a stale
       # reference to a deleted/recreated network. Recreate once in that
       # case (down keeps volumes, so acme.json and logs survive).
@@ -435,14 +435,14 @@
       register: "traefik_compose_up"
       changed_when: "'Started' in (traefik_compose_up.stdout + traefik_compose_up.stderr) or 'Created' in (traefik_compose_up.stdout + traefik_compose_up.stderr) or 'Recreated' in (traefik_compose_up.stdout + traefik_compose_up.stderr)"
 
-    - name: "Generate initial Traefik access statistics report"
+    - name: "25/26 {{ l_playbookname }} - Generate initial Traefik access statistics report"
       # The access log is created by the container, so this must run after
       # "Ensure traefik is running". The cron job refreshes it hourly.
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-traefik-stats.sh"
       args:
         creates: "{{ base_services_root }}/symbios-ui/log/traefik-stats/index.json"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "26/26 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "traefik"

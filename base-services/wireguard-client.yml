@@ -56,7 +56,7 @@
   tasks:
     # WireGuard is in-kernel since 5.6; an old kernel (or a missing kmod
     # package) would install wireguard-tools against nothing.
-    - name: "Guard - Check for kernel WireGuard support"
+    - name: "01/20 {{ l_playbookname }} - Guard - Check for kernel WireGuard support"
       ansible.builtin.shell: |
         if [[ -d /sys/module/wireguard ]] || modinfo wireguard >/dev/null 2>&1
         then
@@ -70,7 +70,7 @@
       changed_when: false
       failed_when: false
 
-    - name: "Guard - Abort without kernel WireGuard support"
+    - name: "02/20 {{ l_playbookname }} - Guard - Abort without kernel WireGuard support"
       ansible.builtin.fail:
         msg: >-
           The running kernel provides no WireGuard module. WireGuard needs a
@@ -80,11 +80,11 @@
     # Every tunnel entry as {key: name, value: settings} - dict2items keeps
     # the name accessible (a plain .items() pair list cannot be traversed by
     # the subelements lookup used for the UFW rules below).
-    - name: "Normalize wireguard_clients to a list"
+    - name: "03/20 {{ l_playbookname }} - Normalize wireguard_clients to a list"
       ansible.builtin.set_fact:
         _wireguard_tunnels: "{{ wireguard_clients | default({}) | dict2items }}"
 
-    - name: "Install wireguard-tools"
+    - name: "04/20 {{ l_playbookname }} - Install wireguard-tools"
       ansible.builtin.apt:
         name:
           - "wireguard-tools"
@@ -94,11 +94,11 @@
 
     # wg-quick shells out to resolvconf only when the runtime config carries
     # DNS entries, which only happens for tunnels with dns enabled.
-    - name: "Check whether any tunnel applies DNS from its config"
+    - name: "05/20 {{ l_playbookname }} - Check whether any tunnel applies DNS from its config"
       ansible.builtin.set_fact:
         _wireguard_dns_needed: "{{ _wireguard_tunnels | selectattr('value.dns', 'defined') | selectattr('value.dns', 'truthy') | list | length > 0 }}"
 
-    - name: "Check for an existing resolvconf implementation"
+    - name: "06/20 {{ l_playbookname }} - Check for an existing resolvconf implementation"
       ansible.builtin.stat:
         path: "/sbin/resolvconf"
       register: "_wireguard_resolvconf"
@@ -108,7 +108,7 @@
     # generic provider of /sbin/resolvconf. A host whose resolver already
     # ships the shim (systemd-resolved does) keeps it - replacing it would
     # hand the resolver over to openresolv.
-    - name: "Install openresolv for tunnels that apply DNS"
+    - name: "07/20 {{ l_playbookname }} - Install openresolv for tunnels that apply DNS"
       ansible.builtin.apt:
         name: "openresolv"
         state: "present"
@@ -118,7 +118,7 @@
         - "_wireguard_dns_needed | bool"
         - "not _wireguard_resolvconf.stat.exists"
 
-    - name: "Ensure /etc/wireguard exists (0700, configs hold private keys)"
+    - name: "08/20 {{ l_playbookname }} - Ensure /etc/wireguard exists (0700, configs hold private keys)"
       ansible.builtin.file:
         path: "/etc/wireguard"
         state: "directory"
@@ -126,7 +126,7 @@
         group: "root"
         mode: 0700
 
-    - name: "Create encrypted tunnel config directory (0700, on LUKS volume)"
+    - name: "09/20 {{ l_playbookname }} - Create encrypted tunnel config directory (0700, on LUKS volume)"
       ansible.builtin.file:
         path: "{{ wireguard_conf_dir }}"
         state: "directory"
@@ -139,7 +139,7 @@
     # aggregate output (a registered loop result cannot be inspected from
     # changed_when/failed_when). Tunnels without an uploaded config are
     # skipped, their render would fail by design.
-    - name: "Render runtime configs from the stored tunnel configs"
+    - name: "10/20 {{ l_playbookname }} - Render runtime configs from the stored tunnel configs"
       ansible.builtin.shell: |
         g_rc=0
         g_tunnels="{{ _wireguard_tunnels | map(attribute='key') | join(' ') }}"
@@ -169,7 +169,7 @@
       register: "_wireguard_render"
       changed_when: '"rendered " in _wireguard_render.stdout'
 
-    - name: "Touch bind placeholders for known tunnels (empty, 0600)"
+    - name: "11/20 {{ l_playbookname }} - Touch bind placeholders for known tunnels (empty, 0600)"
       ansible.builtin.file:
         path: "/etc/wireguard/{{ item.key }}.conf"
         state: "touch"
@@ -181,7 +181,7 @@
       loop: "{{ _wireguard_tunnels }}"
       changed_when: false
 
-    - name: "Remove stale placeholders (empty, unmounted, unknown tunnel)"
+    - name: "12/20 {{ l_playbookname }} - Remove stale placeholders (empty, unmounted, unknown tunnel)"
       ansible.builtin.shell: |
         g_known=" {{ (wireguard_clients | default({})).keys() | list | join(' ') }} "
         for f_conf in /etc/wireguard/*.conf
@@ -202,7 +202,7 @@
     # One shell loop (not a loop over tunnels): a registered loop result cannot
     # be inspected from changed_when, so the bind verdict comes from the
     # aggregate output - same pattern as the render task above.
-    - name: "Bind runtime configs from the encrypted volume (no fstab entry)"
+    - name: "13/20 {{ l_playbookname }} - Bind runtime configs from the encrypted volume (no fstab entry)"
       ansible.builtin.shell: |
         g_tunnels="{{ _wireguard_tunnels | map(attribute='key') | join(' ') }}"
         for f_tunnel in ${g_tunnels}
@@ -225,7 +225,7 @@
 
     # Each rule goes through the general shared-tasks/ufw-allow.yml, bound to
     # the tunnel interface (the tunnel name is the interface name).
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
+    - name: "14/20 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       loop: "{{ _wireguard_tunnels | subelements('value.ufw_allow', skip_missing=True) }}"
       loop_control:
@@ -239,7 +239,7 @@
     # still locked (fstab noauto, mount happens in rc.local after unlock) and
     # an enabled unit would fail against the empty placeholder. Start happens
     # here (apply time) and from rc.local (every boot after mount).
-    - name: "Disable boot autostart for all tunnels (started via rc.local)"
+    - name: "15/20 {{ l_playbookname }} - Disable boot autostart for all tunnels (started via rc.local)"
       ansible.builtin.systemd:
         name: "wg-quick@{{ item.key }}"
         enabled: false
@@ -252,7 +252,7 @@
     # stay boot-enabled. Enumerated via the wants-dir symlinks:
     # list-unit-files does not list enabled template instances on this
     # systemd version.
-    - name: "Disable autostart of orphan tunnels (removed from inventory)"
+    - name: "16/20 {{ l_playbookname }} - Disable autostart of orphan tunnels (removed from inventory)"
       ansible.builtin.shell: |
         shopt -s nullglob
         g_known=" {{ (wireguard_clients | default({})).keys() | list | join(' ') }} "
@@ -270,7 +270,7 @@
       changed_when: '"disabled " in _wireguard_orphan_disable.stdout'
       failed_when: false
 
-    - name: "Start enabled tunnels now"
+    - name: "17/20 {{ l_playbookname }} - Start enabled tunnels now"
       ansible.builtin.systemd:
         name: "wg-quick@{{ item.key }}"
         state: "started"
@@ -278,7 +278,7 @@
       when: "item.value.enabled | default(false) | bool"
       failed_when: false
 
-    - name: "Stop disabled tunnels now"
+    - name: "18/20 {{ l_playbookname }} - Stop disabled tunnels now"
       ansible.builtin.systemd:
         name: "wg-quick@{{ item.key }}"
         state: "stopped"
@@ -290,7 +290,7 @@
     # tunnels whose inventory flag says enabled. Keeping the block free of
     # per-tunnel lines means enable/disable never has to regenerate rc.local
     # (a stale start line would resurrect a disabled tunnel after a reboot).
-    - name: "Start tunnels from rc.local after the data volume is mounted"
+    - name: "19/20 {{ l_playbookname }} - Start tunnels from rc.local after the data volume is mounted"
       ansible.builtin.blockinfile:
         path: "/etc/rc.local"
         create: true
@@ -306,7 +306,7 @@
             {{ git_root }}/scripts/symbios-wireguard-client.sh boot-start || true
           fi
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "20/20 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "wireguard-client"

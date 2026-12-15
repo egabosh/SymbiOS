@@ -13,7 +13,7 @@
 # Optional var:  healthcheck_url (overrides https://{{ service_domain }},
 #                e.g. openwebui uses "https://ai.{{ base_domain }}")
 
-- name: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
+- name: "01/01 SHARED runcheck.yml {{ l_playbookname }} - {{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
   ansible.builtin.blockinfile:
     path: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
     mode: 0400

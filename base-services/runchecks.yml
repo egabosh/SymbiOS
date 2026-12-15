@@ -56,7 +56,7 @@
   vars:
     l_playbookname: "runchecks.yml"
   tasks:
-    - name: "Install Packages"
+    - name: "01/11 {{ l_playbookname }} - Install Packages"
       ansible.builtin.apt:
         name:
           - "smartmontools"
@@ -64,7 +64,7 @@
         update_cache: false
         install_recommends: false
 
-    - name: "Create checks dir /usr/local/sbin/runchecks.d"
+    - name: "02/11 {{ l_playbookname }} - Create checks dir /usr/local/sbin/runchecks.d"
       ansible.builtin.file:
         path: "/usr/local/sbin/runchecks.d"
         owner: "root"
@@ -72,7 +72,7 @@
         state: "directory"
         mode: 0700
 
-    - name: "Create checks dir /symbios/runchecks.d"
+    - name: "03/11 {{ l_playbookname }} - Create checks dir /symbios/runchecks.d"
       ansible.builtin.file:
         path: "{{ data_root }}/runchecks.d"
         owner: "root"
@@ -80,7 +80,7 @@
         state: "directory"
         mode: 0700
 
-    - name: "{{ data_root }}/runchecks.d/services"
+    - name: "04/11 {{ l_playbookname }} - {{ data_root }}/runchecks.d/services"
       ansible.builtin.lineinfile:
         path: "{{ data_root }}/runchecks.d/services"
         create: true
@@ -89,12 +89,12 @@
 
     # The list used to live in the git checkout, which is source territory.
     # Runtime data belongs below the data root.
-    - name: "Remove the obsolete service list from the git checkout"
+    - name: "05/11 {{ l_playbookname }} - Remove the obsolete service list from the git checkout"
       ansible.builtin.file:
         path: "{{ git_root }}/scripts/runchecks.d/services"
         state: "absent"
 
-    - name: "/etc/systemd/system/runchecks.service"
+    - name: "06/11 {{ l_playbookname }} - /etc/systemd/system/runchecks.service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/runchecks.service"
         mode: 0444
@@ -120,7 +120,7 @@
       notify:
       - "Restart systemd"
 
-    - name: "/etc/systemd/system/runchecks-watchdog.service"
+    - name: "07/11 {{ l_playbookname }} - /etc/systemd/system/runchecks-watchdog.service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/runchecks-watchdog.service"
         mode: 0444
@@ -140,7 +140,7 @@
       notify:
       - "Restart systemd"
 
-    - name: "/etc/systemd/system/runchecks-watchdog.timer"
+    - name: "08/11 {{ l_playbookname }} - /etc/systemd/system/runchecks-watchdog.timer"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/runchecks-watchdog.timer"
         mode: 0444
@@ -165,18 +165,18 @@
     # Boot policy (AGENTS.md): the watchdog ExecStart lives below /symbios
     # (git_root), so the timer is NOT boot-enabled - symbios-after-mount.sh
     # starts it from rc.local after the mount instead.
-    - name: "Enable runchecks-watchdog.timer"
+    - name: "09/11 {{ l_playbookname }} - Enable runchecks-watchdog.timer"
       ansible.builtin.systemd:
         name: "runchecks-watchdog.timer"
         state: "started"
         enabled: false
 
-    - name: 'disable via systemd - started by symbios-after-mount.sh'
+    - name: '10/11 {{ l_playbookname }} - disable via systemd - started by symbios-after-mount.sh'
       ansible.builtin.systemd:
         name: "runchecks"
         enabled: false
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "11/11 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "runchecks"

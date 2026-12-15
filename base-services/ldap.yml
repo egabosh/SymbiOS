@@ -55,7 +55,7 @@
 
   tasks:
 
-    - name: "Install ldap tools"
+    - name: "01/60 {{ l_playbookname }} - Install ldap tools"
       ansible.builtin.apt:
         name:
           - "ldap-utils"
@@ -65,7 +65,7 @@
         update_cache: false
         install_recommends: false
 
-    - name: "Create required directories"
+    - name: "02/60 {{ l_playbookname }} - Create required directories"
       ansible.builtin.file:
         path: "{{ docker_path }}/{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -80,7 +80,7 @@
     # Generic infrastructure: hooks executed by the LDAP group-change
     # dispatcher (see f_ldap_groups_hooks in scripts/symbios-lib.sh) whenever
     # a group or membership changes. Services drop their *.hook files here.
-    - name: "Create LDAP group-change hook directory"
+    - name: "03/60 {{ l_playbookname }} - Create LDAP group-change hook directory"
       ansible.builtin.file:
         dest: "{{ data_root }}/ldap-groups.d"
         state: "directory"
@@ -91,12 +91,12 @@
 
 
 
-    - name: "Check if slapd.conf.ldif exists"
+    - name: "04/60 {{ l_playbookname }} - Check if slapd.conf.ldif exists"
       ansible.builtin.stat:
         path: "{{ docker_path }}/ldap-config/slapd.conf.ldif.done"
       register: "slapd_conf_status"
 
-    - name: "Check if env.openldap exists"
+    - name: "05/60 {{ l_playbookname }} - Check if env.openldap exists"
       ansible.builtin.stat:
         path: "{{ docker_path }}/env.openldap"
       register: "env_openldap_status"
@@ -104,36 +104,36 @@
     # If slapd.conf.ldif.done exists but env.openldap is missing, the LDAP
     # container initialized with passwords we no longer have. Force a full
     # re-initialization by removing the marker so the entrypoint runs again.
-    - name: "Force reinitialize - remove slapd.conf.ldif.done marker"
+    - name: "06/60 {{ l_playbookname }} - Force reinitialize - remove slapd.conf.ldif.done marker"
       ansible.builtin.file:
         path: "{{ docker_path }}/ldap-config/slapd.conf.ldif.done"
         state: "absent"
       when: "slapd_conf_status.stat.exists and not env_openldap_status.stat.exists"
 
     # Stop and remove LDAP container before regenerating LDIFs
-    - name: "Stop LDAP container for reinitialization"
+    - name: "07/60 {{ l_playbookname }} - Stop LDAP container for reinitialization"
       ansible.builtin.shell: "docker compose down 2>/dev/null"
       args:
         chdir: "{{ docker_path }}"
       when: "slapd_conf_status.stat.exists and not env_openldap_status.stat.exists"
 
-    - name: "Generate initial config for ldap"
+    - name: "08/60 {{ l_playbookname }} - Generate initial config for ldap"
       when: "not slapd_conf_status.stat.exists or not env_openldap_status.stat.exists"
       block:
 
         # Generate random password for LDAP admin user
-        - name: "Generate a secure password using pwgen"
+        - name: "09/60 {{ l_playbookname }} - Generate a secure password using pwgen"
           ansible.builtin.command: "pwgen -s 32 1"
           register: "ldap_password"
           no_log: true
 
         # Generate random password for LDAP read-only user
-        - name: "Generate a secure password using pwgen readuser"
+        - name: "10/60 {{ l_playbookname }} - Generate a secure password using pwgen readuser"
           ansible.builtin.command: "pwgen -s 32 1"
           register: "readuser_password"
           no_log: true
 
-        - name: "Save plaintext password to env.ldap file"
+        - name: "11/60 {{ l_playbookname }} - Save plaintext password to env.ldap file"
           ansible.builtin.copy:
             content: |
               LDAP_ADMIN_PASSWORD={{ ldap_password.stdout }}
@@ -145,28 +145,28 @@
           no_log: true
 
         # Generate SSHA hash of admin password for LDIF
-        - name: "Generate SSHA password hash using Python"
+        - name: "12/60 {{ l_playbookname }} - Generate SSHA password hash using Python"
           ansible.builtin.shell: echo "{{ ldap_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
           register: "ssha_hash"
           no_log: true
 
-        - name: "Set ldap_password_hash variable"
+        - name: "13/60 {{ l_playbookname }} - Set ldap_password_hash variable"
           ansible.builtin.set_fact:
             ldap_password_hash: "{{ ssha_hash.stdout }}"
           no_log: true
  
         # Generate SSHA hash of readuser password for LDIF
-        - name: "Generate SSHA password hash using Python readuser"
+        - name: "14/60 {{ l_playbookname }} - Generate SSHA password hash using Python readuser"
           ansible.builtin.shell: echo "{{ readuser_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
           register: "ssha_hash_readuser"
           no_log: true
 
-        - name: "Set ldap_password_hash variable readuser"
+        - name: "15/60 {{ l_playbookname }} - Set ldap_password_hash variable readuser"
           ansible.builtin.set_fact:
             ldap_password_readuser_hash: "{{ ssha_hash_readuser.stdout }}"
           no_log: true
 
-        - name: "{{ docker_path }}/ldap-config/base.ldif"
+        - name: "16/60 {{ l_playbookname }} - {{ docker_path }}/ldap-config/base.ldif"
           ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/base.ldif"
             mode: 0440
@@ -240,7 +240,7 @@
         # (A failed slapadd init once left slapd without any suffix database,
         # hanging fresh installs in "Wait for LDAP to be ready" until the
         # retry budget ran out.)
-        - name: "{{ docker_path }}/ldap-config/slapd.conf"
+        - name: "17/60 {{ l_playbookname }} - {{ docker_path }}/ldap-config/slapd.conf"
           ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/slapd.conf"
             mode: 0440
@@ -300,7 +300,7 @@
         # OpenSSH-LPK schema twin in classic format for the slapd.conf
         # bootstrap above (the LDIF twin openssh-lpk.ldif stays for live
         # schema adds on existing installs).
-        - name: "{{ docker_path }}/ldap-config/openssh-lpk.schema"
+        - name: "18/60 {{ l_playbookname }} - {{ docker_path }}/ldap-config/openssh-lpk.schema"
           ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/openssh-lpk.schema"
             mode: 0440
@@ -317,7 +317,7 @@
         # (or is gone entirely after an outside `docker compose down`), so
         # the wait task below would retry a hopeless bind until the retry
         # budget runs out. The ensure-task recreates it from these files.
-        - name: "Remove stale LDAP container after password regeneration"
+        - name: "19/60 {{ l_playbookname }} - Remove stale LDAP container after password regeneration"
           ansible.builtin.shell: "docker compose down"
           args:
             chdir: "{{ docker_path }}"
@@ -325,7 +325,7 @@
           changed_when: "'Removed' in (ldap_down.stdout + ldap_down.stderr)"
           failed_when: false
 
-    - name: "{{ docker_path }}/ldap-config/openssh-lpk.ldif"
+    - name: "20/60 {{ l_playbookname }} - {{ docker_path }}/ldap-config/openssh-lpk.ldif"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/ldap-config/openssh-lpk.ldif"
         mode: 0440
@@ -345,7 +345,7 @@
           olcObjectClasses: "( 1.3.6.1.4.1.24552.500.1.1.2.0 NAME 'ldapPublicKey' DESC 'OpenSSH public key objectclass' SUP top AUXILIARY MUST ( uid ) MAY ( sshPublicKey ) )"
         backup: true
 
-    - name: "{{ docker_path }}/docker-entrypoint.sh"
+    - name: "21/60 {{ l_playbookname }} - {{ docker_path }}/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/Dockerfile"
         mode: 0440
@@ -377,7 +377,7 @@
       notify:
       - "Restart ldap"
 
-    - name: "{{ docker_path }}/docker-entrypoint.sh"
+    - name: "22/60 {{ l_playbookname }} - {{ docker_path }}/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-entrypoint.sh"
         mode: 0555
@@ -428,7 +428,7 @@
       notify:
       - "Restart ldap"
 
-    - name: "{{ docker_path }}/docker-entrypoint.sh shebang"
+    - name: "23/60 {{ l_playbookname }} - {{ docker_path }}/docker-entrypoint.sh shebang"
       ansible.builtin.lineinfile:
         path: "{{ docker_path }}/docker-entrypoint.sh"
         insertbefore: "BOF"
@@ -436,7 +436,7 @@
       notify:
       - "Restart ldap"
 
-    - name: "{{ docker_path }}/docker-compose.yml Container Configuration"
+    - name: "24/60 {{ l_playbookname }} - {{ docker_path }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
         create: true
@@ -477,13 +477,13 @@
       notify: "HANDLER {{ l_playbookname }} - Restart ldap"
 
     # Extract LDAP readuser password from env.openldap for nslcd config
-    - name: "Get LDAP readuser password from file"
+    - name: "25/60 {{ l_playbookname }} - Get LDAP readuser password from file"
       ansible.builtin.shell: "grep ^LDAP_READUSER_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
       register: "ldap_readuser_password"
       changed_when: false
       no_log: true
 
-    - name: "/etc/nslcd.conf"
+    - name: "26/60 {{ l_playbookname }} - /etc/nslcd.conf"
       ansible.builtin.copy:
         dest: "/etc/nslcd.conf"
         mode: 0600
@@ -513,7 +513,7 @@
         force: true
       no_log: true
 
-    - name: "/etc/ldapscripts/ldapscripts.conf"
+    - name: "27/60 {{ l_playbookname }} - /etc/ldapscripts/ldapscripts.conf"
       ansible.builtin.blockinfile:
         path: "/etc/ldapscripts/ldapscripts.conf"
         create: true
@@ -526,7 +526,7 @@
         backup: true
 
     # Extract LDAP admin password from env.openldap for ldapscripts
-    - name: "Get LDAP admin password from file"
+    - name: "28/60 {{ l_playbookname }} - Get LDAP admin password from file"
       ansible.builtin.shell: "grep ^LDAP_ADMIN_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
       register: "ldap_admin_password"
       changed_when: false
@@ -535,7 +535,7 @@
     # Write admin password to ldapscripts without trailing newline. Using the
     # copy module (content: via Ansible transport) keeps the secret out of the
     # shell command line; no_log masks it from output.
-    - name: "Write /etc/ldapscripts/ldapscripts.passwd without newline"
+    - name: "29/60 {{ l_playbookname }} - Write /etc/ldapscripts/ldapscripts.passwd without newline"
       ansible.builtin.copy:
         dest: "/etc/ldapscripts/ldapscripts.passwd"
         content: "{{ ldap_admin_password.stdout }}"
@@ -544,7 +544,7 @@
         mode: 0400
       no_log: true
 
-    - name: "Create LDAP configuration file"
+    - name: "30/60 {{ l_playbookname }} - Create LDAP configuration file"
       ansible.builtin.copy:
         dest: "/etc/ldap/ldap.conf"
         owner: "root"
@@ -563,7 +563,7 @@
           nss_reconnect_maxconntries 1
 
 
-    - name: "Flush handlers to ensure LDAP container is started"
+    - name: "31/60 {{ l_playbookname }} - Flush handlers to ensure LDAP container is started"
       ansible.builtin.meta: "flush_handlers"
 
     # A failed build can leave a stale image tagged with the compose image
@@ -571,7 +571,7 @@
     # handler and start that image, whose entrypoint may be empty or missing
     # its shebang (exec format error). Detect this before starting the
     # container and rebuild without cache only when the image is broken.
-    - name: "Check LDAP image entrypoint"
+    - name: "32/60 {{ l_playbookname }} - Check LDAP image entrypoint"
       ansible.builtin.shell: |
         image="$(docker compose config --images | head -n1)"
         test -n "$image" || exit 1
@@ -583,7 +583,7 @@
       changed_when: false
       failed_when: false
 
-    - name: "Rebuild LDAP image when its entrypoint is invalid"
+    - name: "33/60 {{ l_playbookname }} - Rebuild LDAP image when its entrypoint is invalid"
       ansible.builtin.shell: "docker compose build --no-cache"
       args:
         chdir: "{{ docker_path }}"
@@ -599,7 +599,7 @@
     # up --build reports "Built" even from cache and would mark every
     # run as changed. Plain up still builds a missing image, starts a
     # downed container, and stays quiet (Running) otherwise.
-    - name: "Ensure LDAP container is built and running"
+    - name: "34/60 {{ l_playbookname }} - Ensure LDAP container is built and running"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "{{ docker_path }}"
@@ -611,7 +611,7 @@
     # this loop only covers slapd startup, not image builds. Five minutes
     # is generous even on slow SD cards; anything longer means a real
     # failure (see container logs) and should not burn 30 more minutes.
-    - name: "Wait for LDAP to be ready"
+    - name: "35/60 {{ l_playbookname }} - Wait for LDAP to be ready"
       ansible.builtin.shell:
         cmd: |
           ldapwhoami -x -H ldap://127.0.0.1:389 -D cn=head-of-ldap,{{ldap_basedn }} -y /etc/ldapscripts/ldapscripts.passwd
@@ -625,12 +625,12 @@
       no_log: true
 
     # Set initial admin user password in LDAP directory (only on first run)
-    - name: "Check if admin password was already initialized"
+    - name: "36/60 {{ l_playbookname }} - Check if admin password was already initialized"
       ansible.builtin.stat:
         path: "{{ base_services_root }}/symbios-ui/config/.admin_initialized"
       register: "admin_init_flag"
 
-    - name: "Check if the openssh-lpk schema is loaded (functional probe)"
+    - name: "37/60 {{ l_playbookname }} - Check if the openssh-lpk schema is loaded (functional probe)"
       ansible.builtin.shell: |
         ldapsearch -x -H ldap://127.0.0.1:389 -D "cn=head-of-ldap,{{ ldap_basedn }}" -y /etc/ldapscripts/ldapscripts.passwd -b "ou=users,{{ ldap_basedn }}" "(objectClass=ldapPublicKey)" dn
       args:
@@ -640,28 +640,28 @@
       failed_when: false
       no_log: true
 
-    - name: "Add openssh-lpk schema offline (cn=config has no EXTERNAL write access on existing installs)"
+    - name: "38/60 {{ l_playbookname }} - Add openssh-lpk schema offline (cn=config has no EXTERNAL write access on existing installs)"
       when: "lpk_schema_check.rc != 0"
       block:
-        - name: "Stop LDAP for the offline schema import"
+        - name: "39/60 {{ l_playbookname }} - Stop LDAP for the offline schema import"
           ansible.builtin.shell: "docker compose stop openldap"
           args:
             chdir: "{{ docker_path }}"
           changed_when: false
 
-        - name: "Import openssh-lpk.ldif into cn=config"
+        - name: "40/60 {{ l_playbookname }} - Import openssh-lpk.ldif into cn=config"
           ansible.builtin.shell: "docker compose run --rm --no-deps --user 10001:10001 --entrypoint slapadd openldap -F /ldap-config/slapd.d -n 0 -l /ldap-config/openssh-lpk.ldif"
           args:
             chdir: "{{ docker_path }}"
           changed_when: true
 
-        - name: "Start LDAP after the offline schema import"
+        - name: "41/60 {{ l_playbookname }} - Start LDAP after the offline schema import"
           ansible.builtin.shell: "docker compose up -d openldap"
           args:
             chdir: "{{ docker_path }}"
           changed_when: false
 
-        - name: "Wait for LDAP to be ready after the schema import"
+        - name: "42/60 {{ l_playbookname }} - Wait for LDAP to be ready after the schema import"
           ansible.builtin.shell:
             cmd: |
               ldapwhoami -x -H ldap://127.0.0.1:389 -D cn=head-of-ldap,{{ldap_basedn }} -y /etc/ldapscripts/ldapscripts.passwd
@@ -674,7 +674,7 @@
           changed_when: false
           no_log: true
 
-    - name: "Ensure media LDAP group with fixed GID 31000 (see mediapaths.md)"
+    - name: "43/60 {{ l_playbookname }} - Ensure media LDAP group with fixed GID 31000 (see mediapaths.md)"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --gid 31000 --name media"
       changed_when: false
       failed_when: false
@@ -684,7 +684,7 @@
     # The password is generated once into sftp-reader.pw (ansible password
     # lookup); if that file is ever lost, delete the LDAP entry too and
     # reapply so both are recreated together.
-    - name: "Check if the sftp-reader bind account exists"
+    - name: "44/60 {{ l_playbookname }} - Check if the sftp-reader bind account exists"
       ansible.builtin.shell: ldapsearch -x -H ldap://127.0.0.1:389 -D "cn=head-of-ldap,{{ ldap_basedn }}" -y /etc/ldapscripts/ldapscripts.passwd -b "cn=sftp-reader,{{ ldap_basedn }}" dn
       args:
         chdir: "{{ docker_path }}"
@@ -693,27 +693,27 @@
       failed_when: false
       no_log: true
 
-    - name: "Add the sftp-reader ACL rule offline (cn=config has no live write access)"
+    - name: "45/60 {{ l_playbookname }} - Add the sftp-reader ACL rule offline (cn=config has no live write access)"
       when: "'dn: cn=sftp-reader' not in sftp_reader_check.stdout"
       block:
-        - name: "Stop LDAP for the offline ACL import"
+        - name: "46/60 {{ l_playbookname }} - Stop LDAP for the offline ACL import"
           ansible.builtin.shell: "docker compose stop openldap"
           args:
             chdir: "{{ docker_path }}"
           changed_when: false
 
-        - name: "Insert the sftp-reader rules offline (old catch-all becomes {6})"
+        - name: "47/60 {{ l_playbookname }} - Insert the sftp-reader rules offline (old catch-all becomes {6})"
           ansible.builtin.shell: "{{ git_root }}/scripts/symbios-ldap-offline-acl.sh rewrite --ldif {{ docker_path }}/ldap-config/slapd.d/cn=config/olcDatabase={1}mdb.ldif --basedn {{ ldap_basedn }}"
           register: "sftp_reader_acl"
           changed_when: "'CHANGED' in sftp_reader_acl.stdout"
 
-        - name: "Start LDAP after the offline ACL import"
+        - name: "48/60 {{ l_playbookname }} - Start LDAP after the offline ACL import"
           ansible.builtin.shell: "docker compose up -d openldap"
           args:
             chdir: "{{ docker_path }}"
           changed_when: false
 
-        - name: "Wait for LDAP to be ready after the ACL import"
+        - name: "49/60 {{ l_playbookname }} - Wait for LDAP to be ready after the ACL import"
           ansible.builtin.shell:
             cmd: |
               ldapwhoami -x -H ldap://127.0.0.1:389 -D cn=head-of-ldap,{{ldap_basedn }} -y /etc/ldapscripts/ldapscripts.passwd
@@ -726,7 +726,7 @@
           changed_when: false
           no_log: true
 
-        - name: "Create the sftp-reader bind account"
+        - name: "50/60 {{ l_playbookname }} - Create the sftp-reader bind account"
           ansible.builtin.shell: "{{ git_root }}/scripts/symbios-ldap-offline-acl.sh add-reader --basedn {{ ldap_basedn }} --pw-file {{ docker_path }}/sftp-reader.pw"
           args:
             chdir: "{{ docker_path }}"
@@ -735,7 +735,7 @@
           failed_when: false
           no_log: true
 
-    - name: "Ensure admin user password is admin in LDAP"
+    - name: "51/60 {{ l_playbookname }} - Ensure admin user password is admin in LDAP"
       ansible.builtin.shell: |
                       ldappasswd -x -H ldap://127.0.0.1:389 -D "cn=head-of-ldap,{{ldap_basedn}}" -y /etc/ldapscripts/ldapscripts.passwd -s admin "uid=admin,ou=users,{{ldap_basedn}}"
       args:
@@ -743,7 +743,7 @@
       no_log: true
       when: "not admin_init_flag.stat.exists"
 
-    - name: "Create admin initialization flag"
+    - name: "52/60 {{ l_playbookname }} - Create admin initialization flag"
       ansible.builtin.file:
         path: "{{ base_services_root }}/symbios-ui/config/.admin_initialized"
         state: "touch"
@@ -751,7 +751,7 @@
         owner: "10000"
         group: "10000"
       when: "not admin_init_flag.stat.exists"
-    - name: "Write ldap_admin_password to .ldap_admin_pw for webui"
+    - name: "53/60 {{ l_playbookname }} - Write ldap_admin_password to .ldap_admin_pw for webui"
       ansible.builtin.copy:
         dest: "{{ base_services_root }}/symbios-ui/config/.ldap_admin_pw"
         content: "{{ ldap_admin_password.stdout }}"
@@ -764,12 +764,12 @@
     # plaintext .ldap_admin_pw remains for the WebUI container, which has no
     # access to the store identity. The stat guard keeps a re-run from
     # overwriting the stored value (that would break every LDAP password hook).
-    - name: "Check LDAP admin password in the central secret store"
+    - name: "54/60 {{ l_playbookname }} - Check LDAP admin password in the central secret store"
       ansible.builtin.stat:
         path: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/secrets/ldap_admin_password.age"
       register: "ldap_admin_secret_stat"
 
-    - name: "Seed LDAP admin password into the central secret store"
+    - name: "55/60 {{ l_playbookname }} - Seed LDAP admin password into the central secret store"
       ansible.builtin.shell:
         cmd: '"{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null && cat "{{ base_services_root }}/symbios-ui/config/.ldap_admin_pw" | "{{ git_root }}/scripts/symbios-secret.sh" put ldap_admin_password'
       changed_when: true
@@ -782,7 +782,7 @@
     # (InaccessibleDirectories=/home) fails with 226/NAMESPACE before the
     # mount - and its server is a container that needs docker first.
     # symbios-after-mount.sh starts it once 127.0.0.1:389 answers.
-    - name: "Disable nslcd boot autostart (started by symbios-after-mount.sh)"
+    - name: "56/60 {{ l_playbookname }} - Disable nslcd boot autostart (started by symbios-after-mount.sh)"
       ansible.builtin.systemd:
         name: "nslcd"
         enabled: false
@@ -793,7 +793,7 @@
     # LDAP-aware NSS is activated only after mount + nslcd readiness, so the
     # boot default in basics.yml stays files-only and an LDAP outage can never
     # stall early boot. The mount is non-persistent: every reboot starts clean.
-    - name: "Create /etc/symbios boot config directory"
+    - name: "57/60 {{ l_playbookname }} - Create /etc/symbios boot config directory"
       ansible.builtin.file:
         path: "/etc/symbios"
         owner: "root"
@@ -801,7 +801,7 @@
         mode: 0755
         state: "directory"
 
-    - name: "LDAP-aware nsswitch source"
+    - name: "58/60 {{ l_playbookname }} - LDAP-aware nsswitch source"
       ansible.builtin.copy:
         dest: "/etc/symbios/nsswitch.conf"
         owner: "root"
@@ -823,7 +823,7 @@
           rpc: "db files"
           netgroup: "nis"
 
-    - name: "Install nsswitch activation helper (rootfs, boot policy)"
+    - name: "59/60 {{ l_playbookname }} - Install nsswitch activation helper (rootfs, boot policy)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-nsswitch-activate.sh"
         dest: "/usr/local/sbin/symbios-nsswitch-activate.sh"
@@ -832,7 +832,7 @@
         mode: 0755
         validate: "/bin/bash -n %s"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "60/60 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "ldap"

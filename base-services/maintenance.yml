@@ -60,7 +60,7 @@
     # Two schedulers would start backup and updates in parallel. Removing the
     # legacy cron files on every run keeps this an invariant, not a one-time
     # migration that a missed manual step could break.
-    - name: "Remove legacy backup and autoupdate cron files"
+    - name: "01/03 {{ l_playbookname }} - Remove legacy backup and autoupdate cron files"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -68,7 +68,7 @@
         - "/etc/cron.d/backup_local"
         - "/etc/cron.d/autoupdate_local"
 
-    - name: "/etc/cron.d/maintenance_local"
+    - name: "02/03 {{ l_playbookname }} - /etc/cron.d/maintenance_local"
       ansible.builtin.blockinfile:
         path: "/etc/cron.d/maintenance_local"
         create: true
@@ -82,7 +82,7 @@
           {{ f_maint_minute }} {{ f_maint_hour }} * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-maintenance.sh ]] && symbios-cron-run.sh symbios-maintenance.sh
         backup: true
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "03/03 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "maintenance"

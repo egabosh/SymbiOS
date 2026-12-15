@@ -40,18 +40,18 @@
 
   tasks:
 
-    - name: "check if we are in an container env by existing systemd"
+    - name: "01/13 {{ l_playbookname }} - check if we are in an container env by existing systemd"
       ansible.builtin.stat:
         path: "/lib/systemd/systemd"
       register: "nocontainer"
 
 
-    - name: Set timezone to {{ timezone }}
+    - name: "02/13 {{ l_playbookname }} - Set timezone to {{ timezone }}"
       community.general.timezone:
         name: "{{ timezone }}"
       when: "nocontainer.stat.exists == true"
 
-    - name: Keyboard layout {{ keyboard }}
+    - name: "03/13 {{ l_playbookname }} - Keyboard layout {{ keyboard }}"
       ansible.builtin.lineinfile:
         path: "/etc/default/keyboard"
         regexp: '^XKBLAYOUT=".+$'
@@ -60,7 +60,7 @@
       notify: "HANDLER {{ l_playbookname }} - setupcon"
       when: "nocontainer.stat.exists == true"
 
-    - name: "nodeadkeys"
+    - name: "04/13 {{ l_playbookname }} - nodeadkeys"
       ansible.builtin.lineinfile:
         path: "/etc/default/keyboard"
         regexp: '^XKBVARIANT=".+$'
@@ -75,13 +75,13 @@
     # had no effect at all (seen live: inventory en_US.UTF-8, system
     # en_GB.UTF-8). Read the current setting and write it on a real
     # difference.
-    - name: Ensure {{ locale }} locale exists
+    - name: "05/13 {{ l_playbookname }} - Ensure {{ locale }} locale exists"
       community.general.locale_gen:
         name: "{{ locale }}"
         state: "present"
       when: "nocontainer.stat.exists == true"
 
-    - name: "Read the current system locale"
+    - name: "06/13 {{ l_playbookname }} - Read the current system locale"
       ansible.builtin.command: "localectl status"
       register: "locale_current"
       changed_when: false
@@ -93,7 +93,7 @@
     # later inherit the new locale. Running sessions keep the environment they
     # were started with - a desktop session shows the new language after the
     # next login.
-    - name: Set the system locale to {{ locale }}
+    - name: "07/13 {{ l_playbookname }} - Set the system locale to {{ locale }}"
       ansible.builtin.command: localectl set-locale LANG={{ locale }}
       when:
         - "nocontainer.stat.exists == true"
@@ -107,7 +107,7 @@
     # below close that gap - X server default at every start plus a desktop
     # default for all users (explicit user settings still win).
 
-    - name: "X11 keyboard defaults"
+    - name: "08/13 {{ l_playbookname }} - X11 keyboard defaults"
       ansible.builtin.file:
         path: "/etc/X11/xorg.conf.d"
         state: "directory"
@@ -116,7 +116,7 @@
         group: "root"
       when: "nocontainer.stat.exists == true"
 
-    - name: "X11 keyboard defaults file"
+    - name: "09/13 {{ l_playbookname }} - X11 keyboard defaults file"
       ansible.builtin.copy:
         dest: "/etc/X11/xorg.conf.d/00-keyboard.conf"
         mode: 0644
@@ -133,13 +133,13 @@
           EndSection
       when: "nocontainer.stat.exists == true"
 
-    - name: "Check for dconf"
+    - name: "10/13 {{ l_playbookname }} - Check for dconf"
       ansible.builtin.shell: "command -v dconf"
       register: "dconf_bin"
       failed_when: false
       changed_when: false
 
-    - name: "dconf system db dir"
+    - name: "11/13 {{ l_playbookname }} - dconf system db dir"
       ansible.builtin.file:
         path: "/etc/dconf/db/local.d"
         state: "directory"
@@ -148,7 +148,7 @@
         group: "root"
       when: "nocontainer.stat.exists == true and dconf_bin.rc == 0"
 
-    - name: "Desktop keyboard default for all users"
+    - name: "12/13 {{ l_playbookname }} - Desktop keyboard default for all users"
       ansible.builtin.copy:
         dest: "/etc/dconf/db/local.d/01-symbios-keyboard"
         mode: 0644
@@ -164,7 +164,7 @@
       notify: "HANDLER {{ l_playbookname }} - dconf update"
       when: "nocontainer.stat.exists == true and dconf_bin.rc == 0"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "13/13 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "localization"

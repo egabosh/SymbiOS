@@ -100,7 +100,7 @@
       - { key: "firewall.rule_forward_lan_{{ rule_name }}.dest_ip",     value: "{{ dest_ip | default('') }}" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/10 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "state in ['present', 'absent']"
@@ -113,10 +113,10 @@
 
   tasks:
     # --- absent: remove the rule ----------------------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
+    - name: "02/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
       when: "state == 'absent'"
       block:
-        - name: "Delete the rule section"
+        - name: "03/10 {{ l_playbookname }} - Delete the rule section"
           ansible.builtin.raw: |
             if uci -q show "firewall.rule_forward_lan_{{ rule_name }}" > /dev/null 2>&1
             then
@@ -129,12 +129,12 @@
           register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: "Reload the firewall"
+        - name: "04/10 {{ l_playbookname }} - Reload the firewall"
           ansible.builtin.raw: "/etc/init.d/firewall reload"
           when: "delete_result is changed"
 
         # A removal must not leave a stale entry in managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "05/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
@@ -142,10 +142,10 @@
               - "openwrt_firewall_allow_to_lan.yml/{{ rule_name }}"
 
     # --- present: create or update the rule -----------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
+    - name: "06/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
       when: "state != 'absent'"
       block:
-        - name: "Set the uci values if needed"
+        - name: "07/10 {{ l_playbookname }} - Set the uci values if needed"
           ansible.builtin.raw: |
             current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
             desired="{{ item.value }}"
@@ -166,11 +166,11 @@
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: "Remember whether any uci value changed"
+        - name: "08/10 {{ l_playbookname }} - Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-        - name: "Apply the changes"
+        - name: "09/10 {{ l_playbookname }} - Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -178,5 +178,5 @@
           when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "10/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"

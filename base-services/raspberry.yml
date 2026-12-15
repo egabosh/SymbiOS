@@ -67,13 +67,13 @@
     # up front with a readable reason. install.sh and
     # symbios-playbooks-for-vars.sh (applies_when) gate it already; this
     # catches manual runs.
-    - name: Guard - Detect Raspberry Pi hardware
+    - name: "01/22 {{ l_playbookname }} - Guard - Detect Raspberry Pi hardware"
       ansible.builtin.stat:
         path: /proc/device-tree/model
       register: pi_device_tree
       changed_when: false
 
-    - name: Guard - Abort on non-Pi hardware
+    - name: "02/22 {{ l_playbookname }} - Guard - Abort on non-Pi hardware"
       ansible.builtin.assert:
         that:
           - pi_device_tree.stat.exists
@@ -84,7 +84,7 @@
           and settings apply skip it there.
       when: not pi_device_tree.stat.exists
 
-    - name: Install packages for cinnamon, desktop-stuff and tools
+    - name: "03/22 {{ l_playbookname }} - Install packages for cinnamon, desktop-stuff and tools"
       ansible.builtin.apt:
         name:
           # desktop specific
@@ -144,20 +144,20 @@
           # burning
           - brasero
 
-    - name: Purge RealVNC server (not needed, x11vnc or headless instead)
+    - name: "04/22 {{ l_playbookname }} - Purge RealVNC server (not needed, x11vnc or headless instead)"
       ansible.builtin.apt:
         name: realvnc-vnc-server
         state: absent
         purge: true
       failed_when: false
 
-    - name: Validate derived Wi-Fi country code is a valid ISO 3166-1 alpha-2 code
+    - name: "05/22 {{ l_playbookname }} - Validate derived Wi-Fi country code is a valid ISO 3166-1 alpha-2 code"
       ansible.builtin.command: grep -q "^{{ wifi_country_code }}\s" /usr/share/zoneinfo/iso3166.tab
       changed_when: false
       failed_when: false
       register: wifi_country_valid
 
-    - name: Warn if Wi-Fi country code could not be validated
+    - name: "06/22 {{ l_playbookname }} - Warn if Wi-Fi country code could not be validated"
       ansible.builtin.debug:
         msg: >-
           WARNING: Keyboard '{{ keyboard }}' maps to '{{ wifi_country_code }}',
@@ -166,7 +166,7 @@
           rfkill-blocked.
       when: wifi_country_valid.rc != 0
 
-    - name: Set raspi-config options
+    - name: "07/22 {{ l_playbookname }} - Set raspi-config options"
       ansible.builtin.command: >
         raspi-config nonint do_{{ item.action }} {{ item.value }}
       loop:
@@ -181,7 +181,7 @@
       changed_when: false
       failed_when: false
 
-    - name: lightdm config dir
+    - name: "08/22 {{ l_playbookname }} - lightdm config dir"
       ansible.builtin.file:
         path: /etc/lightdm
         state: directory
@@ -189,7 +189,7 @@
         group: root
         mode: 0755
 
-    - name: lightdm config
+    - name: "09/22 {{ l_playbookname }} - lightdm config"
       community.general.ini_file:
         path: /etc/lightdm/lightdm.conf
         section: "Seat:*"
@@ -208,7 +208,7 @@
         - { option: allow-guest, value: "false" }
       changed_when: false
 
-    - name: Xorg vc4 OutputClass for X11 on Pi 5 (missing in Lite image)
+    - name: "10/22 {{ l_playbookname }} - Xorg vc4 OutputClass for X11 on Pi 5 (missing in Lite image)"
       ansible.builtin.copy:
         dest: /etc/X11/xorg.conf.d/99-vc4.conf
         content: |
@@ -220,7 +220,7 @@
           EndSection
         mode: 0644
 
-    - name: Disable first-run wizard (language/user dialog)
+    - name: "11/22 {{ l_playbookname }} - Disable first-run wizard (language/user dialog)"
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
@@ -230,7 +230,7 @@
         - /etc/xdg/autostart/piwiz.desktop
       failed_when: false
 
-    - name: Disable first-run wizard service
+    - name: "12/22 {{ l_playbookname }} - Disable first-run wizard service"
       ansible.builtin.systemd:
         name: "{{ item }}"
         enabled: false
@@ -240,13 +240,13 @@
         - piwiz.service
       failed_when: false
 
-    - name: Add default user to docker group
+    - name: "13/22 {{ l_playbookname }} - Add default user to docker group"
       ansible.builtin.user:
         name: "{{ default_user }}"
         groups: docker
         append: true
 
-    - name: Create .xsessionrc
+    - name: "14/22 {{ l_playbookname }} - Create .xsessionrc"
       ansible.builtin.copy:
         dest: "{{ default_user_home }}/.xsessionrc"
         owner: "{{ default_user }}"
@@ -331,12 +331,12 @@
           fi
 
 
-    - name: Check source authorized_keys exists
+    - name: "15/22 {{ l_playbookname }} - Check source authorized_keys exists"
       ansible.builtin.stat:
         path: "{{ default_user_home }}/.ssh/authorized_keys"
       register: source_keys
 
-    - name: Copy authorized_keys to root (only if source exists and dest not exists)
+    - name: "16/22 {{ l_playbookname }} - Copy authorized_keys to root (only if source exists and dest not exists)"
       ansible.builtin.copy:
         src: "{{ default_user_home }}/.ssh/authorized_keys"
         dest: /root/.ssh/authorized_keys
@@ -346,7 +346,7 @@
         force: false
       when: source_keys.stat.exists
 
-    - name: Split current kernel command line into individual arguments (Raspberry Pi)
+    - name: "17/22 {{ l_playbookname }} - Split current kernel command line into individual arguments (Raspberry Pi)"
       ansible.builtin.set_fact:
         cmdline_args: "{{ (lookup('file', '/boot/firmware/cmdline.txt') | trim).split() }}"
 
@@ -354,7 +354,7 @@
     # the LAST one. /dev/console follows the last console= argument, so a
     # trailing console=serial0,115200 would send all rc.local/boot output to
     # the serial port instead of the screen. Serial console stays available.
-    - name: Sort console= parameters with tty1 last (Raspberry Pi)
+    - name: "18/22 {{ l_playbookname }} - Sort console= parameters with tty1 last (Raspberry Pi)"
       ansible.builtin.set_fact:
         cmdline_consoles: "{{ cmdline_args | select('match', '^console=') | list }}"
         cmdline_rest: "{{ cmdline_args | reject('match', '^console=') | reject('in', cgroup_cmdline_args) | list }}"
@@ -365,7 +365,7 @@
           - 'cgroup_enable=cpuset'
           - 'swapaccount=1'
 
-    - name: Build new cmdline with required parameters (Raspberry Pi)
+    - name: "19/22 {{ l_playbookname }} - Build new cmdline with required parameters (Raspberry Pi)"
       ansible.builtin.set_fact:
         new_cmdline: >-
           {{
@@ -379,7 +379,7 @@
           }}
 
     # Write back only if changed (Raspberry Pi)
-    - name: Update /boot/firmware/cmdline.txt if necessary (Raspberry Pi)
+    - name: "20/22 {{ l_playbookname }} - Update /boot/firmware/cmdline.txt if necessary (Raspberry Pi)"
       ansible.builtin.copy:
         dest: /boot/firmware/cmdline.txt
         content: "{{ new_cmdline }}\n"
@@ -388,7 +388,7 @@
         mode: 0644
       changed_when: false
 
-    - name: Replace /boot/firmware/config.txt with optimized config
+    - name: "21/22 {{ l_playbookname }} - Replace /boot/firmware/config.txt with optimized config"
       ansible.builtin.copy:
         dest: /boot/firmware/config.txt
         content: |
@@ -417,7 +417,7 @@
           gpu_mem=256
           disable_fw_kms_setup=1
           
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "raspberry"

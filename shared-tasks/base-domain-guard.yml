@@ -2,7 +2,7 @@
 # Use at the top of every domain-dependent playbook (traefik, authelia,
 # smtp, mailcow, ...). No vars required.
 
-- name: "Fail if base_domain is not configured"
+- name: "01/01 SHARED base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
   ansible.builtin.fail:
     msg: >-
       base_domain is not set. Configure a domain first via

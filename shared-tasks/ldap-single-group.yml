@@ -12,12 +12,12 @@
 #                ldap_group_gid   (optional fixed GID for infrastructure
 #                                  groups, e.g. the shared media group)
 
-- name: "Create LDAP group {{ ldap_group_name | default(service_name) }}"
+- name: "01/02 SHARED ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ ldap_group_name | default(service_name) }}"
   ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --name {{ ldap_group_name | default(service_name) }}{{ ' --gid ' + ldap_group_gid | string if ldap_group_gid is defined else '' }}"
   changed_when: false
   failed_when: false
 
-- name: "Add user {{ ldap_admin_uid | default('admin') }} to LDAP group {{ ldap_group_name | default(service_name) }}"
+- name: "02/02 SHARED ldap-single-group.yml {{ l_playbookname }} - Add user {{ ldap_admin_uid | default('admin') }} to LDAP group {{ ldap_group_name | default(service_name) }}"
   ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --add-user --name {{ ldap_group_name | default(service_name) }} --uid {{ ldap_admin_uid | default('admin') }}"
   changed_when: false
   failed_when: false

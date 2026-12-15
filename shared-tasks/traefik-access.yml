@@ -17,7 +17,7 @@
 # symbios-settings-access.sh uses to re-render one service. A new task must
 # carry the same tag, otherwise the narrow run silently skips it.
 
-- name: Validate stored Traefik access modes for {{ service_name }}
+- name: "01/03 SHARED traefik-access.yml {{ l_playbookname }} - Validate stored Traefik access modes for {{ service_name }}"
   ansible.builtin.assert:
     that:
       - "(traefik_default_access | default('internet')) in ['internal', 'internet']"
@@ -31,13 +31,13 @@
   tags:
     - "traefik-route"
 
-- name: Resolve effective Traefik access mode for {{ service_name }}
+- name: "02/03 SHARED traefik-access.yml {{ l_playbookname }} - Resolve effective Traefik access mode for {{ service_name }}"
   ansible.builtin.set_fact:
     traefik_access_mode: "{{ (traefik_default_access | default('internet')) if ((traefik_service_access | default({})).get(service_name, 'default') == 'default') else ((traefik_service_access | default({})).get(service_name)) }}"
   tags:
     - "traefik-route"
 
-- name: Resolve Traefik access middlewares for {{ service_name }}
+- name: "03/03 SHARED traefik-access.yml {{ l_playbookname }} - Resolve Traefik access middlewares for {{ service_name }}"
   ansible.builtin.set_fact:
     traefik_access_middlewares: "{{ ['allowlocalipsonly@file'] if (traefik_access_mode == 'internal') else [] }}"
   tags:

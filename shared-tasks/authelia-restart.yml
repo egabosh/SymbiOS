@@ -2,7 +2,7 @@
 # Usable both as a regular task and (via include_tasks) from handlers.
 # No vars required.
 
-- name: "Restart authelia"
+- name: "01/01 SHARED authelia-restart.yml {{ l_playbookname }} - Restart authelia"
   ansible.builtin.shell: "docker compose restart"
   args:
     chdir: "/symbios/base-services/authelia"

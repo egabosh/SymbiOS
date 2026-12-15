@@ -184,14 +184,14 @@
   tasks:
 
     # ── Prerequisites ──────────────────────────────────────────────────
-    - name: Check system architecture
+    - name: "01/75 {{ l_playbookname }} - Check system architecture"
       tags:
         - traefik-route
       ansible.builtin.command: uname -m
       register: host_arch
       changed_when: false
 
-    - name: Check for hardware virtualization support
+    - name: "02/75 {{ l_playbookname }} - Check for hardware virtualization support"
       tags:
         - traefik-route
       ansible.builtin.command: grep -Ec '(vmx|svm)' /proc/cpuinfo
@@ -199,7 +199,7 @@
       changed_when: false
       failed_when: false
 
-    - name: Set architecture facts
+    - name: "03/75 {{ l_playbookname }} - Set architecture facts"
       tags:
         - traefik-route
       ansible.builtin.set_fact:
@@ -208,13 +208,13 @@
         has_hw_virt: "{{ cpu_virt_check.rc == 0 and (cpu_virt_check.stdout | int) > 0 }}"
         kvm_capable: "{{ host_arch.stdout in ['x86_64', 'aarch64'] }}"
 
-    - name: Skip if not KVM-capable
+    - name: "04/75 {{ l_playbookname }} - Skip if not KVM-capable"
       ansible.builtin.debug:
         msg: "Skipping OpenWrt VM - not a KVM-capable host (arch={{ host_arch.stdout }})"
       when: not kvm_capable | bool
 
     # ── Resolve OpenWrt version ──────────────────────────────────────────
-    - name: Resolve OpenWrt latest version
+    - name: "05/75 {{ l_playbookname }} - Resolve OpenWrt latest version"
       ansible.builtin.shell: |
         # Fetch releases page, find latest stable version (no RC/snapshot)
         # Stable versions: 24.10.x, 25.12.x (3 numeric parts, no suffix)
@@ -229,7 +229,7 @@
         - kvm_capable | bool
         - openwrt_version == "latest"
 
-    - name: Set resolved OpenWrt version
+    - name: "06/75 {{ l_playbookname }} - Set resolved OpenWrt version"
       ansible.builtin.set_fact:
         openwrt_version: "{{ openwrt_latest_version.stdout }}"
       when:
@@ -237,7 +237,7 @@
         - openwrt_version == "latest"
         - openwrt_latest_version.stdout | default('') | length > 0
 
-    - name: Fail if OpenWrt version could not be resolved
+    - name: "07/75 {{ l_playbookname }} - Fail if OpenWrt version could not be resolved"
       ansible.builtin.fail:
         msg: "Could not resolve OpenWrt latest version from downloads.openwrt.org"
       when:
@@ -245,13 +245,13 @@
         - openwrt_version == "latest"
         - openwrt_latest_version.stdout | default('') | length == 0
 
-    - name: Show resolved OpenWrt version
+    - name: "08/75 {{ l_playbookname }} - Show resolved OpenWrt version"
       ansible.builtin.debug:
         msg: "Using OpenWrt version {{ openwrt_version }}"
       when: kvm_capable | bool
 
     # ── Architecture-specific variables ──────────────────────────────────
-    - name: Set x86_64 facts
+    - name: "09/75 {{ l_playbookname }} - Set x86_64 facts"
       ansible.builtin.set_fact:
         openwrt_image_url: "https://downloads.openwrt.org/releases/{{ openwrt_version }}/targets/x86/64/openwrt-{{ openwrt_version }}-x86-64-generic-ext4-combined-efi.img.gz"
         openwrt_image_filename: "openwrt-{{ openwrt_version }}-x86-64-generic-ext4-combined-efi.img.gz"
@@ -266,7 +266,7 @@
         - kvm_capable | bool
         - is_x86_64 | bool
 
-    - name: Set ARM64 facts
+    - name: "10/75 {{ l_playbookname }} - Set ARM64 facts"
       ansible.builtin.set_fact:
         openwrt_image_url: "https://downloads.openwrt.org/releases/{{ openwrt_version }}/targets/armsr/armv8/openwrt-{{ openwrt_version }}-armsr-armv8-generic-ext4-combined-efi.img.gz"
         openwrt_image_filename: "openwrt-{{ openwrt_version }}-armsr-armv8-generic-ext4-combined-efi.img.gz"
@@ -282,7 +282,7 @@
         - is_arm64 | bool
 
     # ── Directory structure ──────────────────────────────────────────────
-    - name: Create service directory structure
+    - name: "11/75 {{ l_playbookname }} - Create service directory structure"
       ansible.builtin.file:
         path: "{{ item.path }}"
         owner: root
@@ -297,7 +297,7 @@
       when: kvm_capable | bool
 
     # ── Install dependencies ─────────────────────────────────────────────
-    - name: Ensure KVM packages are installed
+    - name: "12/75 {{ l_playbookname }} - Ensure KVM packages are installed"
       ansible.builtin.apt:
         name:
           - qemu-utils
@@ -315,13 +315,13 @@
       when: kvm_capable | bool
 
     # ── Download firmware ────────────────────────────────────────────────
-    - name: Check if qcow2 image already exists
+    - name: "13/75 {{ l_playbookname }} - Check if qcow2 image already exists"
       ansible.builtin.stat:
         path: "{{ service_root }}/images/openwrt.qcow2"
       register: qcow2_image
       when: kvm_capable | bool
 
-    - name: Download OpenWrt image checksum
+    - name: "14/75 {{ l_playbookname }} - Download OpenWrt image checksum"
       ansible.builtin.get_url:
         url: "{{ openwrt_image_url | regex_replace('/[^/]+$', '/sha256sums') }}"
         dest: "{{ service_root }}/iso/openwrt-sha256sums"
@@ -334,7 +334,7 @@
         - not qcow2_image.stat.exists | default(false) | bool
       changed_when: false
 
-    - name: Read OpenWrt image checksum
+    - name: "15/75 {{ l_playbookname }} - Read OpenWrt image checksum"
       ansible.builtin.shell: |
         set -euo pipefail
         awk -v name="{{ openwrt_image_filename }}" '$2 == "*"name || $2 == name {print $1; exit}' "{{ service_root }}/iso/openwrt-sha256sums"
@@ -346,7 +346,7 @@
         - kvm_capable | bool
         - not qcow2_image.stat.exists | default(false) | bool
 
-    - name: Download OpenWrt firmware image
+    - name: "16/75 {{ l_playbookname }} - Download OpenWrt firmware image"
       ansible.builtin.get_url:
         url: "{{ openwrt_image_url }}"
         dest: "{{ service_root }}/iso/{{ openwrt_image_filename }}"
@@ -361,7 +361,7 @@
     # ── Decompress, patch, convert to qcow2 ─────────────────────────────
     # Patch the raw image before conversion: no nbd module, no write locks.
     # losetup -fP creates partition devices (e.g. /dev/loop0p1, /dev/loop0p2).
-    - name: Decompress OpenWrt firmware image
+    - name: "17/75 {{ l_playbookname }} - Decompress OpenWrt firmware image"
       ansible.builtin.shell: |
         zcat "{{ service_root }}/iso/{{ openwrt_image_filename }}" > "{{ service_root }}/iso/{{ openwrt_image_decompressed }}"
         test -s "{{ service_root }}/iso/{{ openwrt_image_decompressed }}"
@@ -371,7 +371,7 @@
 
     # ── Detect uplink interface ──────────────────────────────────────────
     # The interface with the default route (used for NAT and IPv6 prefix).
-    - name: Detect uplink interface
+    - name: "18/75 {{ l_playbookname }} - Detect uplink interface"
       ansible.builtin.shell: |
         set -e
         uplink=$(ip route show default | awk '{print $5}' | head -1)
@@ -383,14 +383,14 @@
       changed_when: false
       when: kvm_capable | bool
 
-    - name: Set uplink interface fact
+    - name: "19/75 {{ l_playbookname }} - Set uplink interface fact"
       ansible.builtin.set_fact:
         uplink_interface: "{{ uplink_result.stdout }}"
       when:
         - kvm_capable | bool
         - uplink_result.stdout | default('') | length > 0
 
-    - name: Fail if uplink interface not found
+    - name: "20/75 {{ l_playbookname }} - Fail if uplink interface not found"
       ansible.builtin.fail:
         msg: "Could not detect uplink interface (no default route)"
       when:
@@ -403,7 +403,7 @@
     # handing it to the VM creates a dead IPv6 default route and wget then
     # prefers IPv6 and fails with EPERM. Extract the first 4 groups in fully
     # expanded form so appending "::/64" yields a valid prefix.
-    - name: Detect IPv6 prefix
+    - name: "21/75 {{ l_playbookname }} - Detect IPv6 prefix"
       ansible.builtin.shell: |
         set -e
         ip -6 -o addr show dev {{ uplink_interface }} scope global 2>/dev/null \
@@ -427,13 +427,13 @@
       failed_when: false
       when: kvm_capable | bool
 
-    - name: Set IPv6 prefix fact
+    - name: "22/75 {{ l_playbookname }} - Set IPv6 prefix fact"
       ansible.builtin.set_fact:
         host_ipv6_prefix: "{{ ipv6_prefix_result.stdout }}"
         host_ipv6_available: "{{ ipv6_prefix_result.stdout | default('') | length > 0 }}"
       when: kvm_capable | bool
 
-    - name: Show IPv6 prefix
+    - name: "23/75 {{ l_playbookname }} - Show IPv6 prefix"
       ansible.builtin.debug:
         msg: "IPv6 prefix: {{ host_ipv6_prefix }}::/64 on {{ uplink_interface }}"
       when:
@@ -444,7 +444,7 @@
     # The VM sits on the base-services bridge (192.168.41.0/24) with NAT.
     # The host's DHCP DNS (FRITZ!Box 192.168.188.1) is reachable via NAT.
     # Digitalcourage DNS is DoT (port 853) and cannot be used as plain nameserver.
-    - name: Detect host DNS server
+    - name: "24/75 {{ l_playbookname }} - Detect host DNS server"
       ansible.builtin.shell: |
         set -e
         # Never use a gateway from our own segments as upstream: the
@@ -492,18 +492,18 @@
       failed_when: false
       when: kvm_capable | bool
 
-    - name: Set DNS server fact
+    - name: "25/75 {{ l_playbookname }} - Set DNS server fact"
       ansible.builtin.set_fact:
         vm_dns: "{{ dns_result.stdout | default('192.168.188.1') }}"
       when: kvm_capable | bool
 
-    - name: Show DNS server
+    - name: "26/75 {{ l_playbookname }} - Show DNS server"
       ansible.builtin.debug:
         msg: "VM DNS server: {{ vm_dns }} (host DHCP DNS via NAT)"
       when: kvm_capable | bool
 
     # ── Root password generation ────────────────────────────────────────
-    - name: /symbios/services/openwrt-vm/genpw.sh (generate random root PW for OpenWrt VM)
+    - name: "27/75 {{ l_playbookname }} - /symbios/services/openwrt-vm/genpw.sh (generate random root PW for OpenWrt VM)"
       ansible.builtin.blockinfile:
         path: /symbios/services/openwrt-vm/genpw.sh
         create: true
@@ -523,26 +523,26 @@
         backup: true
         validate: /bin/bash -n %s
 
-    - name: genpw.sh shebang
+    - name: "28/75 {{ l_playbookname }} - genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: /symbios/services/openwrt-vm/genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
-    - name: Generate OpenWrt root password if not exists
+    - name: "29/75 {{ l_playbookname }} - Generate OpenWrt root password if not exists"
       ansible.builtin.shell: ./genpw.sh
       args:
         chdir: /symbios/services/openwrt-vm
         creates: /symbios/services/openwrt-vm/env
       no_log: true
 
-    - name: Read generated OpenWrt root password
+    - name: "30/75 {{ l_playbookname }} - Read generated OpenWrt root password"
       ansible.builtin.shell: grep OPENWRT_ROOT_PASSWORD /symbios/services/openwrt-vm/env | cut -d= -f2
       register: openwrt_root_password_raw
       changed_when: false
       no_log: true
 
-    - name: Compute SHA-512 hash of OpenWrt root password
+    - name: "31/75 {{ l_playbookname }} - Compute SHA-512 hash of OpenWrt root password"
       # Read from the env file through a pipe and use -stdin so the password
       # never appears in any command line (including the shell's own argv).
       ansible.builtin.shell:
@@ -553,28 +553,28 @@
 
     # Render the first-boot scripts to /tmp (they are injected into the image
     # below). Jinja renders them from services/openwrt-vm/templates/.
-    - name: Render uci-defaults 98-openwrt-network script
+    - name: "32/75 {{ l_playbookname }} - Render uci-defaults 98-openwrt-network script"
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-uci-network.j2
         dest: /tmp/ow-uci-network
         mode: 0755
       when: kvm_capable | bool
 
-    - name: Render uci-defaults 99-openwrt-preconfig script
+    - name: "33/75 {{ l_playbookname }} - Render uci-defaults 99-openwrt-preconfig script"
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-uci-preconfig.j2
         dest: /tmp/ow-uci-preconfig
         mode: 0755
       when: kvm_capable | bool
 
-    - name: Deploy postconfig hotplug trigger
+    - name: "34/75 {{ l_playbookname }} - Deploy postconfig hotplug trigger"
       ansible.builtin.copy:
         src: openwrt-vm/files/openwrt-postconfig-trigger
         dest: /tmp/ow-postconfig-trigger
         mode: 0644
       when: kvm_capable | bool
 
-    - name: Render /etc/openwrt-postconfig.sh
+    - name: "35/75 {{ l_playbookname }} - Render /etc/openwrt-postconfig.sh"
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-postconfig.j2
         dest: /tmp/ow-postconfig
@@ -584,7 +584,7 @@
     # Patch raw image: GRUB serial console + first-boot scripts + credentials.
     # Logic lives in scripts/symbios-openwrt-image.sh (hash via env, loop
     # cleanup via trap). Template inputs come from the /tmp/ow-* tasks above.
-    - name: Patch raw image (serial console + uci-defaults + postconfig + credentials)
+    - name: "36/75 {{ l_playbookname }} - Patch raw image (serial console + uci-defaults + postconfig + credentials)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwrt-image.sh patch --root {{ service_root }} --image {{ openwrt_image_decompressed }} --disk-gb {{ vm_disk_gb }} --serial {{ serial_console_device }} --pubkey-file /root/.ssh/id_ed25519.pub"
       environment:
         OWRT_ROOT_PW_HASH: "{{ openwrt_root_password_hash.stdout }}"
@@ -596,7 +596,7 @@
         - not qcow2_image.stat.exists | default(false) | bool
 
     # Convert patched raw image to qcow2
-    - name: Convert raw image to qcow2
+    - name: "37/75 {{ l_playbookname }} - Convert raw image to qcow2"
       ansible.builtin.shell: |
         qemu-img convert -f raw -O qcow2 \
           "{{ service_root }}/iso/{{ openwrt_image_decompressed }}" \
@@ -608,7 +608,7 @@
 
     # ── Set file permissions ─────────────────────────────────────────────
     # libvirt-qemu (uid 64055, kvm group member) needs to traverse the path.
-    - name: Ensure openwrt-vm path is traversable by libvirt
+    - name: "38/75 {{ l_playbookname }} - Ensure openwrt-vm path is traversable by libvirt"
       ansible.builtin.shell: |
         set -e
         for dir in /symbios /symbios/services {{ service_root }} {{ service_root }}/images {{ service_root }}/ovmf
@@ -623,7 +623,7 @@
       changed_when: "'acl-ok' in acl_result.stdout"
       when: kvm_capable | bool
 
-    - name: Set ownership and permissions on qcow2 image
+    - name: "39/75 {{ l_playbookname }} - Set ownership and permissions on qcow2 image"
       ansible.builtin.file:
         path: "{{ service_root }}/images/openwrt.qcow2"
         owner: root
@@ -632,7 +632,7 @@
       when: kvm_capable | bool
 
     # ── OVMF/UEFI firmware variables ────────────────────────────────────
-    - name: Copy UEFI VARS template for new VM
+    - name: "40/75 {{ l_playbookname }} - Copy UEFI VARS template for new VM"
       ansible.builtin.copy:
         src: "{{ uefi_vars_template }}"
         dest: "{{ service_root }}/ovmf/OVMF_VARS.fd"
@@ -659,7 +659,7 @@
     # stray daemons, and the segment's Router option would add a default
     # route). The host's segment address is requested later by the retry
     # timer's direct dhclient instead.
-    - name: Write ifupdown bridge config for OpenWrt networks (L2)
+    - name: "41/75 {{ l_playbookname }} - Write ifupdown bridge config for OpenWrt networks (L2)"
       ansible.builtin.copy:
         dest: "/etc/network/interfaces.d/{{ item.name }}"
         content: |
@@ -682,7 +682,7 @@
       when: kvm_capable | bool
 
     # Ensure ifupdown reads the per-bridge files in interfaces.d.
-    - name: Ensure /etc/network/interfaces sources OpenWrt bridges
+    - name: "42/75 {{ l_playbookname }} - Ensure /etc/network/interfaces sources OpenWrt bridges"
       ansible.builtin.blockinfile:
         path: /etc/network/interfaces
         marker: "# {mark} ANSIBLE MANAGED BLOCK openwrt-vm-bridges"
@@ -697,7 +697,7 @@
     # the playbook until a lease arrives (or times out), and the segment
     # dnsmasq's Router option would add a default route. The retry timer below
     # keeps starting dhclient until every bridge holds an IPv4 address.
-    - name: Ensure OpenWrt bridges exist and DHCP is started
+    - name: "43/75 {{ l_playbookname }} - Ensure OpenWrt bridges exist and DHCP is started"
       ansible.builtin.shell: |
         set -e
         for b in openwrt-lan openwrt-iot openwrt-tor openwrt-misc; do
@@ -726,12 +726,12 @@
     # the lease request for bridges that still lack an IPv4 address.
     # Build the bridge=MAC words here: a Jinja loop inside the shell body
     # makes the task hard to read and obscures the actual shell control flow.
-    - name: Build deterministic MAC mapping for OpenWrt bridges
+    - name: "44/75 {{ l_playbookname }} - Build deterministic MAC mapping for OpenWrt bridges"
       ansible.builtin.set_fact:
         ow_bridge_mac_pairs: "{{ ow_networks | map(attribute='bridge') | list | zip(ow_networks | map(attribute='mac') | list) | map('join', '=') | join(' ') }}{{ ' ' if ow_networks | length > 0 else '' }}"
       when: kvm_capable | bool
 
-    - name: Apply deterministic MAC to OpenWrt bridges (live MAC only)
+    - name: "45/75 {{ l_playbookname }} - Apply deterministic MAC to OpenWrt bridges (live MAC only)"
       ansible.builtin.shell: |
         set -e
         OUT="mac-ok"
@@ -755,7 +755,7 @@
     # uplink traffic (a second "default via 172.18.2.1" gateway). This hook
     # drops those default routes after every dhclient event on the bridged
     # interfaces.
-    - name: Deploy dhclient hook to drop OpenWrt segment default routes
+    - name: "46/75 {{ l_playbookname }} - Deploy dhclient hook to drop OpenWrt segment default routes"
       ansible.builtin.copy:
         dest: /etc/dhcp/dhclient-exit-hooks.d/symbios-openwrt-routes
         content: |
@@ -792,7 +792,7 @@
     # ifup for every bridge that still lacks an IPv4 address; once all four
     # segments hold a lease the script is a no-op. The script is deployed to
     # a fixed location outside the git repo so it survives repo re-syncs.
-    - name: Deploy OpenWrt bridge DHCP retry script
+    - name: "47/75 {{ l_playbookname }} - Deploy OpenWrt bridge DHCP retry script"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-ow-bridge-dhcp.sh"
         dest: /usr/local/sbin/symbios-ow-bridge-dhcp.sh
@@ -801,7 +801,7 @@
         mode: 0755
       when: kvm_capable | bool
 
-    - name: Deploy OpenWrt bridge DHCP retry service
+    - name: "48/75 {{ l_playbookname }} - Deploy OpenWrt bridge DHCP retry service"
       ansible.builtin.copy:
         dest: /etc/systemd/system/symbios-ow-bridge-dhcp.service
         content: |
@@ -817,7 +817,7 @@
         mode: 0644
       when: kvm_capable | bool
 
-    - name: Deploy OpenWrt bridge DHCP retry timer
+    - name: "49/75 {{ l_playbookname }} - Deploy OpenWrt bridge DHCP retry timer"
       ansible.builtin.copy:
         dest: /etc/systemd/system/symbios-ow-bridge-dhcp.timer
         content: |
@@ -836,7 +836,7 @@
         mode: 0644
       when: kvm_capable | bool
 
-    - name: Enable and start OpenWrt bridge DHCP retry timer
+    - name: "50/75 {{ l_playbookname }} - Enable and start OpenWrt bridge DHCP retry timer"
       ansible.builtin.systemd:
         name: symbios-ow-bridge-dhcp.timer
         enabled: true
@@ -846,7 +846,7 @@
 
     # ── UFW: NAT and route forwarding ────────────────────────────────────
     # MASQUERADE traffic from base-services to uplink (VM internet access).
-    - name: UFW NAT masquerade for VM internet access
+    - name: "51/75 {{ l_playbookname }} - UFW NAT masquerade for VM internet access"
       ansible.builtin.shell: |
         # NOTE: no trailing comment on RULE - iptables-restore (used by
         # ufw-init) rejects inline comments and breaks `ufw enable`.
@@ -872,7 +872,7 @@
       when: kvm_capable | bool
 
     # Allow routed traffic between base-services and uplink.
-    - name: UFW route allow base-services to uplink
+    - name: "52/75 {{ l_playbookname }} - UFW route allow base-services to uplink"
       ansible.builtin.shell: |
         ufw route allow in on base-services out on {{ uplink_interface }} 2>/dev/null
         ufw route allow in on {{ uplink_interface }} out on base-services 2>/dev/null
@@ -883,7 +883,7 @@
 
     # ── nftables: IPv6 NAT and forwarding ────────────────────────────────
     # IPv6 masquerade for VM internet access (ip6table_nat backend).
-    - name: IPv6 NAT masquerade for VM
+    - name: "53/75 {{ l_playbookname }} - IPv6 NAT masquerade for VM"
       ansible.builtin.shell: |
         set -e
         PREFIX="{{ host_ipv6_prefix }}"
@@ -898,7 +898,7 @@
         - host_ipv6_available | bool
 
     # Allow IPv6 forwarding between base-services and uplink.
-    - name: IPv6 forwarding rules for VM
+    - name: "54/75 {{ l_playbookname }} - IPv6 forwarding rules for VM"
       ansible.builtin.shell: |
         set -e
         UP="{{ uplink_interface }}"
@@ -916,7 +916,7 @@
     # ── IPv6 host route for VM ───────────────────────────────────────────
     # /128 host route on base-services overrides ISP's /64 on uplink
     # (metric 100 on uplink vs more-specific /128 wins).
-    - name: Add IPv6 host route for VM on base-services
+    - name: "55/75 {{ l_playbookname }} - Add IPv6 host route for VM on base-services"
       ansible.builtin.shell: |
         set -e
         PREFIX="{{ host_ipv6_prefix }}"
@@ -935,7 +935,7 @@
     # address.  Without NDP proxying the VM cannot resolve the gateway's
     # MAC and all IPv6 traffic dies at layer-2.  The proxy entry makes the
     # host answer NDP for ::1 on the bridge.
-    - name: Enable proxy_ndp sysctl for VM
+    - name: "56/75 {{ l_playbookname }} - Enable proxy_ndp sysctl for VM"
       ansible.posix.sysctl:
         name: "{{ item }}"
         value: "1"
@@ -949,7 +949,7 @@
         - kvm_capable | bool
         - host_ipv6_available | bool
 
-    - name: NDP proxy for VM gateway on base-services
+    - name: "57/75 {{ l_playbookname }} - NDP proxy for VM gateway on base-services"
       ansible.builtin.shell: |
         set -e
         PREFIX="{{ host_ipv6_prefix }}"
@@ -964,7 +964,7 @@
         - host_ipv6_available | bool
 
     # Persist the route and NDP proxy across reboots.
-    - name: Persist IPv6 host route, NDP proxy and ip6tables for VM
+    - name: "58/75 {{ l_playbookname }} - Persist IPv6 host route, NDP proxy and ip6tables for VM"
       ansible.builtin.copy:
         dest: /etc/network/if-up.d/openwrt-vm-ipv6-route
         mode: 0755
@@ -998,7 +998,7 @@
         - host_ipv6_available | bool
 
     # ── Ensure libvirtd is running ───────────────────────────────────────
-    - name: Ensure libvirtd is started and enabled
+    - name: "59/75 {{ l_playbookname }} - Ensure libvirtd is started and enabled"
       ansible.builtin.service:
         name: libvirtd
         state: started
@@ -1006,7 +1006,7 @@
       when: kvm_capable | bool
 
     # ── Check if VM already exists ───────────────────────────────────────
-    - name: Check if openwrt VM already exists
+    - name: "60/75 {{ l_playbookname }} - Check if openwrt VM already exists"
       ansible.builtin.command: virsh dominfo openwrt
       register: vm_dominfo
       changed_when: false
@@ -1020,7 +1020,7 @@
     # NIC3: openwrt-iot (VM br-iot: 172.18.1.1, OpenVPN tap1) = eth2
     # NIC4: openwrt-tor (VM br-tor: 172.18.2.1, OpenVPN tap2) = eth3
     # NIC5: openwrt-misc (VM owns 172.18.3.1, pure-L2 host bridge) = eth4
-    - name: Define OpenWrt VM
+    - name: "61/75 {{ l_playbookname }} - Define OpenWrt VM"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwrt-image.sh define --root {{ service_root }} --ram {{ vm_ram_mb }} --vcpus {{ vm_vcpus }} --arch {{ vm_arch }} --machine {{ vm_machine }} --uefi {{ uefi_code }} --cpu {{ vm_cpu_model }}"
       register: vm_define
       changed_when: "'vm-defined' in vm_define.stdout"
@@ -1028,7 +1028,7 @@
         - kvm_capable | bool
         - vm_dominfo.rc | default(1) != 0
 
-    - name: Ensure OpenWrt VM is running
+    - name: "62/75 {{ l_playbookname }} - Ensure OpenWrt VM is running"
       ansible.builtin.shell: |
         if virsh list --state-running --name | grep -qx openwrt; then
           echo "vm-already-running"
@@ -1046,27 +1046,27 @@
 
     # ── Traefik integration ──────────────────────────────────────────────
     # Traefik file-provider route for LuCI (Authelia-protected)
-    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for openwrt-vm access control"
+    - name: "63/75 INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for openwrt-vm access control"
       ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for openwrt-vm group restriction"
+    - name: "64/75 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for openwrt-vm group restriction"
       ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:openwrt-vm"
 
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for openwrt-vm"
+    - name: "65/75 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for openwrt-vm"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
       tags:
         - traefik-route
 
-    - name: Render Traefik access middlewares for openwrt-vm
+    - name: "66/75 {{ l_playbookname }} - Render Traefik access middlewares for openwrt-vm"
       tags:
         - traefik-route
       ansible.builtin.set_fact:
         openwrt_vm_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: /symbios/base-services/traefik/providers/openwrt-vm.yml Traefik routing
+    - name: "67/75 {{ l_playbookname }} - /symbios/base-services/traefik/providers/openwrt-vm.yml Traefik routing"
       tags:
         - traefik-route
       ansible.builtin.blockinfile:
@@ -1099,7 +1099,7 @@
       when: kvm_capable | bool
 
     # ── Healthcheck ──────────────────────────────────────────────────────
-    - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-openwrt-vm.check"
+    - name: "68/75 {{ l_playbookname }} - {{ data_root }}/runchecks.d/symbios-healthcheck-openwrt-vm.check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-openwrt-vm.check"
         mode: 0400
@@ -1127,14 +1127,14 @@
       when: kvm_capable | bool
 
     # ── Register as external system (for external-services/openwrt_* playbooks) ─
-    - name: Read external systems config
+    - name: "69/75 {{ l_playbookname }} - Read external systems config"
       ansible.builtin.slurp:
         src: "{{ inventory_dir }}/external-systems.yml"
       register: ext_systems_slurp
       failed_when: false
       when: kvm_capable | bool
 
-    - name: Build external system entry for openwrt-vm
+    - name: "70/75 {{ l_playbookname }} - Build external system entry for openwrt-vm"
       ansible.builtin.set_fact:
         ow_ext_systems_list: "{{ ((ext_systems_slurp.content | default('') | b64decode | from_yaml) | default({'external_systems': []}, true)).external_systems | default([]) }}"
         ow_ext_entry:
@@ -1147,7 +1147,7 @@
           description: "OpenWrt router VM (managed by services/openwrt-vm.yml)"
       when: kvm_capable | bool
 
-    - name: Register openwrt-vm as external system
+    - name: "71/75 {{ l_playbookname }} - Register openwrt-vm as external system"
       ansible.builtin.copy:
         dest: "{{ inventory_dir }}/external-systems.yml"
         content: "{{ {'external_systems': (ow_ext_systems_list | rejectattr('id', 'equalto', 'openwrt-vm') | list) + [ow_ext_entry]} | to_nice_yaml }}"
@@ -1163,7 +1163,7 @@
     # topology into host_vars makes the values pre-filled on the WebUI form and
     # used by symbios-run-remote-playbook.sh for every OpenWrt playbook on this
     # target. Only the topology keys are set; unrelated keys are preserved.
-    - name: Seed openwrt-vm host vars for external OpenWrt playbooks
+    - name: "72/75 {{ l_playbookname }} - Seed openwrt-vm host vars for external OpenWrt playbooks"
       ansible.builtin.shell: |
         {{ git_root }}/scripts/symbios-config.py --file external-systems/host_vars/openwrt-vm.yml merge <<'JSON'
         {{ ow_vm_host_vars | to_json }}
@@ -1215,7 +1215,7 @@
     # so the openwrt_master.yml form is ready to run. The password is never
     # stored (the master bundle applies it at run time). Only missing keys are
     # seeded, so an explicit user choice in host_vars is never overwritten.
-    - name: Read SymbiOS SMTP config for openwrt-vm master-bundle defaults
+    - name: "73/75 {{ l_playbookname }} - Read SymbiOS SMTP config for openwrt-vm master-bundle defaults"
       ansible.builtin.shell: |
         {{ git_root }}/scripts/symbios-inventory.py get {{ item }} --json 2>/dev/null || true
       loop:
@@ -1226,7 +1226,7 @@
       changed_when: false
       when: kvm_capable | bool
 
-    - name: Seed openwrt-vm SMTP defaults for external OpenWrt playbooks
+    - name: "74/75 {{ l_playbookname }} - Seed openwrt-vm SMTP defaults for external OpenWrt playbooks"
       ansible.builtin.shell: |
         {{ git_root }}/scripts/symbios-config.py --file external-systems/host_vars/openwrt-vm.yml merge <<'JSON'
         {{ ow_vm_smtp_defaults | to_json }}
@@ -1253,7 +1253,7 @@
         - ow_vm_smtp_defaults | length > 0
 
     # ── Register playbook ────────────────────────────────────────────────
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "75/75 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       when: kvm_capable | bool
 

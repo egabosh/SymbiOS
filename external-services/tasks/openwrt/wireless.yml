@@ -54,7 +54,7 @@
       - { key: "wireless.default_{{ wlandev }}.network", value: "lan" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/05 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "wlan_key is defined"
@@ -63,11 +63,11 @@
         quiet: true
 
   tasks:
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "02/05 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "apply changes"
+    - name: "03/05 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "04/05 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -75,5 +75,5 @@
           when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "05/05 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

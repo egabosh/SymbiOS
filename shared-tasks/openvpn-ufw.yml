@@ -9,7 +9,7 @@
 # per-rule loop lives here instead of inline. Each rule goes through the
 # general shared-tasks/ufw-allow.yml (same directory).
 
-- name: "Allow tunnel ports on the tunnel interface"
+- name: "01/01 SHARED openvpn-ufw.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
   ansible.builtin.include_tasks: "ufw-allow.yml"
   vars:
     ufw_port: "{{ ufw_rule.port | string }}"

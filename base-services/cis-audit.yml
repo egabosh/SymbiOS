@@ -47,7 +47,7 @@
     l_playbookname: "cis-audit.yml"
   tasks:
 
-    - name: "Check that the CIS audit script is present"
+    - name: "01/03 {{ l_playbookname }} - Check that the CIS audit script is present"
       ansible.builtin.stat:
         path: "{{ git_root }}/scripts/symbios-cis-audit.sh"
       register: "cis_audit_script"
@@ -57,7 +57,7 @@
     # The audit is read-only and independent of backup/update maintenance.
     # A separate cron entry keeps those two phases serialized by their own
     # lock while still giving the healthcheck a fresh daily report.
-    - name: "/etc/cron.d/cis_audit_local"
+    - name: "02/03 {{ l_playbookname }} - /etc/cron.d/cis_audit_local"
       ansible.builtin.blockinfile:
         path: "/etc/cron.d/cis_audit_local"
         create: true
@@ -71,7 +71,7 @@
           17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-cis-audit.sh ]] && symbios-cis-audit.sh run > /dev/null 2>&1
         backup: true
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "03/03 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "cis-audit"

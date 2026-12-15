@@ -68,48 +68,48 @@
 
   tasks:
 
-    - name: "Fail on unsupported architecture"
+    - name: "01/20 {{ l_playbookname }} - Fail on unsupported architecture"
       ansible.builtin.fail:
         msg: "rustdesk-client supports x86_64 and aarch64 only, got {{ ansible_facts['architecture'] }}"
       when: "rustdesk_client_deb_arch == 'unsupported'"
 
-    - name: "Resolve latest client version via GitHub API"
+    - name: "02/20 {{ l_playbookname }} - Resolve latest client version via GitHub API"
       ansible.builtin.uri:
         url: "https://api.github.com/repos/rustdesk/rustdesk/releases/latest"
         return_content: true
       register: "rustdesk_client_latest"
       when: "rustdesk_client_version == 'latest'"
 
-    - name: "Set target client version"
+    - name: "03/20 {{ l_playbookname }} - Set target client version"
       ansible.builtin.set_fact:
         rustdesk_client_target: "{{ (rustdesk_client_latest.json.tag_name | regex_replace('^v', '')) if rustdesk_client_version == 'latest' else rustdesk_client_version }}"
 
-    - name: "Check installed client version"
+    - name: "04/20 {{ l_playbookname }} - Check installed client version"
       ansible.builtin.command: "dpkg-query -W -f=${Version} rustdesk"
       register: "rustdesk_client_installed"
       failed_when: false
       changed_when: false
 
-    - name: "Check server public key exists"
+    - name: "05/20 {{ l_playbookname }} - Check server public key exists"
       ansible.builtin.stat:
         path: "/symbios/services/rustdesk/data/id_ed25519.pub"
       register: "rustdesk_client_keyfile"
 
-    - name: "Fail when the server is not installed"
+    - name: "06/20 {{ l_playbookname }} - Fail when the server is not installed"
       ansible.builtin.fail:
         msg: "Server public key not found - install services/rustdesk.yml first."
       when: "not rustdesk_client_keyfile.stat.exists"
 
-    - name: "Read server public key"
+    - name: "07/20 {{ l_playbookname }} - Read server public key"
       ansible.builtin.slurp:
         src: "/symbios/services/rustdesk/data/id_ed25519.pub"
       register: "rustdesk_client_key_b64"
 
-    - name: "Set server public key fact"
+    - name: "08/20 {{ l_playbookname }} - Set server public key fact"
       ansible.builtin.set_fact:
         rustdesk_client_pubkey: "{{ rustdesk_client_key_b64.content | b64decode | trim }}"
 
-    - name: "Ensure service dir exists"
+    - name: "09/20 {{ l_playbookname }} - Ensure service dir exists"
       ansible.builtin.file:
         path: /symbios/services/{{ service_name }}
         state: "directory"
@@ -117,13 +117,13 @@
         owner: "root"
         group: "root"
 
-    - name: "Check for existing client .deb checksum sidecar"
+    - name: "10/20 {{ l_playbookname }} - Check for existing client .deb checksum sidecar"
       ansible.builtin.stat:
         path: "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb.sha256"
       register: "rustdesk_client_checksum_stat"
       when: "rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target"
 
-    - name: "Download client .deb (checksum from sidecar when present)"
+    - name: "11/20 {{ l_playbookname }} - Download client .deb (checksum from sidecar when present)"
       ansible.builtin.get_url:
         url: "https://github.com/rustdesk/rustdesk/releases/download/{{ rustdesk_client_target }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb"
         dest: "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb"
@@ -131,7 +131,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', '/symbios/services/' ~ service_name ~ '/rustdesk-' ~ rustdesk_client_target ~ '-' ~ rustdesk_client_deb_arch ~ '.deb.sha256') | trim).split() | first)) if (rustdesk_client_checksum_stat.stat.exists | default(false)) else omit }}"
       when: "rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target"
 
-    - name: "Compute client .deb checksum sidecar"
+    - name: "12/20 {{ l_playbookname }} - Compute client .deb checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb" > "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb.sha256"
@@ -142,12 +142,12 @@
         - "not (rustdesk_client_checksum_stat.stat.exists | default(false))"
       changed_when: false
 
-    - name: "Install client .deb"
+    - name: "13/20 {{ l_playbookname }} - Install client .deb"
       ansible.builtin.apt:
         deb: "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb"
       when: "rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target"
 
-    - name: "Ensure service account config dir"
+    - name: "14/20 {{ l_playbookname }} - Ensure service account config dir"
       ansible.builtin.file:
         path: "/root/.config/rustdesk"
         state: "directory"
@@ -155,7 +155,7 @@
         owner: "root"
         group: "root"
 
-    - name: "Preconfigure rustdesk client (central service config)"
+    - name: "15/20 {{ l_playbookname }} - Preconfigure rustdesk client (central service config)"
       ansible.builtin.copy:
         dest: "/root/.config/rustdesk/RustDesk2.toml"
         owner: "root"
@@ -172,7 +172,7 @@
           custom-relay-server = '{{ service_domain }}'
       notify: "HANDLER {{ l_playbookname }} - Restart rustdesk service"
 
-    - name: "Check rustdesk service unit"
+    - name: "16/20 {{ l_playbookname }} - Check rustdesk service unit"
       ansible.builtin.command: "systemctl cat rustdesk.service"
       register: "rustdesk_client_unit"
       failed_when: false
@@ -181,7 +181,7 @@
     # The service config lives below /root (a symlink into /symbios), so systemd
     # would start it before the LUKS volume is mounted. Boot start is disabled;
     # symbios-after-mount.sh starts it from rc.local after the mount.
-    - name: "Disable boot autostart for rustdesk service (started via rc.local)"
+    - name: "17/20 {{ l_playbookname }} - Disable boot autostart for rustdesk service (started via rc.local)"
       ansible.builtin.systemd:
         name: "rustdesk.service"
         state: "started"
@@ -189,13 +189,13 @@
       when: "rustdesk_client_unit.rc == 0"
 
     # The registry file is what rc.local reads after mounting /symbios.
-    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register rustdesk service for after-mount start"
+    - name: "18/20 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register rustdesk service for after-mount start"
       ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
         after_mount_unit: "rustdesk.service"
       when: "rustdesk_client_unit.rc == 0"
 
-    - name: "Deploy healthcheck"
+    - name: "19/20 {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
         mode: 0400
@@ -219,7 +219,7 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "20/20 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

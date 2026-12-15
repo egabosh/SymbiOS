@@ -104,21 +104,21 @@
 
   tasks:
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21115:21119/tcp"
+    - name: "01/07 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21115:21119/tcp"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '21115:21119'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21116/udp"
+    - name: "02/07 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21116/udp"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '21116'
         ufw_proto: "udp"
 
-    - name: "INCLUDE router-forward.yml {{ l_playbookname }} - Router port forwarding (UPnP/FRITZ!Box)"
+    - name: "03/07 INCLUDE router-forward.yml {{ l_playbookname }} - Router port forwarding (UPnP/FRITZ!Box)"
       ansible.builtin.include_tasks: "../shared-tasks/router-forward.yml"
 
-    - name: /symbios/services/{{ service_name }}/docker-compose.yml Container Configuration
+    - name: "04/07 {{ l_playbookname }} - /symbios/services/{{ service_name }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: /symbios/services/{{ service_name }}/docker-compose.yml
         create: true
@@ -167,14 +167,14 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart rustdesk"
 
-    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "05/07 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
 
 
-    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure rustdesk is running"
+    - name: "06/07 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure rustdesk is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "07/07 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

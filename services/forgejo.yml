@@ -76,12 +76,12 @@
 
   pre_tasks:
     # Fail early if no public domain is configured yet.
-    - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
+    - name: "01/22 INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
       ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
 
-    - name: "Create /symbios/services/forgejo dir"
+    - name: "02/22 {{ l_playbookname }} - Create /symbios/services/forgejo dir"
       ansible.builtin.file:
         path: "/symbios/services/forgejo"
         owner: "root"
@@ -89,7 +89,7 @@
         state: "directory"
         mode: 0550
 
-    - name: "Create /symbios/services/forgejo/data dir"
+    - name: "03/22 {{ l_playbookname }} - Create /symbios/services/forgejo/data dir"
       ansible.builtin.file:
         path: "/symbios/services/forgejo/data"
         owner: 3000
@@ -97,7 +97,7 @@
         state: "directory"
         mode: 0750
 
-    - name: "/symbios/services/forgejo/genpw.sh (generate SECRET_KEY for Forgejo)"
+    - name: "04/22 {{ l_playbookname }} - /symbios/services/forgejo/genpw.sh (generate SECRET_KEY for Forgejo)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/forgejo/genpw.sh"
         create: true
@@ -123,23 +123,23 @@
         validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
-    - name: "/symbios/services/forgejo/genpw.sh shebang"
+    - name: "05/22 {{ l_playbookname }} - /symbios/services/forgejo/genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/forgejo/genpw.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
-    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
+    - name: "06/22 INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: "../shared-tasks/genpw-run.yml"
       vars:
         service_name: "forgejo"
 
-    - name: "Create oidc client secret for Forgejo"
+    - name: "07/22 {{ l_playbookname }} - Create oidc client secret for Forgejo"
       ansible.builtin.shell: "/symbios/base-services/authelia/gen-oidc-client-secret.sh /symbios/services/forgejo"
       changed_when: false
       failed_when: false
 
-    - name: "/symbios/services/forgejo/docker-compose.yml Container Configuration"
+    - name: "08/22 {{ l_playbookname }} - /symbios/services/forgejo/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/forgejo/docker-compose.yml"
         create: true
@@ -205,7 +205,7 @@
     # startup, hence the recreate on change.
     # GITEA_CUSTOM is /data/gitea inside the container, so custom templates
     # live below data/gitea/templates (not directly under data/).
-    - name: "Create /symbios/services/forgejo/data/gitea/templates/user/auth dir"
+    - name: "09/22 {{ l_playbookname }} - Create /symbios/services/forgejo/data/gitea/templates/user/auth dir"
       ansible.builtin.file:
         path: "/symbios/services/forgejo/data/gitea/templates/user/auth"
         owner: 3000
@@ -213,7 +213,7 @@
         state: "directory"
         mode: 0750
 
-    - name: "Deploy custom sign-in template (OIDC only, no password form)"
+    - name: "10/22 {{ l_playbookname }} - Deploy custom sign-in template (OIDC only, no password form)"
       ansible.builtin.copy:
         src: "forgejo/templates/signin_inner.tmpl"
         dest: "/symbios/services/forgejo/data/gitea/templates/user/auth/signin_inner.tmpl"
@@ -223,7 +223,7 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart forgejo"
 
-    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - /symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
+    - name: "11/22 INCLUDE traefik-provider.yml {{ l_playbookname }} - /symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
         - "traefik-route"
@@ -234,10 +234,10 @@
     #### OIDC Authelia ####
     #######################
 
-    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (forgejo-users / forgejo-admins)"
+    - name: "12/22 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (forgejo-users / forgejo-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
-    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for forgejo"
+    - name: "13/22 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for forgejo"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Forgejo"
@@ -255,7 +255,7 @@
         oidc_redirect_uris:
           - "https://forgejo.{{ base_domain }}/user/oauth2/authelia/callback"
 
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for forgejo group restriction"
+    - name: "14/22 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for forgejo group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
@@ -267,23 +267,23 @@
         authelia_bypass_resources:
           - '\.git(/|$)'
 
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow git over SSH on port 2222/tcp"
+    - name: "15/22 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow git over SSH on port 2222/tcp"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '2222'
 
-    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure forgejo is running"
+    - name: "16/22 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure forgejo is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     # The container renders app.ini on first boot and migrates the database
     # on startup (INSTALL_LOCK=true); both must be done before the admin CLI
     # below can talk to the instance.
-    - name: "Wait for Forgejo app.ini to be rendered"
+    - name: "17/22 {{ l_playbookname }} - Wait for Forgejo app.ini to be rendered"
       ansible.builtin.wait_for:
         path: "/symbios/services/forgejo/data/gitea/conf/app.ini"
         timeout: 180
 
-    - name: "Wait until Forgejo reports a healthy API"
+    - name: "18/22 {{ l_playbookname }} - Wait until Forgejo reports a healthy API"
       ansible.builtin.shell: "docker exec forgejo wget -qO- --timeout=5 http://localhost:3000/api/healthz"
       register: "forgejo_health"
       until: "'pass' in forgejo_health.stdout"
@@ -292,7 +292,7 @@
       changed_when: false
 
     # The admin CLI must run as the non-root git user (Forgejo refuses root)
-    - name: "List registered auth sources"
+    - name: "19/22 {{ l_playbookname }} - List registered auth sources"
       ansible.builtin.shell: "docker exec -u git forgejo forgejo admin auth list"
       register: "forgejo_auth_list"
       changed_when: false
@@ -301,7 +301,7 @@
     # One-time registration of Authelia as OIDC login source. The group claim
     # makes members of forgejo-admins admins; Forgejo re-evaluates it on
     # every OIDC login, so LDAP group changes apply without extra tooling.
-    - name: "Register Authelia as OIDC login source"
+    - name: "20/22 {{ l_playbookname }} - Register Authelia as OIDC login source"
       ansible.builtin.shell: |
         docker exec -u git forgejo forgejo admin auth add-oauth \
           --name authelia \
@@ -315,10 +315,10 @@
       when: "'authelia' not in (forgejo_auth_list.stdout | default(''))"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "21/22 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

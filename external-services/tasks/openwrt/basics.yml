@@ -373,7 +373,7 @@
       - { key: "attendedsysupgrade.client.login_check_for_upgrades", value: "1" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/34 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "effective_ip | length > 0"
@@ -387,7 +387,7 @@
     # --- role detection ----------------------------------------------------
     # A router with an enabled dnsmasq is the resolver of its segment (the
     # master); a slave access point runs neither dnsmasq nor odhcpd.
-    - name: "detect the resolver role"
+    - name: "02/34 {{ l_playbookname }} - detect the resolver role"
       ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
@@ -404,7 +404,7 @@
     # This must happen before apk update: a fresh image still points at the
     # loopback socket, which is intentionally unbound when several dnsmasq
     # instances run, so package repository lookups would fail with EPERM.
-    - name: "write a static /etc/resolv.conf"
+    - name: "03/34 {{ l_playbookname }} - write a static /etc/resolv.conf"
       ansible.builtin.raw: |
         # A resolver points at its own LAN address: dnsmasq listens there on
         # every target, while 127.0.0.1 is not bound on targets with several
@@ -433,7 +433,7 @@
     # --- packages ----------------------------------------------------------
     # The repository mirrors can briefly return stale indexes after the
     # resolver was rewritten; retry before failing the run.
-    - name: "update apk db"
+    - name: "04/34 {{ l_playbookname }} - update apk db"
       ansible.builtin.raw: "apk update"
       register: "apk_update_result"
       until: "apk_update_result.rc == 0"
@@ -441,22 +441,22 @@
       delay: 5
       changed_when: false
 
-    - name: "upgrade packages"
+    - name: "05/34 {{ l_playbookname }} - upgrade packages"
       ansible.builtin.raw: "apk upgrade"
       changed_when: false
 
-    - name: "check installed packages"
+    - name: "06/34 {{ l_playbookname }} - check installed packages"
       ansible.builtin.raw: "apk info"
       register: "installed_packages"
       changed_when: false
 
-    - name: "install packages if needed"
+    - name: "07/34 {{ l_playbookname }} - install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: "item not in installed_packages.stdout"
 
     # --- static files and keys ---------------------------------------------
-    - name: "generate ssh-keys if not exist"
+    - name: "08/34 {{ l_playbookname }} - generate ssh-keys if not exist"
       ansible.builtin.raw: |
         mkdir -p /root/.ssh
         chmod 700 /root/.ssh
@@ -466,7 +466,7 @@
 
     # The public key of the master is read on the ansible controller: the
     # master can only push to this host once this key is trusted here.
-    - name: "read the master ssh public key"
+    - name: "09/34 {{ l_playbookname }} - read the master ssh public key"
       ansible.builtin.command:
         argv:
           - "ssh"
@@ -485,7 +485,7 @@
       failed_when: false
       when: "ssh_trust_master | length > 0"
 
-    - name: "check the master ssh public key"
+    - name: "10/34 {{ l_playbookname }} - check the master ssh public key"
       ansible.builtin.assert:
         that:
           - "master_ssh_pubkey.rc == 0"
@@ -494,7 +494,7 @@
         quiet: true
       when: "ssh_trust_master | length > 0"
 
-    - name: "trust the master ssh key"
+    - name: "11/34 {{ l_playbookname }} - trust the master ssh key"
       ansible.builtin.raw: |
         keyline="{{ master_ssh_pubkey.stdout | trim }}"
         mkdir -p /etc/dropbear
@@ -511,7 +511,7 @@
       changed_when: "ssh_trust_result.stdout | trim == 'changed'"
       when: "ssh_trust_master | length > 0"
 
-    - name: "verify the master ssh key"
+    - name: "12/34 {{ l_playbookname }} - verify the master ssh key"
       ansible.builtin.raw: |
         blob=$(printf '%s\n' "{{ master_ssh_pubkey.stdout | trim }}" | cut -d' ' -f2)
         if ! grep -qF "$blob" /etc/dropbear/authorized_keys
@@ -523,7 +523,7 @@
       changed_when: false
       when: "ssh_trust_master | length > 0"
 
-    - name: "write /root/.vimrc"
+    - name: "13/34 {{ l_playbookname }} - write /root/.vimrc"
       ansible.builtin.raw: |
         cat << 'EOF' > /root/.vimrc
         set mouse=
@@ -531,7 +531,7 @@
         EOF
       changed_when: false
 
-    - name: "use local upstream dns"
+    - name: "14/34 {{ l_playbookname }} - use local upstream dns"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.lan
         nameserver {{ upstream_dns }}
@@ -544,7 +544,7 @@
     # so every router ends up with the same content. Only replace the file
     # when it actually differs, because a running dbus-daemon must be
     # restarted afterwards for the new policy to take effect.
-    - name: "write /etc/dbus-1/system.d/avahi-dbus.conf"
+    - name: "15/34 {{ l_playbookname }} - write /etc/dbus-1/system.d/avahi-dbus.conf"
       ansible.builtin.raw: |
         mkdir -p /etc/dbus-1/system.d
         cat << 'EOF' > /tmp/avahi-dbus.conf.new
@@ -595,7 +595,7 @@
       # "unchanged"
       changed_when: "avahi_dbus_policy_result.stdout | default('') | trim == 'changed'"
 
-    - name: "restart dbus and avahi-daemon when the policy file changed"
+    - name: "16/34 {{ l_playbookname }} - restart dbus and avahi-daemon when the policy file changed"
       ansible.builtin.raw: |
         # dbus only reads its policy files at startup, so a running instance
         # must be restarted for the new avahi policy to take effect
@@ -625,7 +625,7 @@
     # records are not filtered by avahi and still cross the bridges, which is
     # what keeps the reflected answers resolvable. disable-publishing stops
     # the routers from announcing their own names; DNS resolves those.
-    - name: "write /etc/avahi/avahi-daemon.conf"
+    - name: "17/34 {{ l_playbookname }} - write /etc/avahi/avahi-daemon.conf"
       ansible.builtin.raw: |
         mkdir -p /etc/avahi
         cat << 'EOF' > /tmp/avahi-daemon.conf.new
@@ -649,13 +649,13 @@
       register: "avahi_conf_result"
       changed_when: "avahi_conf_result.stdout | default('') | trim == 'changed'"
 
-    - name: "restart avahi-daemon when the config changed"
+    - name: "18/34 {{ l_playbookname }} - restart avahi-daemon when the config changed"
       ansible.builtin.raw: |
         /etc/init.d/avahi-daemon enable
         /etc/init.d/avahi-daemon restart
       when: "avahi_conf_result.changed"
 
-    - name: "write /etc/sysupgrade.conf"
+    - name: "19/34 {{ l_playbookname }} - write /etc/sysupgrade.conf"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/sysupgrade.conf
         ## This file contains files and directories that should
@@ -678,7 +678,7 @@
         EOF
       changed_when: false
 
-    - name: "write firewall port-forward helper script"
+    - name: "20/34 {{ l_playbookname }} - write firewall port-forward helper script"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh
@@ -737,13 +737,13 @@
 
     # Only ipq40xx exposes the threaded sysfs knob. The VM and other targets
     # must not receive a hardware-specific init script.
-    - name: "detect ipqess napi support"
+    - name: "21/34 {{ l_playbookname }} - detect ipqess napi support"
       ansible.builtin.raw: |
         [ -w /sys/class/net/eth0/threaded ] && echo yes || echo no
       register: "ipqess_supported"
       changed_when: false
 
-    - name: "write ipqess napi init script"
+    - name: "22/34 {{ l_playbookname }} - write ipqess napi init script"
       when: "ipqess_supported.stdout | trim == 'yes'"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/init.d/ipqess-napi
@@ -773,14 +773,14 @@
         chmod 755 /etc/init.d/ipqess-napi
       changed_when: false
 
-    - name: "enable ipqess napi init script"
+    - name: "23/34 {{ l_playbookname }} - enable ipqess napi init script"
       when: "ipqess_supported.stdout | trim == 'yes'"
       ansible.builtin.raw: |
         [ -e /etc/rc.d/S99ipqess-napi ] || { /etc/init.d/ipqess-napi enable && echo changed; }
       register: "ipqess_napi_enable_result"
       changed_when: "'changed' in ipqess_napi_enable_result.stdout"
 
-    - name: "disable threaded napi on the ethernet cpu port"
+    - name: "24/34 {{ l_playbookname }} - disable threaded napi on the ethernet cpu port"
       when: "ipqess_supported.stdout | trim == 'yes'"
       ansible.builtin.raw: "/etc/init.d/ipqess-napi start"
       changed_when: false
@@ -794,7 +794,7 @@
     # Legacy configs may still carry ula_prefix, which makes netifd derive
     # an extra <prefix>::1/64 per interface and collides across routers.
     # Explicit ip6addr lists are used instead; drop the option idempotently.
-    - name: "drop legacy ula_prefix options"
+    - name: "25/34 {{ l_playbookname }} - drop legacy ula_prefix options"
       ansible.builtin.raw: |
         if uci show network 2>/dev/null | grep -q "ula_prefix"
         then
@@ -810,13 +810,13 @@
       # the substring "changed" and would always test true otherwise
       changed_when: "ula_cleanup_result.stdout | trim == 'changed'"
 
-    - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
+    - name: "26/34 INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
       ansible.builtin.include_tasks: "uci-validate.yml"
 
     # Older revisions appended the loopback address even though the zone
     # instances cannot bind it. The setter below only adds values, so the
     # stale entry needs an explicit removal.
-    - name: "drop a stale loopback listen address"
+    - name: "27/34 {{ l_playbookname }} - drop a stale loopback listen address"
       ansible.builtin.raw: |
         if uci -q get dhcp.lan_dnsmasq.listen_address | grep -qFx '127.0.0.1'
         then
@@ -828,7 +828,7 @@
       register: "listen_cleanup_result"
       changed_when: "listen_cleanup_result.stdout | trim == 'changed'"
 
-    - name: "set uci values if needed"
+    - name: "28/34 {{ l_playbookname }} - set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -852,13 +852,13 @@
       register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
-    - name: "remember UCI changes including the listen-address cleanup"
+    - name: "29/34 {{ l_playbookname }} - remember UCI changes including the listen-address cleanup"
       ansible.builtin.set_fact:
         uci_changed: "{{ uci_set_result.changed or listen_cleanup_result.changed }}"
 
-    - name: "apply changes"
+    - name: "30/34 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit enable and restart"
+        - name: "31/34 {{ l_playbookname }} - commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -881,7 +881,7 @@
     # brief LAN bridge flap (1-3 s) survives inside the SSH session, so no
     # background process is needed. Verify afterwards that both addresses
     # are actually up, otherwise fail loudly instead of reporting success.
-    - name: "re-apply the LAN interface when its addressing changed"
+    - name: "32/34 {{ l_playbookname }} - re-apply the LAN interface when its addressing changed"
       ansible.builtin.raw: |
         v4_ok=1
         v6_ok=1
@@ -909,7 +909,7 @@
 
     # Only a router that already ran a resolver keeps one: a slave access
     # point must not start a second DHCP/DNS server on the same segment.
-    - name: "enable and restart the local resolver"
+    - name: "33/34 {{ l_playbookname }} - enable and restart the local resolver"
       ansible.builtin.raw: "{{ item }}"
       loop:
         - "/etc/init.d/dnsmasq enable"
@@ -921,5 +921,5 @@
         - "resolver_role.stdout | trim == 'resolver'"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "34/34 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

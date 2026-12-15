@@ -88,12 +88,12 @@
       - "ai_apikey"
 
   pre_tasks:
-    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "01/19 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
-    - name: "Create /symbios/services/paperless dir"
+    - name: "02/19 {{ l_playbookname }} - Create /symbios/services/paperless dir"
       ansible.builtin.file:
         path: "/symbios/services/paperless"
         owner: "root"
@@ -101,7 +101,7 @@
         state: "directory"
         mode: 0550
 
-    - name: "/symbios/services/paperless/genpw.sh (generate Random PW for Nextcloud and DB)"
+    - name: "03/19 {{ l_playbookname }} - /symbios/services/paperless/genpw.sh (generate Random PW for Nextcloud and DB)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/paperless/genpw.sh"
         create: true
@@ -123,26 +123,26 @@
         validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
-    - name: "/symbios/services/paperless/genpw.sh shebang"
+    - name: "04/19 {{ l_playbookname }} - /symbios/services/paperless/genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/paperless/genpw.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
-    - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
+    - name: "05/19 INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.include_tasks: "../shared-tasks/genpw-run.yml"
       vars:
         service_name: "paperless"
         genpw_creates: "/symbios/services/paperless/docker-compose.env"
 
-    - name: "Generate OIDC client secret for Paperless"
+    - name: "06/19 {{ l_playbookname }} - Generate OIDC client secret for Paperless"
       ansible.builtin.shell: "/symbios/base-services/authelia/gen-oidc-client-secret.sh /symbios/services/paperless"
       args:
         chdir: "/symbios/services/paperless"
       changed_when: false
       failed_when: false
 
-    - name: "/symbios/services/paperless/docker-compose.yml Container Configuration"
+    - name: "07/19 {{ l_playbookname }} - /symbios/services/paperless/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/paperless/docker-compose.yml"
         create: true
@@ -250,13 +250,13 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart paperless"
 
-    - name: "Start paperless"
+    - name: "08/19 {{ l_playbookname }} - Start paperless"
       ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "/symbios/services/paperless"
       changed_when: false
 
-    - name: "Ensure the media archive and consume directories exist"
+    - name: "09/19 {{ l_playbookname }} - Ensure the media archive and consume directories exist"
       ansible.builtin.file:
         path: "{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -267,31 +267,31 @@
         - { path: "{{ paperless_media_path }}", owner: root, mode: '2750' }
         - { path: "{{ paperless_consume_path }}", owner: "{{ paperless_uid }}", mode: '2770' }
 
-    - name: "Grant the paperless user write access on the shared archive (group stays read-only)"
+    - name: "10/19 {{ l_playbookname }} - Grant the paperless user write access on the shared archive (group stays read-only)"
       ansible.builtin.shell: setfacl -m u:{{ paperless_uid }}:rwx "{{ paperless_media_path }}" && setfacl -d -m u:{{ paperless_uid }}:rwx "{{ paperless_media_path }}"
       changed_when: false
       failed_when: false
 
-    - name: "Grant the paperless user read access on the consume dir (uploads land group-only)"
+    - name: "11/19 {{ l_playbookname }} - Grant the paperless user read access on the consume dir (uploads land group-only)"
       ansible.builtin.shell: setfacl -m u:{{ paperless_uid }}:rx "{{ paperless_consume_path }}" && setfacl -d -m u:{{ paperless_uid }}:rx "{{ paperless_consume_path }}"
       changed_when: false
       failed_when: false
 
-    - name: "Give paperless permissions for consume dir"
+    - name: "12/19 {{ l_playbookname }} - Give paperless permissions for consume dir"
       ansible.builtin.file:
         path: "{{ paperless_consume_path }}"
         owner: "{{ paperless_uid }}"
         group: "{{ media_gid | default(31000) }}"
         mode: 2770
 
-    - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for paperless"
+    - name: "13/19 INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for paperless"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
         - "traefik-route"
       vars:
         traefik_backend_url: "http://paperless:8000"
 
-    - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (paperless-users / paperless-admins)"
+    - name: "14/19 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (paperless-users / paperless-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     # Redirect URI must match the django-allauth callback path; the old
@@ -301,7 +301,7 @@
     # Since Authelia v4.39 the ID token only carries spec-required claims;
     # allauth reads the user from it, so the id_token policy restores
     # email/preferred_username/name (same as matrix/forgejo).
-    - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for paperless"
+    - name: "15/19 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for paperless"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Paperless"
@@ -310,7 +310,7 @@
           - "https://paperless.{{ base_domain }}/accounts/oidc/authelia/login/callback/"
         oidc_token_endpoint_auth_method: "client_secret_basic"
 
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for paperless group restriction"
+    - name: "16/19 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for paperless group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
@@ -324,7 +324,7 @@
         authelia_bypass_resources:
           - '^/api/'
 
-    - name: "Deploy LDAP group-change hook (immediate admin sync on membership changes)"
+    - name: "17/19 {{ l_playbookname }} - Deploy LDAP group-change hook (immediate admin sync on membership changes)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/paperless-admin-sync.hook"
         content: |
@@ -341,10 +341,10 @@
         group: "root"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "18/19 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "19/19 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

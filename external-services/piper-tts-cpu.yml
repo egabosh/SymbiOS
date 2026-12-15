@@ -28,7 +28,7 @@
     PIP_CACHE_DIR: "/opt/.pip-cache"
 
   tasks:
-    - name: "System packages"
+    - name: "01/10 {{ l_playbookname }} - System packages"
       ansible.builtin.apt:
         name:
           - "python3"
@@ -37,7 +37,7 @@
           - "libsndfile1"
         state: "present"
 
-    - name: "TTS directories"
+    - name: "02/10 {{ l_playbookname }} - TTS directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -47,12 +47,12 @@
         - "{{ tts_home }}"
         - "{{ tts_home }}/voices"
 
-    - name: "Virtual env"
+    - name: "03/10 {{ l_playbookname }} - Virtual env"
       ansible.builtin.command:
         cmd: "python3 -m venv {{ tts_venv }}"
         creates: "{{ tts_venv }}/bin/python"
 
-    - name: "Piper-TTS installieren"
+    - name: "04/10 {{ l_playbookname }} - Piper-TTS installieren"
       ansible.builtin.pip:
         name:
           - "piper-tts"
@@ -62,7 +62,7 @@
         state: "latest"
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
-    - name: "Ramona voice (ONNX)"
+    - name: "05/10 {{ l_playbookname }} - Ramona voice (ONNX)"
       ansible.builtin.get_url:
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx"
@@ -70,7 +70,7 @@
         force: false
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
-    - name: "Ramona voice (Config)"
+    - name: "06/10 {{ l_playbookname }} - Ramona voice (Config)"
       ansible.builtin.get_url:
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx.json?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx.json"
@@ -78,7 +78,7 @@
         force: false
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
-    - name: "Proxy script"
+    - name: "07/10 {{ l_playbookname }} - Proxy script"
       ansible.builtin.copy:
         dest: "{{ tts_home }}/tts_openai_proxy.py"
         owner: "root"
@@ -170,7 +170,7 @@
               HTTPServer(('0.0.0.0', PORT), TTSHandler).serve_forever()
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
-    - name: "systemd service"
+    - name: "08/10 {{ l_playbookname }} - systemd service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/tts-proxy.service"
         content: |
@@ -195,14 +195,14 @@
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
 
-    - name: "Enable & start service"
+    - name: "09/10 {{ l_playbookname }} - Enable & start service"
       ansible.builtin.systemd:
         name: "tts-proxy"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: "UFW allow TTS port"
+    - name: "10/10 {{ l_playbookname }} - UFW allow TTS port"
       community.general.ufw:
         rule: "allow"
         port: "{{ tts_port }}"

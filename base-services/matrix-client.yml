@@ -61,15 +61,15 @@
       - "matrix_token"
 
   pre_tasks:
-    - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "01/26 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
-    - name: "Resolve matrix client state"
+    - name: "02/26 {{ l_playbookname }} - Resolve matrix client state"
       ansible.builtin.set_fact:
         matrix_client_active: "{{ notify_matrix_enabled | default(false) | bool and matrix_homeserver | default('') | length > 0 and matrix_user | default('') | length > 0 and matrix_room | default('') | length > 0 and (matrix_password | default('') | length > 0 or matrix_token | default('') | length > 0) }}"
 
-    - name: "Fail on incomplete matrix notify config"
+    - name: "03/26 {{ l_playbookname }} - Fail on incomplete matrix notify config"
       ansible.builtin.fail:
         msg: >-
           Matrix notifications are enabled but incomplete. Required in
@@ -79,7 +79,7 @@
       when: "notify_matrix_enabled | default(false) | bool and not matrix_client_active | bool"
 
     # --- Stack layout ---
-    - name: "Create matrix-client dir"
+    - name: "04/26 {{ l_playbookname }} - Create matrix-client dir"
       ansible.builtin.file:
         path: "{{ matrix_client_dir }}"
         owner: "root"
@@ -88,7 +88,7 @@
         mode: 0750
       when: "matrix_client_active | bool"
 
-    - name: "Create commander store dir"
+    - name: "05/26 {{ l_playbookname }} - Create commander store dir"
       ansible.builtin.file:
         path: "{{ matrix_client_dir }}/matrix-commander-data-notify"
         owner: "root"
@@ -97,7 +97,7 @@
         mode: 0700
       when: "matrix_client_active | bool"
 
-    - name: "Deploy pipes_runner.py (E2EE FIFO sender daemon)"
+    - name: "06/26 {{ l_playbookname }} - Deploy pipes_runner.py (E2EE FIFO sender daemon)"
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/pipes_runner.py"
         dest: "{{ matrix_client_dir }}/pipes_runner.py"
@@ -106,7 +106,7 @@
         mode: 0644
       when: "matrix_client_active | bool"
 
-    - name: "Write pipes.json (single notify room)"
+    - name: "07/26 {{ l_playbookname }} - Write pipes.json (single notify room)"
       ansible.builtin.copy:
         dest: "{{ matrix_client_dir }}/pipes.json"
         owner: "root"
@@ -116,7 +116,7 @@
           {"rooms": [{"name": "notify", "alias": "{{ matrix_room }}", "data": "/data/notify", "fifo": "/fifos/matrix-room-notify.fifo", "forward_history": true}]}
       when: "matrix_client_active | bool"
 
-    - name: "Write docker-compose.yml (persistent pipes-runner daemon)"
+    - name: "08/26 {{ l_playbookname }} - Write docker-compose.yml (persistent pipes-runner daemon)"
       ansible.builtin.copy:
         dest: "{{ matrix_client_dir }}/docker-compose.yml"
         owner: "root"
@@ -141,13 +141,13 @@
     # The FIFO carries notifications from symbios-notify.sh (which may run
     # as an unprivileged user via the postfix root alias) to the daemon
     # running as root: owner read/write, others write-only, no read access.
-    - name: "Create notify FIFO"
+    - name: "09/26 {{ l_playbookname }} - Create notify FIFO"
       ansible.builtin.shell: "mkfifo {{ matrix_client_fifo }}"
       args:
         creates: "{{ matrix_client_fifo }}"
       when: "matrix_client_active | bool"
 
-    - name: "Set notify FIFO permissions"
+    - name: "10/26 {{ l_playbookname }} - Set notify FIFO permissions"
       ansible.builtin.file:
         path: "{{ matrix_client_fifo }}"
         owner: "root"
@@ -156,14 +156,14 @@
       when: "matrix_client_active | bool"
 
     # --- Sender identity (device + access token for API calls) ---
-    - name: "Login commander device (creates credentials.json + olm store)"
+    - name: "11/26 {{ l_playbookname }} - Login commander device (creates credentials.json + olm store)"
       ansible.builtin.shell: "docker run --rm -v {{ matrix_client_dir }}/matrix-commander-data-notify:/data:rw {{ matrix_client_image }} --login password --homeserver {{ matrix_homeserver }} --user-login {{ matrix_user }} --password {{ matrix_password }} --device {{ matrix_client_device }} --room-default {{ matrix_room }}"
       args:
         creates: "{{ matrix_client_dir }}/matrix-commander-data-notify/credentials.json"
       when: "matrix_client_active | bool and matrix_password | default('') | length > 0"
       no_log: true
 
-    - name: "Store configured access token for API calls"
+    - name: "12/26 {{ l_playbookname }} - Store configured access token for API calls"
       ansible.builtin.copy:
         dest: "{{ matrix_client_dir }}/.sender_token"
         owner: "root"
@@ -173,7 +173,7 @@
       when: "matrix_client_active | bool and matrix_token | default('') | length > 0"
       no_log: true
 
-    - name: "Login via API to obtain access token (password mode)"
+    - name: "13/26 {{ l_playbookname }} - Login via API to obtain access token (password mode)"
       ansible.builtin.shell: |
         set -o pipefail
         if [ -s "{{ matrix_client_dir }}/.sender_token" ] && curl -s --max-time 15 "{{ matrix_homeserver }}/_matrix/client/v3/account/whoami" --header "Authorization: Bearer $(cat {{ matrix_client_dir }}/.sender_token)" | grep -q '"user_id"'; then
@@ -193,19 +193,19 @@
     # actually be delivered. Hard failures stay visible in the .check and in
     # the daemon log; the reliable path is the manual setup documented on
     # the WebUI matrix page (create encrypted room, invite sender).
-    - name: "Join notify room (best effort)"
+    - name: "14/26 {{ l_playbookname }} - Join notify room (best effort)"
       ansible.builtin.shell: "docker run --rm -v {{ matrix_client_dir }}/matrix-commander-data-notify:/data:rw {{ matrix_client_image }} --room-join {{ matrix_room }} --log-level ERROR ERROR"
       register: "matrix_client_join"
       failed_when: false
       changed_when: false
       when: "matrix_client_active | bool"
 
-    - name: "Note when room join failed"
+    - name: "15/26 {{ l_playbookname }} - Note when room join failed"
       ansible.builtin.debug:
         msg: "Could not join {{ matrix_room }} automatically ({{ matrix_client_join.stderr | default('see daemon log') }}). Create an encrypted room, invite {{ matrix_user }} and verify its device, then re-run this playbook."
       when: "matrix_client_active | bool and matrix_client_join.rc | default(0) != 0"
 
-    - name: "Enable room encryption (best effort, no-op when already set)"
+    - name: "16/26 {{ l_playbookname }} - Enable room encryption (best effort, no-op when already set)"
       ansible.builtin.shell: |
         ROOM="{{ matrix_room }}"
         TOKEN="$(cat {{ matrix_client_dir }}/.sender_token)"
@@ -224,14 +224,14 @@
       no_log: true
       when: "matrix_client_active | bool"
 
-    - name: "Start matrix-notify daemon"
+    - name: "17/26 {{ l_playbookname }} - Start matrix-notify daemon"
       ansible.builtin.shell: docker compose -p matrix-notify -f {{ matrix_client_dir }}/docker-compose.yml up -d
       args:
         chdir: "{{ matrix_client_dir }}"
       when: "matrix_client_active | bool"
 
     # --- E2EE watchdogs (moved from services/matrix.yml, retargeted) ---
-    - name: "/usr/local/sbin/fix-matrix-ignored-devices.sh (ignored-device watchdog)"
+    - name: "18/26 {{ l_playbookname }} - /usr/local/sbin/fix-matrix-ignored-devices.sh (ignored-device watchdog)"
       ansible.builtin.template:
         src: "{{ playbook_dir }}/fix-matrix-ignored-devices.sh.j2"
         dest: "/usr/local/sbin/fix-matrix-ignored-devices.sh"
@@ -242,7 +242,7 @@
         backup: true
       when: "matrix_client_active | bool"
 
-    - name: "/usr/local/sbin/matrix-device-health.sh (E2EE deleted-device watchdog)"
+    - name: "19/26 {{ l_playbookname }} - /usr/local/sbin/matrix-device-health.sh (E2EE deleted-device watchdog)"
       ansible.builtin.template:
         src: "{{ playbook_dir }}/matrix-device-health.sh.j2"
         dest: "/usr/local/sbin/matrix-device-health.sh"
@@ -257,7 +257,7 @@
     # matrix_client_dir (/symbios). Guard the mount as well as the executable
     # so an early cron tick before the LUKS unlock stays quiet instead of
     # creating files on the bare mountpoint (same pattern as basics.yml jobs).
-    - name: "Cron fix ignored matrix-commander devices daily"
+    - name: "20/26 {{ l_playbookname }} - Cron fix ignored matrix-commander devices daily"
       ansible.builtin.cron:
         name: "Fix ignored matrix-commander devices"
         minute: "30"
@@ -265,7 +265,7 @@
         job: '[ -x "/usr/local/sbin/fix-matrix-ignored-devices.sh" ] && mountpoint -q "{{ data_root }}" && /usr/local/sbin/fix-matrix-ignored-devices.sh >>{{ matrix_client_dir }}/fix-ignored-devices.log 2>&1'
       when: "matrix_client_active | bool"
 
-    - name: "Cron matrix-device-health daily (unmark stale deleted E2EE devices)"
+    - name: "21/26 {{ l_playbookname }} - Cron matrix-device-health daily (unmark stale deleted E2EE devices)"
       ansible.builtin.cron:
         name: "Matrix device health"
         minute: "15"
@@ -274,7 +274,7 @@
       when: "matrix_client_active | bool"
 
     # --- Healthcheck: daemon running, FIFO present, sender joined ---
-    - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
+    - name: "22/26 {{ l_playbookname }} - {{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
         create: true
@@ -330,26 +330,26 @@
       when: "matrix_client_active | bool"
 
     # --- Teardown when matrix notifications are disabled ---
-    - name: "Stop matrix-notify daemon (notifications disabled)"
+    - name: "23/26 {{ l_playbookname }} - Stop matrix-notify daemon (notifications disabled)"
       ansible.builtin.shell: docker compose -p matrix-notify -f {{ matrix_client_dir }}/docker-compose.yml down
       args:
         chdir: "{{ matrix_client_dir }}"
       failed_when: false
       when: "not matrix_client_active | bool"
 
-    - name: "Remove notify FIFO (notifications disabled)"
+    - name: "24/26 {{ l_playbookname }} - Remove notify FIFO (notifications disabled)"
       ansible.builtin.file:
         path: "{{ matrix_client_fifo }}"
         state: "absent"
       when: "not matrix_client_active | bool"
 
-    - name: "Remove matrix-client healthcheck (notifications disabled)"
+    - name: "25/26 {{ l_playbookname }} - Remove matrix-client healthcheck (notifications disabled)"
       ansible.builtin.file:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
         state: "absent"
       when: "not matrix_client_active | bool"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "26/26 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "matrix-client"

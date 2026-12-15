@@ -40,7 +40,7 @@
       - { key: "system.@system[0].log_size", value: "0" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/04 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "logserver is defined and (logserver | string | length) > 0"
@@ -48,9 +48,9 @@
         quiet: true
 
   tasks:
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "02/04 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "commit enable and restart"
+    - name: "03/04 {{ l_playbookname }} - commit enable and restart"
       ansible.builtin.raw: "{{ item }}"
       loop:
         - "uci commit"
@@ -61,5 +61,5 @@
       when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "04/04 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

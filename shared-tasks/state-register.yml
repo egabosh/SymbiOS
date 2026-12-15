@@ -4,6 +4,6 @@
 # Optional vars: state_playbook (full path, default: services/<name>.yml).
 #   Base playbooks pass state_playbook: "base-services/<name>.yml".
 
-- name: "Register playbook as installed"
+- name: "01/01 SHARED state-register.yml {{ l_playbookname }} - Register playbook as installed"
   ansible.builtin.command: "{{ git_root }}/scripts/symbios-state.sh set {{ state_playbook | default('services/' + service_name + '.yml') }}"
   changed_when: false

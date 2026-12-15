@@ -53,7 +53,7 @@
       - { key: "network.lan.dns", value: "{{ dns }}" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/06 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "dns is defined and (dns | string | length) > 0"
@@ -64,11 +64,11 @@
 
   tasks:
 
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "02/06 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "apply changes"
+    - name: "03/06 {{ l_playbookname }} - apply changes"
       block:
-        - name: "commit and reload network"
+        - name: "04/06 {{ l_playbookname }} - commit and reload network"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -81,7 +81,7 @@
         # OpenWrt's multi-instance init script tears named instances down
         # asynchronously after a network reload. Give procd time to settle,
         # then stop again so the first pass already leaves no resolver behind.
-        - name: "stop and disable dnsmasq and odhcpd"
+        - name: "05/06 {{ l_playbookname }} - stop and disable dnsmasq and odhcpd"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq stop"
@@ -94,5 +94,5 @@
           changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "06/06 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"

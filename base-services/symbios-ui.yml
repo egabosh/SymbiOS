@@ -67,7 +67,7 @@
 
   tasks:
 
-    - name: Create required directories
+    - name: "01/49 {{ l_playbookname }} - Create required directories"
       ansible.builtin.file:
         path: "{{ docker_path }}/{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -81,7 +81,7 @@
         - { path: "config/.ssh", owner: "10000", group: "10000", mode: "0770" }
         - { path: "webui", owner: "10000", group: "10000", mode: "0770" }
 
-    - name: Create required systemd directories
+    - name: "02/49 {{ l_playbookname }} - Create required systemd directories"
       ansible.builtin.file:
         path: "{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -92,7 +92,7 @@
         - { path: "/etc/systemd/system/docker.service.d", owner: root, group: root, mode: "0755" }
         - { path: "/etc/systemd/system/containerd.service.d", owner: root, group: root, mode: "0755" }
 
-    - name: Dockerfile
+    - name: "03/49 {{ l_playbookname }} - Dockerfile"
       ansible.builtin.copy:
         src: "{{ git_root }}/webui/Dockerfile"
         dest: "{{ docker_path }}/Dockerfile"
@@ -101,7 +101,7 @@
         mode: 0440
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
-    - name: docker-compose.yml
+    - name: "04/49 {{ l_playbookname }} - docker-compose.yml"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
         create: true
@@ -154,7 +154,7 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
-    - name: Sync webui source
+    - name: "05/49 {{ l_playbookname }} - Sync webui source"
       ansible.builtin.copy:
         src: "{{ git_root }}/webui/"
         dest: "{{ docker_path }}/webui/"
@@ -167,12 +167,12 @@
         directory_mode: "0770"
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
-    - name: Set permissions
+    - name: "06/49 {{ l_playbookname }} - Set permissions"
       ansible.builtin.command:
         cmd: "find {{ docker_path }}/webui -type f -exec chmod o+r {} +"
       changed_when: false
 
-    - name: Create local WebUI vendor directories
+    - name: "07/49 {{ l_playbookname }} - Create local WebUI vendor directories"
       ansible.builtin.file:
         path: "{{ docker_path }}/webui/main/static/vendor/{{ item }}"
         state: directory
@@ -185,7 +185,7 @@
         - bootstrap-icons
         - bootstrap-icons/fonts
 
-    - name: Download pinned WebUI vendor assets
+    - name: "08/49 {{ l_playbookname }} - Download pinned WebUI vendor assets"
       ansible.builtin.get_url:
         url: "{{ item.url }}"
         dest: "{{ docker_path }}/webui/main/static/vendor/{{ item.path }}"
@@ -199,12 +199,12 @@
       loop: "{{ webui_vendor_assets }}"
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
-    - name: Generate SSH key for webui remote execution
+    - name: "09/49 {{ l_playbookname }} - Generate SSH key for webui remote execution"
       ansible.builtin.command:
         cmd: ssh-keygen -t ed25519 -f {{ base_services_root }}/symbios-ui/config/.ssh/id_symbios -N "" -C "symbios-base-webui"
         creates: "{{ base_services_root }}/symbios-ui/config/.ssh/id_symbios"
 
-    - name: Fix permissions on SSH key
+    - name: "10/49 {{ l_playbookname }} - Fix permissions on SSH key"
       # 0640 root:10000 is deliberate: the WebUI container runs as uid 10000
       # and reads this key itself (utils/ssh_exec.py, Paramiko - which ignores
       # file modes). Do not "fix" this to 0600 or the WebUI loses its exec
@@ -219,16 +219,16 @@
         - { path: id_symbios, mode: "640" }
         - { path: id_symbios.pub, mode: "644" }
 
-    - name: Read SSH public key
+    - name: "11/49 {{ l_playbookname }} - Read SSH public key"
       ansible.builtin.slurp:
         src: "{{ base_services_root }}/symbios-ui/config/.ssh/id_symbios.pub"
       register: symbios_ssh_pubkey_raw
 
-    - name: Set webserver SSH pubkey fact
+    - name: "12/49 {{ l_playbookname }} - Set webserver SSH pubkey fact"
       ansible.builtin.set_fact:
         symbios_ssh_pubkey: "{{ symbios_ssh_pubkey_raw.content | b64decode | trim }}"
 
-    - name: Add webui SSH key to root authorized_keys
+    - name: "13/49 {{ l_playbookname }} - Add webui SSH key to root authorized_keys"
       ansible.builtin.lineinfile:
         path: /root/.ssh/authorized_keys
         regexp: ".*symbios-base-webui$"
@@ -236,7 +236,7 @@
         mode: 0644
         create: true
 
-    - name: /etc/cron.d/container-index_local
+    - name: "14/49 {{ l_playbookname }} - /etc/cron.d/container-index_local"
       ansible.builtin.blockinfile:
         path: /etc/cron.d/container-index_local
         create: true
@@ -249,7 +249,7 @@
           * * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-container-index.sh ]] && symbios-container-index.sh >/dev/null 2>&1
         backup: true
 
-    - name: Create /usr/local/sbin/symbios-boot-unlock
+    - name: "15/49 {{ l_playbookname }} - Create /usr/local/sbin/symbios-boot-unlock"
       ansible.builtin.file:
         path: /usr/local/sbin/symbios-boot-unlock
         owner: root
@@ -257,7 +257,7 @@
         state: directory
         mode: 0755
 
-    - name: Install boot unlock Python server
+    - name: "16/49 {{ l_playbookname }} - Install boot unlock Python server"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-boot-unlock/unlock.py"
         dest: /usr/local/sbin/symbios-boot-unlock/unlock.py
@@ -265,7 +265,7 @@
         group: root
         mode: 0755
 
-    - name: Install boot unlock LUKS helper
+    - name: "17/49 {{ l_playbookname }} - Install boot unlock LUKS helper"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-boot-unlock/symbios-boot-unlock-luks.sh"
         dest: /usr/local/sbin/symbios-boot-unlock/symbios-boot-unlock-luks.sh
@@ -273,7 +273,7 @@
         group: root
         mode: 0755
 
-    - name: Create boot unlock static directories
+    - name: "18/49 {{ l_playbookname }} - Create boot unlock static directories"
       ansible.builtin.file:
         path: /usr/local/sbin/symbios-boot-unlock/static/{{ item }}
         state: directory
@@ -286,7 +286,7 @@
         - bootstrap-icons
         - bootstrap-icons/fonts
 
-    - name: Download local boot unlock assets
+    - name: "19/49 {{ l_playbookname }} - Download local boot unlock assets"
       # Needs to live on the rootfs: the unlock page runs before /symbios is
       # mounted and therefore cannot read the WebUI's static directory.
       ansible.builtin.get_url:
@@ -299,7 +299,7 @@
         force: false
       loop: "{{ webui_vendor_assets }}"
 
-    - name: Remove legacy rootfs copies (only boot helpers stay there)
+    - name: "20/49 {{ l_playbookname }} - Remove legacy rootfs copies (only boot helpers stay there)"
       ansible.builtin.file:
         path: "/usr/local/sbin/{{ item }}"
         state: absent
@@ -308,7 +308,7 @@
         - symbios-raid-md.sh
         - symbios-raid-btrfs.sh
 
-    - name: Install after-mount dispatcher (boot policy, rootfs)
+    - name: "21/49 {{ l_playbookname }} - Install after-mount dispatcher (boot policy, rootfs)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-after-mount.sh"
         dest: /usr/local/sbin/symbios-after-mount.sh
@@ -317,7 +317,7 @@
         mode: 0755
         validate: /bin/bash -n %s
 
-    - name: Create /etc/symbios boot config directory
+    - name: "22/49 {{ l_playbookname }} - Create /etc/symbios boot config directory"
       ansible.builtin.file:
         path: /etc/symbios
         owner: root
@@ -325,7 +325,7 @@
         mode: 0755
         state: directory
 
-    - name: Install boot mount helper (rootfs, runs before /symbios is mounted)
+    - name: "23/49 {{ l_playbookname }} - Install boot mount helper (rootfs, runs before /symbios is mounted)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-boot-mount.sh"
         dest: /usr/local/sbin/symbios-boot-mount.sh
@@ -336,7 +336,7 @@
 
     # Seed the manifest for existing installs. The disk setup scripts own it
     # from then on; a host without a labeled volume stays without an entry.
-    - name: Seed boot manifest for the data volume
+    - name: "24/49 {{ l_playbookname }} - Seed boot manifest for the data volume"
       ansible.builtin.shell:
         executable: /bin/bash
         cmd: |
@@ -360,7 +360,7 @@
       register: boot_manifest_data
       changed_when: "'mount-manifest-changed' in boot_manifest_data.stdout"
 
-    - name: Seed boot manifest for the media volume
+    - name: "25/49 {{ l_playbookname }} - Seed boot manifest for the media volume"
       ansible.builtin.shell:
         executable: /bin/bash
         cmd: |
@@ -387,20 +387,20 @@
       register: boot_manifest_media
       changed_when: "'mount-manifest-changed' in boot_manifest_media.stdout"
 
-    - name: Get current default target
+    - name: "26/49 {{ l_playbookname }} - Get current default target"
       ansible.builtin.command:
         cmd: systemctl get-default
       register: current_default_target
       changed_when: false
 
-    - name: Set default target to multi-user (text mode at boot)
+    - name: "27/49 {{ l_playbookname }} - Set default target to multi-user (text mode at boot)"
       ansible.builtin.command:
         cmd: systemctl set-default multi-user.target
       when: current_default_target.stdout != 'multi-user.target'
 
     # The socket must stay disabled too: any pre-mount `docker` call would
     # activate the daemon (socket activation) before /symbios is mounted.
-    - name: Disable docker and containerd boot start incl. socket activation (handled by symbios-after-mount.sh)
+    - name: "28/49 {{ l_playbookname }} - Disable docker and containerd boot start incl. socket activation (handled by symbios-after-mount.sh)"
       ansible.builtin.systemd:
         name: "{{ item }}"
         enabled: false
@@ -409,7 +409,7 @@
         - docker.socket
         - containerd.service
 
-    - name: Ensure rc.local has shebang
+    - name: "29/49 {{ l_playbookname }} - Ensure rc.local has shebang"
       ansible.builtin.lineinfile:
         path: /etc/rc.local
         regexp: '^#!/bin/bash'
@@ -418,18 +418,18 @@
         mode: 0755
         insertbefore: BOF
 
-    - name: Ensure rc.local ends with exit 0
+    - name: "30/49 {{ l_playbookname }} - Ensure rc.local ends with exit 0"
       ansible.builtin.lineinfile:
         path: /etc/rc.local
         regexp: '^exit 0'
         line: 'exit 0'
 
-    - name: Remove legacy data/media fstab entries (mounts are explicit by label now)
+    - name: "31/49 {{ l_playbookname }} - Remove legacy data/media fstab entries (mounts are explicit by label now)"
       ansible.builtin.shell: sed -i '\#.*[[:space:]]/symbios[[:space:]]#d' /etc/fstab && sed -i '\#.*[[:space:]]/symbios/media[[:space:]]#d' /etc/fstab
       changed_when: false
       failed_when: false
 
-    - name: Insert SymbiOS boot sequence before exit 0
+    - name: "32/49 {{ l_playbookname }} - Insert SymbiOS boot sequence before exit 0"
       ansible.builtin.blockinfile:
         path: /etc/rc.local
         insertbefore: 'exit 0'
@@ -459,7 +459,7 @@
             systemctl start lightdm
           fi
 
-    - name: Deploy rc-local systemd unit with Install section
+    - name: "33/49 {{ l_playbookname }} - Deploy rc-local systemd unit with Install section"
       ansible.builtin.copy:
         dest: /etc/systemd/system/rc-local.service
         owner: root
@@ -483,14 +483,14 @@
           [Install]
           WantedBy=multi-user.target
 
-    - name: Enable rc-local service
+    - name: "34/49 {{ l_playbookname }} - Enable rc-local service"
       ansible.builtin.systemd:
         name: rc-local
         enabled: true
         daemon_reload: true
         state: started
 
-    - name: Copy LE cert extraction script
+    - name: "35/49 {{ l_playbookname }} - Copy LE cert extraction script"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-boot-unlock/extract-le-cert.sh"
         dest: /usr/local/sbin/symbios-boot-unlock/extract-le-cert.sh
@@ -498,27 +498,27 @@
         group: root
         mode: 0755
 
-    - name: "Cron: extract LE cert for boot unlock (every 5min)"
+    - name: "36/49 {{ l_playbookname }} - Cron: extract LE cert for boot unlock (every 5min)"
       ansible.builtin.cron:
         name: "symbios-extract-le-cert"
         minute: "*/5"
         job: "/usr/local/sbin/symbios-boot-unlock/extract-le-cert.sh"
         user: root
 
-    - name: Inventory must be owned by the WebUI user so the UI can read/write it
+    - name: "37/49 {{ l_playbookname }} - Inventory must be owned by the WebUI user so the UI can read/write it"
       ansible.builtin.file:
         path: "{{ docker_path }}/config/inventory.yml"
         owner: "10000"
         group: "10000"
         mode: 0640
 
-    - name: Ensure symbios-ui container is running
+    - name: "38/49 {{ l_playbookname }} - Ensure symbios-ui container is running"
       ansible.builtin.shell: docker compose up -d
       args:
         chdir: "{{ docker_path }}"
       changed_when: false
 
-    - name: Install SymbiOS desktop icon
+    - name: "39/49 {{ l_playbookname }} - Install SymbiOS desktop icon"
       ansible.builtin.copy:
         src: "{{ git_root }}/webui/main/static/main/img/symbios.svg"
         dest: /usr/share/icons/hicolor/scalable/apps/symbios.svg
@@ -526,13 +526,13 @@
         group: root
         mode: 0644
 
-    - name: Update icon cache
+    - name: "40/49 {{ l_playbookname }} - Update icon cache"
       ansible.builtin.command:
         cmd: gtk-update-icon-cache -f -t /usr/share/icons/hicolor
       changed_when: false
       failed_when: false
 
-    - name: Install SymbiOS WebUI .desktop file (system-wide app menu)
+    - name: "41/49 {{ l_playbookname }} - Install SymbiOS WebUI .desktop file (system-wide app menu)"
       ansible.builtin.copy:
         dest: /usr/share/applications/symbios-webui.desktop
         owner: root
@@ -549,7 +549,7 @@
           Terminal=false
           Categories=Network;WebBrowser;
 
-    - name: Ensure /etc/skel/Desktop exists for new users
+    - name: "42/49 {{ l_playbookname }} - Ensure /etc/skel/Desktop exists for new users"
       ansible.builtin.file:
         path: /etc/skel/Desktop
         state: directory
@@ -557,7 +557,7 @@
         group: root
         mode: 0755
 
-    - name: SymbiOS WebUI .desktop file for new users (skel)
+    - name: "43/49 {{ l_playbookname }} - SymbiOS WebUI .desktop file for new users (skel)"
       ansible.builtin.copy:
         dest: /etc/skel/Desktop/symbios-webui.desktop
         owner: root
@@ -574,7 +574,7 @@
           Terminal=false
           Categories=Network;WebBrowser;
 
-    - name: Ensure symbios user Desktop directory exists
+    - name: "44/49 {{ l_playbookname }} - Ensure symbios user Desktop directory exists"
       ansible.builtin.file:
         path: /home/symbios/Desktop
         state: directory
@@ -583,7 +583,7 @@
         mode: 0755
       failed_when: false
 
-    - name: SymbiOS WebUI .desktop file for symbios user
+    - name: "45/49 {{ l_playbookname }} - SymbiOS WebUI .desktop file for symbios user"
       ansible.builtin.copy:
         dest: /home/symbios/Desktop/symbios-webui.desktop
         owner: "1000"
@@ -601,7 +601,7 @@
           Categories=Network;WebBrowser;
       failed_when: false
 
-    - name: Seed pinned SSH known_hosts for exec gateway
+    - name: "46/49 {{ l_playbookname }} - Seed pinned SSH known_hosts for exec gateway"
       # Pin the host key used by the WebUI's SSH exec path. The WebUI connects
       # to the symbios_base_services network gateway (192.168.41.1:33); we record the real
       # host key under that IP and localhost so the fingerprint policy can match.
@@ -611,19 +611,19 @@
         executable: /bin/bash
       changed_when: false
 
-    - name: symlink for SymbiOS -> SymbIOS to prevent typos
+    - name: "47/49 {{ l_playbookname }} - symlink for SymbiOS -> SymbIOS to prevent typos"
       ansible.builtin.file:
         src: /symbios/git/SymbiOS
         dest: /symbios/git/SymbIOS
         state: link
 
-    - name: symlink for SymbiOS -> symbios to prevent typos
+    - name: "48/49 {{ l_playbookname }} - symlink for SymbiOS -> symbios to prevent typos"
       ansible.builtin.file:
         src: /symbios/git/SymbiOS
         dest: /symbios/git/symbios
         state: link
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "49/49 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "symbios-ui"

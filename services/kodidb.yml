@@ -73,7 +73,7 @@
     service_domain: "kodidb.{{ base_domain }}"
   tasks:
 
-    - name: "Create /symbios/services/kodidb dir"
+    - name: "01/16 {{ l_playbookname }} - Create /symbios/services/kodidb dir"
       ansible.builtin.file:
         path: "/symbios/services/kodidb"
         owner: "root"
@@ -83,7 +83,7 @@
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml);
     # executable because it is also run standalone to fetch certificates
-    - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
+    - name: "02/16 INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
       ansible.builtin.include_tasks: "../shared-tasks/autoupdate.yml"
       vars:
         autoupdate_name: "kodidb-ssl"
@@ -182,7 +182,7 @@
           </advancedsettings>" >advancedsettings.xml
           fi
 
-    - name: "/symbios/services/kodidb/ssl.cnf (use ssl in mariadb)"
+    - name: "03/16 {{ l_playbookname }} - /symbios/services/kodidb/ssl.cnf (use ssl in mariadb)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/kodidb/ssl.cnf"
         create: true
@@ -197,7 +197,7 @@
           ssl-key=/etc/mysql/key.pem
         backup: true
 
-    - name: "/symbios/services/kodidb/docker-compose.yml Container Configuration"
+    - name: "04/16 {{ l_playbookname }} - /symbios/services/kodidb/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/kodidb/docker-compose.yml"
         create: true
@@ -254,12 +254,12 @@
     # dead backend and the authelia middleware do not affect renewal.
     # Resolve the mode for validation only; the ACME router stays open in
     # every mode so external MariaDB clients keep working.
-    - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for kodidb"
+    - name: "05/16 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for kodidb"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
-    - name: "/symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider"
+    - name: "06/16 {{ l_playbookname }} - /symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider"
       tags:
         - "traefik-route"
       ansible.builtin.blockinfile:
@@ -289,24 +289,24 @@
                     - url: "http://kodidb--ssl:80"
         backup: true
 
-    - name: "Get letsencrypt cert from traefik"
+    - name: "07/16 {{ l_playbookname }} - Get letsencrypt cert from traefik"
       ansible.builtin.shell: "{{ data_root }}/autoupdate.d/kodidb-ssl.update"
       args:
         chdir: "/symbios/services/kodidb"
         creates: "/symbios/services/kodidb/ssl/certificate.pem"
 
     # Create LDAP group for kodidb access control (forward-auth)
-    - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodidb access control"
+    - name: "08/16 INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodidb access control"
       ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
 
     # Write Authelia access_control for kodidb group restriction
-    - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodidb group restriction"
+    - name: "09/16 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodidb group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:kodidb"
 
-    - name: "{{ data_root }}/backup.d/kodidb-docker.backup"
+    - name: "10/16 {{ l_playbookname }} - {{ data_root }}/backup.d/kodidb-docker.backup"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/kodidb-docker.backup"
         create: true
@@ -346,20 +346,20 @@
     # port; they do not gate the container port itself, because Docker's DNAT
     # rules are evaluated before ufw-user-forward.
     # The delete is guarded because ufw fails on a rule that is already gone.
-    - name: "Check for the legacy unrestricted KodiDB rule"
+    - name: "11/16 {{ l_playbookname }} - Check for the legacy unrestricted KodiDB rule"
       ansible.builtin.shell: "ufw status | grep -qE '^3307/tcp +ALLOW +Anywhere *$'"
       register: "kodidb_legacy_ufw"
       changed_when: false
       failed_when: false
 
-    - name: "Remove the legacy unrestricted KodiDB rule"
+    - name: "12/16 {{ l_playbookname }} - Remove the legacy unrestricted KodiDB rule"
       ansible.builtin.command: "ufw --force delete allow 3307/tcp"
       when: "kodidb_legacy_ufw.rc == 0"
       changed_when: true
 
     # LAN and VPN/Tor-LAN (wg_lan, wg_tor) are RFC1918/ULA - the same private
     # range set the other host services use, never a public source.
-    - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow mysql/kodidb from LAN and Tor-LAN in the host firewall"
+    - name: "13/16 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow mysql/kodidb from LAN and Tor-LAN in the host firewall"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '3307'
@@ -371,13 +371,13 @@
         - fc00::/7
 
     # Docker-based healthcheck (MariaDB has no HTTP endpoint)
-    - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "14/16 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
 
-    - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure mariadb is running"
+    - name: "15/16 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure mariadb is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "16/16 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

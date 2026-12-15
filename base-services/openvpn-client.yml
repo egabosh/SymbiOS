@@ -57,7 +57,7 @@
     # differs (rc.local after mount, never systemd autostart before unlock).
     openvpn_conf_dir: "{{ base_services_root }}/openvpn"
   tasks:
-    - name: "Install openvpn"
+    - name: "01/23 {{ l_playbookname }} - Install openvpn"
       ansible.builtin.apt:
         name:
           - "openvpn"
@@ -65,7 +65,7 @@
         update_cache: true
       changed_when: true
 
-    - name: "Ensure /etc/openvpn exists"
+    - name: "02/23 {{ l_playbookname }} - Ensure /etc/openvpn exists"
       ansible.builtin.file:
         path: "/etc/openvpn"
         state: "directory"
@@ -73,11 +73,11 @@
         group: "root"
         mode: 0755
 
-    - name: "Normalize openvpn_clients to a list"
+    - name: "03/23 {{ l_playbookname }} - Normalize openvpn_clients to a list"
       ansible.builtin.set_fact:
         _openvpn_tunnels: "{{ (openvpn_clients | default({})).items() | list }}"
 
-    - name: "Create encrypted tunnel config directory (0700, on LUKS volume)"
+    - name: "04/23 {{ l_playbookname }} - Create encrypted tunnel config directory (0700, on LUKS volume)"
       ansible.builtin.file:
         path: "{{ openvpn_conf_dir }}"
         state: "directory"
@@ -85,7 +85,7 @@
         group: "root"
         mode: 0700
 
-    - name: "Deploy fetch helpers for fetch-mode tunnels (encrypted volume)"
+    - name: "05/23 {{ l_playbookname }} - Deploy fetch helpers for fetch-mode tunnels (encrypted volume)"
       ansible.builtin.copy:
         content: |
           #!/bin/bash
@@ -100,7 +100,7 @@
       when: "(item.1.mode | default('upload')) == 'fetch'"
       changed_when: true
 
-    - name: "Remove fetch helpers of upload-mode tunnels"
+    - name: "06/23 {{ l_playbookname }} - Remove fetch helpers of upload-mode tunnels"
       ansible.builtin.file:
         path: "{{ openvpn_conf_dir }}/fetch-{{ item.0 }}.sh"
         state: "absent"
@@ -108,7 +108,7 @@
       when: "(item.1.mode | default('upload')) != 'fetch'"
       changed_when: false
 
-    - name: "Run first fetch for fetch-mode tunnels without a config yet"
+    - name: "07/23 {{ l_playbookname }} - Run first fetch for fetch-mode tunnels without a config yet"
       ansible.builtin.shell: "{{ openvpn_conf_dir }}/fetch-{{ item.0 }}.sh"
       args:
         creates: "{{ openvpn_conf_dir }}/{{ item.0 }}.conf"
@@ -122,7 +122,7 @@
     # the config actually changed instead of on every tick, and starts it
     # again when an enabled tunnel is down. The executability guard keeps
     # the tick quiet before the data volume is mounted (boot policy).
-    - name: "Schedule config refresh for fetch-mode tunnels"
+    - name: "08/23 {{ l_playbookname }} - Schedule config refresh for fetch-mode tunnels"
       ansible.builtin.cron:
         name: "SymbiOS openvpn fetch {{ item.0 }}"
         minute: "{{ (item.1.cron | default('*/5 * * * *')).split(' ')[0] }}"
@@ -137,7 +137,7 @@
       when: "(item.1.mode | default('upload')) == 'fetch'"
       changed_when: false
 
-    - name: "Remove refresh cron of upload-mode tunnels"
+    - name: "09/23 {{ l_playbookname }} - Remove refresh cron of upload-mode tunnels"
       ansible.builtin.cron:
         name: "SymbiOS openvpn fetch {{ item.0 }}"
         state: "absent"
@@ -146,14 +146,14 @@
       when: "(item.1.mode | default('upload')) != 'fetch'"
       changed_when: false
 
-    - name: "Find orphan refresh crons of deleted tunnels"
+    - name: "10/23 {{ l_playbookname }} - Find orphan refresh crons of deleted tunnels"
       ansible.builtin.shell: |
         crontab -l 2>/dev/null | grep -oP 'SymbiOS openvpn fetch \K[\w-]+' | sort -u || true
       register: "_openvpn_crons"
       changed_when: false
       failed_when: false
 
-    - name: "Remove refresh crons of deleted tunnels"
+    - name: "11/23 {{ l_playbookname }} - Remove refresh crons of deleted tunnels"
       ansible.builtin.cron:
         name: "SymbiOS openvpn fetch {{ orphan }}"
         state: "absent"
@@ -163,7 +163,7 @@
         loop_var: "orphan"
       changed_when: false
 
-    - name: "Touch bind placeholders for known tunnels (empty, 0600)"
+    - name: "12/23 {{ l_playbookname }} - Touch bind placeholders for known tunnels (empty, 0600)"
       ansible.builtin.file:
         path: "/etc/openvpn/{{ item.0 }}.conf"
         state: "touch"
@@ -175,7 +175,7 @@
       loop: "{{ _openvpn_tunnels }}"
       changed_when: false
 
-    - name: "Remove stale placeholders (empty, unmounted, unknown tunnel)"
+    - name: "13/23 {{ l_playbookname }} - Remove stale placeholders (empty, unmounted, unknown tunnel)"
       ansible.builtin.shell: |
         g_known=" {{ (openvpn_clients | default({})).keys() | list | join(' ') }} "
         for f_conf in /etc/openvpn/*.conf
@@ -193,7 +193,7 @@
       changed_when: '"removed " in _openvpn_stale.stdout'
       failed_when: false
 
-    - name: "Bind tunnel configs from the encrypted volume (no fstab entry)"
+    - name: "14/23 {{ l_playbookname }} - Bind tunnel configs from the encrypted volume (no fstab entry)"
       ansible.builtin.shell: |
         if mountpoint -q "/etc/openvpn/{{ item.0 }}.conf" 2>/dev/null
         then
@@ -211,7 +211,7 @@
       changed_when: '"bound" in _openvpn_binds.stdout'
       failed_when: false
 
-    - name: "INCLUDE openvpn-ufw.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
+    - name: "15/23 INCLUDE openvpn-ufw.yml {{ l_playbookname }} - Allow tunnel ports on the tunnel interface"
       ansible.builtin.include_tasks: "../shared-tasks/openvpn-ufw.yml"
       loop: "{{ _openvpn_tunnels }}"
       loop_control:
@@ -229,14 +229,14 @@
     # after the mount (bind from the encrypted volume). Tunnels are managed
     # exclusively as openvpn@<name> instances from rc.local, so the catch-all
     # stays disabled (boot policy, AGENTS.md).
-    - name: "Disable legacy openvpn.service catch-all (tunnels start via rc.local)"
+    - name: "16/23 {{ l_playbookname }} - Disable legacy openvpn.service catch-all (tunnels start via rc.local)"
       ansible.builtin.systemd:
         name: "openvpn"
         enabled: false
         daemon_reload: true
       failed_when: false
 
-    - name: "Disable boot autostart for all tunnels (started via rc.local)"
+    - name: "17/23 {{ l_playbookname }} - Disable boot autostart for all tunnels (started via rc.local)"
       ansible.builtin.systemd:
         name: "openvpn@{{ item.0 }}"
         enabled: false
@@ -251,7 +251,7 @@
     # reboot, persistent enablement is removed here. Enumerated via the
     # wants-dir symlinks: list-unit-files does not list enabled template
     # instances on this systemd version.
-    - name: "Disable autostart of orphan tunnels (removed from inventory)"
+    - name: "18/23 {{ l_playbookname }} - Disable autostart of orphan tunnels (removed from inventory)"
       ansible.builtin.shell: |
         shopt -s nullglob
         g_known=" {{ (openvpn_clients | default({})).keys() | list | join(' ') }} "
@@ -269,7 +269,7 @@
       changed_when: '"disabled " in _openvpn_orphan_disable.stdout'
       failed_when: false
 
-    - name: "Start enabled tunnels now"
+    - name: "19/23 {{ l_playbookname }} - Start enabled tunnels now"
       ansible.builtin.systemd:
         name: "openvpn@{{ item.0 }}"
         state: "started"
@@ -278,7 +278,7 @@
       changed_when: true
       failed_when: false
 
-    - name: "Stop disabled tunnels now"
+    - name: "20/23 {{ l_playbookname }} - Stop disabled tunnels now"
       ansible.builtin.systemd:
         name: "openvpn@{{ item.0 }}"
         state: "stopped"
@@ -287,14 +287,14 @@
       changed_when: false
       failed_when: false
 
-    - name: "Build boot-start lines for enabled tunnels"
+    - name: "21/23 {{ l_playbookname }} - Build boot-start lines for enabled tunnels"
       ansible.builtin.set_fact:
         _openvpn_boot_starts: "{{ (_openvpn_boot_starts | default('')) + '  systemctl start \"openvpn@' + item.0 + '\" 2>/dev/null || true\n' }}"
       loop: "{{ _openvpn_tunnels }}"
       when: "(item.1.enabled | default(false) | bool)"
       changed_when: false
 
-    - name: "Start tunnels from rc.local after the data volume is mounted"
+    - name: "22/23 {{ l_playbookname }} - Start tunnels from rc.local after the data volume is mounted"
       ansible.builtin.blockinfile:
         path: "/etc/rc.local"
         create: true
@@ -316,7 +316,7 @@
             done
           {{ _openvpn_boot_starts | default('') }}fi
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "23/23 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "openvpn-client"

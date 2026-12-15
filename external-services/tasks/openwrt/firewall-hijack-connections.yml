@@ -64,7 +64,7 @@
       - { key: "firewall.redirect_hijack_{{ src }}_{{ redirect_name }}.dest_port", value: "{{ to_port }}" }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/10 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "state in ['present', 'absent']"
@@ -76,10 +76,10 @@
 
   tasks:
     # --- absent: remove the redirect ----------------------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the connection hijack"
+    - name: "02/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the connection hijack"
       when: "state == 'absent'"
       block:
-        - name: "Delete the redirect section"
+        - name: "03/10 {{ l_playbookname }} - Delete the redirect section"
           ansible.builtin.raw: |
             changed=0
             for s in $(uci -q show firewall | sed -n 's/^firewall\.\(redirect_hijack_[^.=]*\)=.*/\1/p')
@@ -102,11 +102,11 @@
           register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: "Reload the firewall"
+        - name: "04/10 {{ l_playbookname }} - Reload the firewall"
           ansible.builtin.raw: "/etc/init.d/firewall reload"
           when: "delete_result is changed"
 
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "05/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
@@ -114,14 +114,14 @@
               - "openwrt_firewall_hijack_connections.yml/{{ redirect_name }}"
 
     # --- present: create or update the redirect ------------------------------
-    - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Configure the connection hijack"
+    - name: "06/10 INCLUDE uci-set.yml {{ l_playbookname }} - Configure the connection hijack"
       when: "state != 'absent'"
       block:
-        - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+        - name: "07/10 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
           ansible.builtin.include_tasks: "uci-set.yml"
-        - name: "apply changes"
+        - name: "08/10 {{ l_playbookname }} - apply changes"
           block:
-            - name: "commit enable and restart"
+            - name: "09/10 {{ l_playbookname }} - commit enable and restart"
               ansible.builtin.raw: "{{ item }}"
               loop:
                 - "uci commit"
@@ -129,5 +129,5 @@
               when: "uci_changed"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "10/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"

@@ -73,7 +73,7 @@
       - { key: "dhcp.cname_{{ cname_norm | replace('.', '_') }}.target", value: "{{ target_norm }}." }
 
   pre_tasks:
-    - name: "Check required parameters"
+    - name: "01/10 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
         that:
           - "state in ['present', 'absent']"
@@ -87,10 +87,10 @@
 
   tasks:
     # --- absent: remove the record ------------------------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the DNS CNAME record"
+    - name: "02/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the DNS CNAME record"
       when: "state == 'absent'"
       block:
-        - name: "Delete the record section"
+        - name: "03/10 {{ l_playbookname }} - Delete the record section"
           ansible.builtin.raw: |
             # The section name derives from the original name, but a legacy
             # record may store a different spelling in .cname (underscores are
@@ -114,7 +114,7 @@
           register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: "Reload DNS"
+        - name: "04/10 {{ l_playbookname }} - Reload DNS"
           ansible.builtin.raw: "/etc/init.d/dnsmasq reload"
           when: "delete_result is changed"
 
@@ -122,17 +122,17 @@
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "05/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dns_cname.yml/' ~ cname_norm, 'openwrt_dns_cname.yml/' ~ (cname_norm | replace('_', '-')), 'openwrt_dns_cname.yml/' ~ (cname_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the record -------------------------------
-    - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the DNS CNAME record"
+    - name: "06/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the DNS CNAME record"
       when: "state != 'absent'"
       block:
-        - name: "Set the uci values if needed"
+        - name: "07/10 {{ l_playbookname }} - Set the uci values if needed"
           ansible.builtin.raw: |
             desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
             key=$(echo "{{ item.key }}" | sed 's/-/_/g' )
@@ -153,11 +153,11 @@
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: "Remember whether any uci value changed"
+        - name: "08/10 {{ l_playbookname }} - Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-        - name: "Apply the changes"
+        - name: "09/10 {{ l_playbookname }} - Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -165,5 +165,5 @@
           when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
-        - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+        - name: "10/10 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
           ansible.builtin.include_tasks: "../../_managed-state.yml"

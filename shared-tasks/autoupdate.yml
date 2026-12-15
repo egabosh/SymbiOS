@@ -20,7 +20,7 @@
 #     changed_when: autoupdate_result is changed
 #     notify: <handler>
 
-- name: "{{ data_root }}/autoupdate.d/{{ autoupdate_name | default(service_name) }}.update"
+- name: "01/01 SHARED autoupdate.yml {{ l_playbookname }} - {{ data_root }}/autoupdate.d/{{ autoupdate_name | default(service_name) }}.update"
   ansible.builtin.copy:
     dest: "{{ data_root }}/autoupdate.d/{{ autoupdate_name | default(service_name) }}.update"
     mode: "{{ autoupdate_mode | default('0400') }}"

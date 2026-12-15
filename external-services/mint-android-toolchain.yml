@@ -43,19 +43,19 @@
   tasks:
 
     # -- scratch dir used by get_url/unarchive below -------------------------
-    - name: "Ensure /opt/tmp exists"
+    - name: "01/23 {{ l_playbookname }} - Ensure /opt/tmp exists"
       ansible.builtin.file:
         path: "/opt/tmp"
         state: "directory"
         mode: 0755
 
     # -- base packages: JDK, unzip, zip ------------------------------------
-    - name: "Update apt cache"
+    - name: "02/23 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
-    - name: "Install base dependencies"
+    - name: "03/23 {{ l_playbookname }} - Install base dependencies"
       ansible.builtin.apt:
         name:
           - "{{ android_java_package }}"
@@ -67,25 +67,25 @@
     # -- JAVA_HOME resolution (after JDK install) ---------------------------
     # Derive the JDK home from the javac symlink so the value does not depend
     # on the distro layout beyond /usr/lib/jvm.
-    - name: "Resolve JAVA_HOME from the installed JDK"
+    - name: "04/23 {{ l_playbookname }} - Resolve JAVA_HOME from the installed JDK"
       ansible.builtin.shell: |
         set -e
         readlink -f "$(command -v javac)" | sed 's|/bin/javac$||'
       register: "android_java_home_raw"
       changed_when: false
 
-    - name: "Set fact android_java_home"
+    - name: "05/23 {{ l_playbookname }} - Set fact android_java_home"
       ansible.builtin.set_fact:
         android_java_home: "{{ android_java_home_raw.stdout | trim }}"
 
     # -- Go toolchain -------------------------------------------------------
-    - name: "Check installed Go version"
+    - name: "06/23 {{ l_playbookname }} - Check installed Go version"
       ansible.builtin.command: "{{ android_go_dir }}/bin/go version"
       register: "android_go_installed"
       failed_when: false
       changed_when: false
 
-    - name: "Download Go tarball (if missing or wrong version)"
+    - name: "07/23 {{ l_playbookname }} - Download Go tarball (if missing or wrong version)"
       ansible.builtin.get_url:
         url: "https://go.dev/dl/go{{ android_go_version }}.linux-amd64.tar.gz"
         dest: "/opt/tmp/go{{ android_go_version }}.linux-amd64.tar.gz"
@@ -94,7 +94,7 @@
         checksum: "sha256:{{ android_go_sha256 }}"
       when: "android_go_version not in (android_go_installed.stdout | default(''))"
 
-    - name: "Remove existing Go directory (version mismatch)"
+    - name: "08/23 {{ l_playbookname }} - Remove existing Go directory (version mismatch)"
       ansible.builtin.file:
         path: "{{ android_go_dir }}"
         state: "absent"
@@ -102,7 +102,7 @@
 
     # The tarball extracts to /opt/go; the version check above gates the
     # download+remove+extract block, so this stays idempotent.
-    - name: Unpack Go to {{ android_go_dir }}
+    - name: "09/23 {{ l_playbookname }} - Unpack Go to {{ android_go_dir }}"
       ansible.builtin.unarchive:
         src: "/opt/tmp/go{{ android_go_version }}.linux-amd64.tar.gz"
         dest: "/opt"
@@ -110,12 +110,12 @@
       when: "android_go_version not in (android_go_installed.stdout | default(''))"
 
     # -- Android SDK cmdline-tools ------------------------------------------
-    - name: "Check for sdkmanager"
+    - name: "10/23 {{ l_playbookname }} - Check for sdkmanager"
       ansible.builtin.stat:
         path: "{{ android_sdk_dir }}/cmdline-tools/latest/bin/sdkmanager"
       register: "android_sdkmanager_stat"
 
-    - name: "Download Android cmdline-tools"
+    - name: "11/23 {{ l_playbookname }} - Download Android cmdline-tools"
       ansible.builtin.get_url:
         url: "{{ android_cmdline_tools_url }}"
         dest: "/opt/tmp/commandlinetools-linux.zip"
@@ -126,14 +126,14 @@
 
     # The zip contains a top-level cmdline-tools/ directory; it must end up as
     # <sdk>/cmdline-tools/latest (sdkmanager requires that exact layout).
-    - name: "Create unpack directory for cmdline-tools"
+    - name: "12/23 {{ l_playbookname }} - Create unpack directory for cmdline-tools"
       ansible.builtin.file:
         path: "/opt/tmp/android-cmdline-unpack"
         state: "directory"
         mode: 0755
       when: "not android_sdkmanager_stat.stat.exists"
 
-    - name: "Unpack Android cmdline-tools"
+    - name: "13/23 {{ l_playbookname }} - Unpack Android cmdline-tools"
       ansible.builtin.unarchive:
         src: "/opt/tmp/commandlinetools-linux.zip"
         dest: "/opt/tmp/android-cmdline-unpack"
@@ -141,21 +141,21 @@
         creates: "/opt/tmp/android-cmdline-unpack/cmdline-tools/bin/sdkmanager"
       when: "not android_sdkmanager_stat.stat.exists"
 
-    - name: "Create cmdline-tools directory"
+    - name: "14/23 {{ l_playbookname }} - Create cmdline-tools directory"
       ansible.builtin.file:
         path: "{{ android_sdk_dir }}/cmdline-tools"
         state: "directory"
         mode: 0755
       when: "not android_sdkmanager_stat.stat.exists"
 
-    - name: "Move cmdline-tools into place as latest"
+    - name: "15/23 {{ l_playbookname }} - Move cmdline-tools into place as latest"
       ansible.builtin.command: >
         mv /opt/tmp/android-cmdline-unpack/cmdline-tools
         {{ android_sdk_dir }}/cmdline-tools/latest
       when: "not android_sdkmanager_stat.stat.exists"
 
     # -- SDK packages via sdkmanager ----------------------------------------
-    - name: "Accept all SDK licenses"
+    - name: "16/23 {{ l_playbookname }} - Accept all SDK licenses"
       ansible.builtin.command: >
         {{ android_sdk_dir }}/cmdline-tools/latest/bin/sdkmanager --licenses
       environment:
@@ -167,7 +167,7 @@
     # Only install packages that are not present yet. Newer cmdline-tools
     # prints installed paths with "/" instead of the sdkmanager ";" syntax,
     # so normalize the separator before the membership check.
-    - name: "List installed SDK packages"
+    - name: "17/23 {{ l_playbookname }} - List installed SDK packages"
       ansible.builtin.command: >
         {{ android_sdk_dir }}/cmdline-tools/latest/bin/sdkmanager --list_installed
       environment:
@@ -175,7 +175,7 @@
       register: "android_sdk_list"
       changed_when: false
 
-    - name: "Install missing Android SDK packages"
+    - name: "18/23 {{ l_playbookname }} - Install missing Android SDK packages"
       ansible.builtin.command: >
         {{ android_sdk_dir }}/cmdline-tools/latest/bin/sdkmanager --install "{{ item }}"
       environment:
@@ -186,7 +186,7 @@
     # -- gomobile + go-patch-overlay ----------------------------------------
     # Installed into GOBIN under the Go directory; symlinked to /usr/local/bin
     # below so builds work without extra PATH setup.
-    - name: "Check for gomobile and gobind"
+    - name: "19/23 {{ l_playbookname }} - Check for gomobile and gobind"
       ansible.builtin.stat:
         path: "{{ android_go_dir }}/bin/{{ item }}"
       register: "android_gobin_stat"
@@ -194,7 +194,7 @@
         - "gomobile"
         - "gobind"
 
-    - name: "Install gomobile and go-patch-overlay"
+    - name: "20/23 {{ l_playbookname }} - Install gomobile and go-patch-overlay"
       ansible.builtin.command: >
         {{ android_go_dir }}/bin/go install {{ item }}
       environment:
@@ -210,7 +210,7 @@
       when: "android_gobin_stat.results | selectattr('stat.exists') | list | length < 2"
 
     # gomobile init verifies the SDK/NDK setup and prepares the build cache.
-    - name: "Initialize gomobile (SDK check)"
+    - name: "21/23 {{ l_playbookname }} - Initialize gomobile (SDK check)"
       ansible.builtin.command: >
         {{ android_go_dir }}/bin/gomobile init
       environment:
@@ -219,7 +219,7 @@
       when: "android_gobin_stat.results | selectattr('stat.exists') | list | length < 2"
 
     # -- symlinks ------------------------------------------------------------
-    - name: "Symlink toolchain binaries into /usr/local/bin"
+    - name: "22/23 {{ l_playbookname }} - Symlink toolchain binaries into /usr/local/bin"
       ansible.builtin.file:
         src: "{{ android_go_dir }}/bin/{{ item }}"
         dest: "/usr/local/bin/{{ item }}"
@@ -236,7 +236,7 @@
     # -- environment for interactive shells -----------------------------------
     # /etc/profile.d gives login shells ANDROID_HOME, JAVA_HOME and the Go bin
     # directory; ansible runs and CI jobs can source it explicitly.
-    - name: "Deploy profile.d environment file"
+    - name: "23/23 {{ l_playbookname }} - Deploy profile.d environment file"
       ansible.builtin.copy:
         dest: "/etc/profile.d/android-toolchain.sh"
         mode: 0644

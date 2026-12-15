@@ -46,25 +46,25 @@
     l_playbookname: "hardening.yml"
   tasks:
 
-    - name: "check if we are in an container env by existing systemd"
+    - name: "01/22 {{ l_playbookname }} - check if we are in an container env by existing systemd"
       ansible.builtin.stat:
         path: "/lib/systemd/systemd"
       register: "nocontainer"
 
     # Hybrid KEX protects recorded sessions from later decryption; keep a
     # classic fallback for clients that do not offer a PQ group yet.
-    - name: "Query supported SSH key exchange algorithms"
+    - name: "02/22 {{ l_playbookname }} - Query supported SSH key exchange algorithms"
       ansible.builtin.command: "ssh -Q kex"
       register: "ssh_kex_support"
       changed_when: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "Select hybrid SSH key exchange algorithms"
+    - name: "03/22 {{ l_playbookname }} - Select hybrid SSH key exchange algorithms"
       ansible.builtin.set_fact:
         ssh_hybrid_kex: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512@openssh.com'] | select('in', ssh_kex_support.stdout_lines | default([])) | list }}"
       when: "nocontainer.stat.exists == true"
 
-    - name: "SSHD hardening"
+    - name: "04/22 {{ l_playbookname }} - SSHD hardening"
       ansible.builtin.blockinfile:
         path: "/etc/ssh/sshd_config.d/hardening.conf"
         mode: 0444
@@ -100,7 +100,7 @@
       - "Restart sshd"
       when: "nocontainer.stat.exists == true"
 
-    - name: "Disable external sftp-Subsystem"
+    - name: "05/22 {{ l_playbookname }} - Disable external sftp-Subsystem"
       ansible.builtin.replace:
         path: "/etc/ssh/sshd_config"
         regexp: '(^Subsystem.*sftp.*)'
@@ -115,7 +115,7 @@
     # the package goes away on existing hosts; purge also removes the
     # /etc/fail2ban config and the logrotate entry. Fresh installs never had
     # it, so this is a no-op there.
-    - name: "Remove fail2ban (replaced by CrowdSec)"
+    - name: "06/22 {{ l_playbookname }} - Remove fail2ban (replaced by CrowdSec)"
       ansible.builtin.apt:
         name: "fail2ban"
         state: "absent"
@@ -126,7 +126,7 @@
     # apt purge only removes dpkg-owned files; the jails, actions and filters
     # deployed by earlier playbook runs would stay behind as dead config. The
     # logrotate job is marked as conffile, so purge leaves it behind as well.
-    - name: "Remove leftover fail2ban configuration"
+    - name: "07/22 {{ l_playbookname }} - Remove leftover fail2ban configuration"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "absent"
@@ -141,7 +141,7 @@
     # encrypted partition and CrowdSec can parse them with the official
     # crowdsecurity/sshd collection. Together with the CrowdSec bouncer this
     # replaces the former fail2ban sshd jail.
-    - name: "Create SSH log directory on the data volume"
+    - name: "08/22 {{ l_playbookname }} - Create SSH log directory on the data volume"
       ansible.builtin.file:
         path: "{{ base_services_root }}/ssh/log"
         state: "directory"
@@ -152,7 +152,7 @@
 
     # Boot helper on the rootfs (boot policy, AGENTS.md): it only needs
     # journalctl and its own target dir, so it may run before docker is up.
-    - name: "Deploy sshd log forwarder (rootfs)"
+    - name: "09/22 {{ l_playbookname }} - Deploy sshd log forwarder (rootfs)"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/symbios-ssh-log-forward.sh"
         dest: "/usr/local/sbin/symbios-ssh-log-forward.sh"
@@ -161,7 +161,7 @@
         group: "root"
       when: "nocontainer.stat.exists == true"
 
-    - name: "Deploy sshd log forwarder service"
+    - name: "10/22 {{ l_playbookname }} - Deploy sshd log forwarder service"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/symbios-ssh-log-forward.service"
         mode: 0644
@@ -195,7 +195,7 @@
     # The unit config lives on the rootfs, but its log target is below
     # /symbios, so it must not be boot-enabled: symbios-after-mount.sh starts
     # every unit registered here once the volume is mounted.
-    - name: "INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register sshd log forwarder for after-mount start"
+    - name: "11/22 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register sshd log forwarder for after-mount start"
       ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
         after_mount_unit: "symbios-ssh-log-forward.service"
@@ -203,7 +203,7 @@
 
     # rsyslog no longer writes /var/log/sshd.log (see basics.yml); the old
     # file and its rotations are auth history on the rootfs, so drop them.
-    - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy sshd logs from the root filesystem"
+    - name: "12/22 INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy sshd logs from the root filesystem"
       ansible.builtin.include_tasks: "../shared-tasks/remove-legacy-logs.yml"
       vars:
         legacy_logs: "sshd.log*"
@@ -216,20 +216,20 @@
     # swap pages unreadable. Only block devices are handled (swap files
     # are reported, not converted); no swap at all (typical for cloud
     # images) is a valid end state.
-    - name: "Detect swap entries in fstab"
+    - name: "13/22 {{ l_playbookname }} - Detect swap entries in fstab"
       ansible.builtin.shell: awk '$3 == "swap" {print $1}' /etc/fstab 2>/dev/null || true
       register: "hardening_swap_fstab"
       changed_when: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "Set swap source fact (first non-mapper fstab swap entry)"
+    - name: "14/22 {{ l_playbookname }} - Set swap source fact (first non-mapper fstab swap entry)"
       ansible.builtin.set_fact:
         hardening_swap_src: "{{ (hardening_swap_fstab.stdout_lines | default([]) | reject('match', '^/dev/mapper/') | list | first) | default('') }}"
       when:
         - "nocontainer.stat.exists == true"
         - "hardening_swap_fstab.stdout | default('') | length > 0"
 
-    - name: "Resolve swap device UUID"
+    - name: "15/22 {{ l_playbookname }} - Resolve swap device UUID"
       ansible.builtin.shell: test -b {{ hardening_swap_src }} && blkid -s UUID -o value {{ hardening_swap_src }} 2>/dev/null || true
       register: "hardening_swap_uuid"
       changed_when: false
@@ -237,7 +237,7 @@
         - "nocontainer.stat.exists == true"
         - "hardening_swap_src | default('') | length > 0"
 
-    - name: "Report unhandled swap (file or already encrypted)"
+    - name: "16/22 {{ l_playbookname }} - Report unhandled swap (file or already encrypted)"
       ansible.builtin.debug:
         msg: >-
           Swap {{ hardening_swap_src }} is not a plain block device or is
@@ -248,7 +248,7 @@
         - "hardening_swap_src | default('') | length > 0"
         - "hardening_swap_uuid.stdout | default('') | length == 0"
 
-    - name: "Install cryptsetup for encrypted swap"
+    - name: "17/22 {{ l_playbookname }} - Install cryptsetup for encrypted swap"
       ansible.builtin.apt:
         name: "cryptsetup"
         update_cache: false
@@ -257,7 +257,7 @@
         - "nocontainer.stat.exists == true"
         - "hardening_swap_uuid.stdout | default('') | length > 0"
 
-    - name: "Encrypted swap via crypttab (random key, plain dm-crypt)"
+    - name: "18/22 {{ l_playbookname }} - Encrypted swap via crypttab (random key, plain dm-crypt)"
       ansible.builtin.blockinfile:
         path: "/etc/crypttab"
         create: true
@@ -274,7 +274,7 @@
       notify:
       - "Reactivate swap"
 
-    - name: "Point fstab swap at the encrypted mapper"
+    - name: "19/22 {{ l_playbookname }} - Point fstab swap at the encrypted mapper"
       ansible.builtin.replace:
         path: "/etc/fstab"
         regexp: '^{{ hardening_swap_src | ansible.builtin.regex_escape }}\s+\S+\s+swap\s.*$'
@@ -286,14 +286,14 @@
       notify:
       - "Reactivate swap"
 
-    - name: "Verify swap runs on the encrypted mapper"
+    - name: "20/22 {{ l_playbookname }} - Verify swap runs on the encrypted mapper"
       ansible.builtin.shell: "swapon --show=NAME --noheadings 2>/dev/null | grep -q /dev/mapper/cryptswap && echo ENCRYPTED || echo PLAIN"
       register: "hardening_swap_verify"
       changed_when: false
       failed_when: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "Report swap state"
+    - name: "21/22 {{ l_playbookname }} - Report swap state"
       ansible.builtin.debug:
         msg: >-
           Swap state: {{ hardening_swap_verify.stdout | default('none present') }}.
@@ -304,7 +304,7 @@
 
 
 
-    - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "hardening"
