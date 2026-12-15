@@ -74,14 +74,14 @@
     l_playbookname: "basics.yml"
   tasks:
 
-    - name: "01/96 {{ l_playbookname }} - check if we are in an container env by existing systemd"
+    - name: "01/95 {{ l_playbookname }} - check if we are in an container env by existing systemd"
       ansible.builtin.stat:
         path: "/lib/systemd/systemd"
       register: "nocontainer"
       tags:
         - "hardware-resilience"
 
-    - name: "02/96 {{ l_playbookname }} - Replace /home with symlink"
+    - name: "02/95 {{ l_playbookname }} - Replace /home with symlink"
       ansible.builtin.shell: |
         if [[ -d "{{ data_root }}/home" ]]
         then
@@ -97,7 +97,7 @@
       failed_when: "home_symlink.rc != 0"
       when: "nocontainer.stat.exists"
 
-    - name: "03/96 {{ l_playbookname }} - Replace /root with symlink"
+    - name: "03/95 {{ l_playbookname }} - Replace /root with symlink"
       ansible.builtin.shell: |
         if [[ -d "{{ data_root }}/home/root" ]]
         then
@@ -113,14 +113,14 @@
       failed_when: "home_symlink.rc != 0"
       when: "nocontainer.stat.exists"
 
-    - name: "04/96 {{ l_playbookname }} - Remove default pi user if present"
+    - name: "04/95 {{ l_playbookname }} - Remove default pi user if present"
       ansible.builtin.user:
         name: "pi"
         state: "absent"
         remove: true
       when: "nocontainer.stat.exists"
 
-    - name: "05/96 {{ l_playbookname }} - Create symbios user"
+    - name: "05/95 {{ l_playbookname }} - Create symbios user"
       ansible.builtin.user:
         name: "symbios"
         uid: 1000
@@ -135,7 +135,7 @@
         state: "present"
       when: "nocontainer.stat.exists"
 
-    - name: "06/96 {{ l_playbookname }} - Allow symbios passwordless sudo"
+    - name: "06/95 {{ l_playbookname }} - Allow symbios passwordless sudo"
       ansible.builtin.lineinfile:
         path: "/etc/sudoers.d/symbios"
         line: "symbios ALL=(ALL) NOPASSWD:ALL"
@@ -144,13 +144,13 @@
         validate: "visudo -cf %s"
       when: "nocontainer.stat.exists"
 
-    - name: "07/96 {{ l_playbookname }} - apt update"
+    - name: "07/95 {{ l_playbookname }} - apt update"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
       changed_when: false
 
-    - name: "08/96 {{ l_playbookname }} - Set initramfs MODULES=most (fixes kernel postinst on Pi)"
+    - name: "08/95 {{ l_playbookname }} - Set initramfs MODULES=most (fixes kernel postinst on Pi)"
       ansible.builtin.lineinfile:
         path: "/etc/initramfs-tools/initramfs.conf"
         regexp: '^MODULES='
@@ -158,7 +158,7 @@
         create: true
         mode: 0644
 
-    - name: "09/96 {{ l_playbookname }} - apt dist-upgrade (does not abort playbook on failure)"
+    - name: "09/95 {{ l_playbookname }} - apt dist-upgrade (does not abort playbook on failure)"
       ansible.builtin.apt:
         upgrade: "dist"
         autoremove: true
@@ -166,12 +166,12 @@
       register: "apt_dist_upgrade"
       failed_when: false
 
-    - name: "10/96 {{ l_playbookname }} - Report apt dist-upgrade failure if any"
+    - name: "10/95 {{ l_playbookname }} - Report apt dist-upgrade failure if any"
       ansible.builtin.debug:
         msg: "apt dist-upgrade failed but continuing: {{ apt_dist_upgrade.msg }}"
       when: "apt_dist_upgrade is failed"
 
-    - name: "11/96 {{ l_playbookname }} - Install Basic Packages"
+    - name: "11/95 {{ l_playbookname }} - Install Basic Packages"
       ansible.builtin.apt:
         name:
           - "file"
@@ -224,7 +224,7 @@
     # outgoing `smtp unix` transport and local delivery via mail(1)/postdrop
     # (Unix socket, no TCP) keep working. A reload does NOT free bound sockets,
     # so a full restart is required after the change.
-    - name: "12/96 {{ l_playbookname }} - Comment out smtp inet listener in Postfix master.cf"
+    - name: "12/95 {{ l_playbookname }} - Comment out smtp inet listener in Postfix master.cf"
       ansible.builtin.lineinfile:
         path: "/etc/postfix/master.cf"
         regexp: '^smtp      inet'
@@ -233,12 +233,12 @@
       when: "nocontainer.stat.exists"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "13/96 {{ l_playbookname }} - Set Postfix inet_interfaces to loopback-only"
+    - name: "13/95 {{ l_playbookname }} - Set Postfix inet_interfaces to loopback-only"
       ansible.builtin.command: "postconf -e 'inet_interfaces = loopback-only'"
       when: "nocontainer.stat.exists"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
-    - name: "14/96 {{ l_playbookname }} - Ensure /symbios data root and layout exist"
+    - name: "14/95 {{ l_playbookname }} - Ensure /symbios data root and layout exist"
       ansible.builtin.file:
         path: "{{ item.path }}"
         state: "directory"
@@ -253,7 +253,7 @@
         - { path: "{{ git_root }}", owner: root, group: root, mode: "0755" }
       when: "nocontainer.stat.exists"
 
-    - name: "15/96 {{ l_playbookname }} - Ensure {{ git_root }}/scripts is in system PATH"
+    - name: "15/95 {{ l_playbookname }} - Ensure {{ git_root }}/scripts is in system PATH"
       ansible.builtin.copy:
         dest: "/etc/profile.d/symbios-path.sh"
         # One-line file; content copy is fully idempotent and also removes
@@ -264,7 +264,7 @@
         group: "root"
       when: "nocontainer.stat.exists"
 
-    - name: "16/96 {{ l_playbookname }} - Install Basic Packages if not running in container"
+    - name: "16/95 {{ l_playbookname }} - Install Basic Packages if not running in container"
       ansible.builtin.apt:
         name:
           - "man-db"
@@ -316,7 +316,7 @@
         cache_valid_time: 3600
       when: "nocontainer.stat.exists == true"
 
-    - name: "17/96 {{ l_playbookname }} - Start/enable systemd-resolved"
+    - name: "17/95 {{ l_playbookname }} - Start/enable systemd-resolved"
       ansible.builtin.service:
         name: "systemd-resolved"
         state: "started"
@@ -324,14 +324,14 @@
       ignore_errors: true
       when: "nocontainer.stat.exists == true"
 
-    - name: "18/96 {{ l_playbookname }} - Restart systemd-resolved to pick up DNS config"
+    - name: "18/95 {{ l_playbookname }} - Restart systemd-resolved to pick up DNS config"
       ansible.builtin.service:
         name: "systemd-resolved"
         state: "restarted"
       when: "nocontainer.stat.exists == true"
       changed_when: false
 
-    - name: "19/96 {{ l_playbookname }} - Ensure /etc/resolv.conf points to systemd-resolved stub"
+    - name: "19/95 {{ l_playbookname }} - Ensure /etc/resolv.conf points to systemd-resolved stub"
       ansible.builtin.file:
         src: "/run/systemd/resolve/stub-resolv.conf"
         dest: "/etc/resolv.conf"
@@ -341,29 +341,29 @@
 
 
     # Gather facts about the system, including virtualization type
-    - name: "20/96 {{ l_playbookname }} - Gather system facts"
+    - name: "20/95 {{ l_playbookname }} - Gather system facts"
       ansible.builtin.setup:
 
     # Check if the system is running as a KVM virtual machine
-    - name: "21/96 {{ l_playbookname }} - Set fact if running on KVM"
+    - name: "21/95 {{ l_playbookname }} - Set fact if running on KVM"
       ansible.builtin.set_fact:
         is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
 
-    - name: "22/96 {{ l_playbookname }} - Install kvm guest components only if this is a KVM guest"
+    - name: "22/95 {{ l_playbookname }} - Install kvm guest components only if this is a KVM guest"
       ansible.builtin.apt:
         name:
           - "qemu-guest-agent"
           - "qemu-system-common"
       when: "is_kvm_guest"
 
-    - name: "23/96 {{ l_playbookname }} - start qemu-guest-agent"
+    - name: "23/95 {{ l_playbookname }} - start qemu-guest-agent"
       ansible.builtin.service:
         name: "qemu-guest-agent"
         state: "started"
         enabled: true
       when: "is_kvm_guest"
 
-    - name: "24/96 {{ l_playbookname }} - Remove Raspberry Pi OS SSH rename_user banner if present"
+    - name: "24/95 {{ l_playbookname }} - Remove Raspberry Pi OS SSH rename_user banner if present"
       ansible.builtin.file:
         path: "/etc/ssh/sshd_config.d/rename_user.conf"
         state: "absent"
@@ -371,37 +371,30 @@
     # base_domain is authoritative for the system hostname. Apply it before
     # the rest of the playbook so a later failure cannot leave the hardcoded
     # image name behind; the script is idempotent and safe on fresh installs.
-    - name: "25/96 {{ l_playbookname }} - Set system hostname from base_domain"
+    - name: "25/95 {{ l_playbookname }} - Set system hostname from base_domain"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-set-hostname.sh"
       register: "hostname_result"
       changed_when: "'hostname-changed:' in hostname_result.stdout"
       when: "nocontainer.stat.exists == true"
 
-    - name: "26/96 {{ l_playbookname }} - Show hostname result"
-      ansible.builtin.debug:
-        var: "hostname_result.stdout_lines"
-      when:
-        - "nocontainer.stat.exists == true"
-        - "hostname_result.stdout | length > 0"
-
-    - name: "27/96 {{ l_playbookname }} - Prefer ipv4 over ipv6 to avoid problems and waiting times"
+    - name: "26/95 {{ l_playbookname }} - Prefer ipv4 over ipv6 to avoid problems and waiting times"
       ansible.builtin.lineinfile:
         path: "/etc/gai.conf"
         regexp: '^#precedence ::ffff:0:0/96  100'
         line: "precedence ::ffff:0:0/96  100  # CHANGED BY ANSIBLE"
         backup: true
 
-    - name: "28/96 {{ l_playbookname }} - Ensure en_US.UTF-8 locale exists"
+    - name: "27/95 {{ l_playbookname }} - Ensure en_US.UTF-8 locale exists"
       community.general.locale_gen:
         name: "en_US.UTF-8"
         state: "present"
 
-    - name: "29/96 {{ l_playbookname }} - Ensure en_GB.UTF-8 locale exists"
+    - name: "28/95 {{ l_playbookname }} - Ensure en_GB.UTF-8 locale exists"
       community.general.locale_gen:
         name: "en_GB.UTF-8"
         state: "present"
 
-    - name: "30/96 {{ l_playbookname }} - SSH client settings"
+    - name: "29/95 {{ l_playbookname }} - SSH client settings"
       ansible.builtin.blockinfile:
         path: "/etc/ssh/ssh_config.d/settings.conf"
         mode: 0444
@@ -415,7 +408,7 @@
             StrictHostKeyChecking=accept-new
         backup: true
 
-    - name: "31/96 {{ l_playbookname }} - Create .ssh dir"
+    - name: "30/95 {{ l_playbookname }} - Create .ssh dir"
       ansible.builtin.file:
         path: "/root/.ssh"
         owner: "root"
@@ -424,7 +417,7 @@
         mode: 0550
       when: "nocontainer.stat.exists == true"
 
-    - name: "32/96 {{ l_playbookname }} - Generate an OpenSSH keypair ed25519"
+    - name: "31/95 {{ l_playbookname }} - Generate an OpenSSH keypair ed25519"
       community.crypto.openssh_keypair:
         path: "/root/.ssh/id_ed25519"
         type: "ed25519"
@@ -509,7 +502,7 @@
     # Under sustained I/O systemd can miss a feed and reset an otherwise
     # healthy host. Five minutes still catches a genuine hang; kernel.panic
     # handles actual kernel panics independently.
-    - name: "33/96 {{ l_playbookname }} - Create /etc/systemd/system.conf.d dir"
+    - name: "32/95 {{ l_playbookname }} - Create /etc/systemd/system.conf.d dir"
       ansible.builtin.file:
         path: "/etc/systemd/system.conf.d"
         owner: "root"
@@ -520,7 +513,7 @@
       tags:
         - "hardware-resilience"
 
-    - name: "34/96 {{ l_playbookname }} - Relax hardware watchdog timeout"
+    - name: "33/95 {{ l_playbookname }} - Relax hardware watchdog timeout"
       ansible.builtin.copy:
         dest: "/etc/systemd/system.conf.d/50-symbios-watchdog.conf"
         content: |
@@ -538,7 +531,7 @@
     # BFQ keeps latency-sensitive writes (systemd, journal) from being
     # starved by a single bulk reader. Devices without BFQ support simply
     # ignore the write; loop/ram devices are skipped to avoid noise.
-    - name: "35/96 {{ l_playbookname }} - Use BFQ as the default I/O scheduler"
+    - name: "34/95 {{ l_playbookname }} - Use BFQ as the default I/O scheduler"
       ansible.builtin.copy:
         dest: "/etc/udev/rules.d/60-symbios-io-scheduler.rules"
         content: |
@@ -552,7 +545,7 @@
       tags:
         - "hardware-resilience"
 
-    - name: "36/96 {{ l_playbookname }} - Apply changed scheduler and watchdog settings immediately"
+    - name: "35/95 {{ l_playbookname }} - Apply changed scheduler and watchdog settings immediately"
       ansible.builtin.shell: |
         systemctl daemon-reexec
         udevadm control --reload-rules
@@ -562,7 +555,7 @@
       tags:
         - "hardware-resilience"
 
-    - name: "37/96 {{ l_playbookname }} - shell profile"
+    - name: "36/95 {{ l_playbookname }} - shell profile"
       ansible.builtin.blockinfile:
         path: "/etc/profile.d/settings-from-ansible.sh"
         create: true
@@ -608,7 +601,7 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "38/96 {{ l_playbookname }} - vim settings"
+    - name: "37/95 {{ l_playbookname }} - vim settings"
       ansible.builtin.blockinfile:
         path: "/etc/vim/vimrc.local"
         mode: 0444
@@ -625,13 +618,13 @@
           highlight nonascii guibg=Red ctermbg=2
         backup: true
 
-    - name: "39/96 {{ l_playbookname }} - gaboshlib from git"
+    - name: "38/95 {{ l_playbookname }} - gaboshlib from git"
       ansible.builtin.git:
         repo: 'https://github.com/egabosh/gaboshlib.git'
         dest: "/etc/bash"
         force: true
 
-    - name: "40/96 {{ l_playbookname }} - systemd-journald settings"
+    - name: "39/95 {{ l_playbookname }} - systemd-journald settings"
       ansible.builtin.blockinfile:
         path: "/etc/systemd/journald.conf.d/journald.local.conf"
         create: true
@@ -649,7 +642,7 @@
       - "HANDLER {{ l_playbookname }} - Restart journald"
       when: "nocontainer.stat.exists == true"
 
-    - name: "41/96 {{ l_playbookname }} - /etc/rsyslog.d/00-services-remote.conf"
+    - name: "40/95 {{ l_playbookname }} - /etc/rsyslog.d/00-services-remote.conf"
       ansible.builtin.blockinfile:
         path: "/etc/rsyslog.d/00-services-remote.conf"
         create: true
@@ -677,7 +670,7 @@
       notify:
       - "HANDLER {{ l_playbookname }} - Restart rsyslog"
 
-    - name: "42/96 {{ l_playbookname }} - /etc/rsyslog.d/01-services-local.conf"
+    - name: "41/95 {{ l_playbookname }} - /etc/rsyslog.d/01-services-local.conf"
       ansible.builtin.blockinfile:
         path: "/etc/rsyslog.d/01-services-local.conf"
         create: true
@@ -770,7 +763,7 @@
     # The Debian unit stays stopped/disabled: START_HD_IDLE=false otherwise
     # exits instantly and hits the systemd start limit at every boot. Its
     # default options never spin down a disk, even if started by hand.
-    - name: "43/96 {{ l_playbookname }} - hd-idle safe defaults (disk rules come from the boot helper)"
+    - name: "42/95 {{ l_playbookname }} - hd-idle safe defaults (disk rules come from the boot helper)"
       ansible.builtin.blockinfile:
         path: "/etc/default/hd-idle"
         create: true
@@ -784,7 +777,7 @@
         backup: true
       when: "nocontainer.stat.exists == true"
 
-    - name: "44/96 {{ l_playbookname }} - Disable Debian hd-idle unit (conditional start via after-mount)"
+    - name: "43/95 {{ l_playbookname }} - Disable Debian hd-idle unit (conditional start via after-mount)"
       ansible.builtin.systemd:
         name: "hd-idle"
         enabled: false
@@ -793,13 +786,13 @@
       failed_when: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "45/96 {{ l_playbookname }} - Clear hd-idle failed state from the unconfigured restart-loop"
+    - name: "44/95 {{ l_playbookname }} - Clear hd-idle failed state from the unconfigured restart-loop"
       ansible.builtin.command: "systemctl reset-failed hd-idle.service"
       changed_when: false
       failed_when: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "46/96 {{ l_playbookname }} - /etc/default/btrfsmaintenance"
+    - name: "45/95 {{ l_playbookname }} - /etc/default/btrfsmaintenance"
       ansible.builtin.blockinfile:
         path: "/etc/default/btrfsmaintenance"
         mode: 0444
@@ -817,7 +810,7 @@
         backup: true
       when: "nocontainer.stat.exists == true"
 
-    - name: "47/96 {{ l_playbookname }} - /etc/logrotate.conf (weekly->daily)"
+    - name: "46/95 {{ l_playbookname }} - /etc/logrotate.conf (weekly->daily)"
       ansible.builtin.lineinfile:
         path: "/etc/logrotate.conf"
         regexp: '^weekly$'
@@ -825,14 +818,14 @@
         backup: true
       when: "nocontainer.stat.exists == true"
 
-    - name: "48/96 {{ l_playbookname }} - /etc/logrotate.d/apache2 (remove delaycompress)"
+    - name: "47/95 {{ l_playbookname }} - /etc/logrotate.d/apache2 (remove delaycompress)"
       ansible.builtin.lineinfile:
         path: "/etc/logrotate.d/apache2"
         regexp: '.*delaycompress$'
         state: "absent"
       when: "nocontainer.stat.exists == true"
 
-    - name: "49/96 {{ l_playbookname }} - /etc/logrotate.d/00-local"
+    - name: "48/95 {{ l_playbookname }} - /etc/logrotate.d/00-local"
       ansible.builtin.blockinfile:
         path: "/etc/logrotate.d/00-local"
         mode: 0444
@@ -860,7 +853,7 @@
 
     # Audit trail lives on the encrypted partition. Keep it separate from the
     # /var/log rules: private dir/file modes and longer retention.
-    - name: "50/96 {{ l_playbookname }} - Symbios audit log directory"
+    - name: "49/95 {{ l_playbookname }} - Symbios audit log directory"
       ansible.builtin.file:
         path: "{{ data_root }}/log"
         state: "directory"
@@ -868,7 +861,7 @@
         owner: "root"
         group: "root"
 
-    - name: "51/96 {{ l_playbookname }} - Symbios audit logrotate config"
+    - name: "50/95 {{ l_playbookname }} - Symbios audit logrotate config"
       ansible.builtin.copy:
         dest: "/etc/logrotate.d/symbios-audit"
         content: |
@@ -885,30 +878,30 @@
         owner: "root"
         group: "root"
 
-    - name: "52/96 {{ l_playbookname }} - Remove logrotates"
+    - name: "51/95 {{ l_playbookname }} - Remove logrotates"
       ansible.builtin.file:
         path: "/etc/logrotate.d/alternatives"
         state: "absent"
       when: "nocontainer.stat.exists == true"
 
-    - name: "53/96 {{ l_playbookname }} - Remove logrotates"
+    - name: "52/95 {{ l_playbookname }} - Remove logrotates"
       ansible.builtin.file:
         path: "/etc/logrotate.d/dpkg"
         state: "absent"
       when: "nocontainer.stat.exists == true"
 
-    - name: "54/96 {{ l_playbookname }} - Remove logrotates"
+    - name: "53/95 {{ l_playbookname }} - Remove logrotates"
       ansible.builtin.file:
         path: "/etc/logrotate.d/rsyslog"
         state: "absent"
       when: "nocontainer.stat.exists == true"
 
-    - name: "55/96 {{ l_playbookname }} - check if this is grub system"
+    - name: "54/95 {{ l_playbookname }} - check if this is grub system"
       ansible.builtin.stat:
         path: "/etc/default/grub"
       register: "isgrub"
 
-    - name: "56/96 {{ l_playbookname }} - /etc/default/grub nonquiet nosplash cgroups"
+    - name: "55/95 {{ l_playbookname }} - /etc/default/grub nonquiet nosplash cgroups"
       ansible.builtin.lineinfile:
         path: "/etc/default/grub"
         regexp: '^GRUB_CMDLINE_LINUX_DEFAULT=.*$'
@@ -918,7 +911,7 @@
       - "HANDLER {{ l_playbookname }} - update-grub"
       when: "isgrub.stat.exists == true"
 
-    - name: "57/96 {{ l_playbookname }} - Add sudo config to disable fqdn lookup"
+    - name: "56/95 {{ l_playbookname }} - Add sudo config to disable fqdn lookup"
       ansible.builtin.copy:
         dest: "/etc/sudoers.d/99-disable-fqdn"
         content: |
@@ -930,13 +923,13 @@
     # The boot default stays files-only, but once symbios-nsswitch-activate.sh
     # bind-mounts the LDAP-aware source, writing /etc/nsswitch.conf would hit
     # EBUSY (or write through to the source). Only manage the unmounted file.
-    - name: "58/96 {{ l_playbookname }} - Check whether nsswitch.conf is bind-mounted"
+    - name: "57/95 {{ l_playbookname }} - Check whether nsswitch.conf is bind-mounted"
       ansible.builtin.command: "mountpoint -q /etc/nsswitch.conf"
       register: "nsswitch_mountpoint"
       changed_when: false
       failed_when: false
 
-    - name: "59/96 {{ l_playbookname }} - Ensure boot nsswitch.conf uses only files"
+    - name: "58/95 {{ l_playbookname }} - Ensure boot nsswitch.conf uses only files"
       ansible.builtin.lineinfile:
         path: "/etc/nsswitch.conf"
         regexp: '^{{ item.key }}:'
@@ -951,7 +944,7 @@
         label: '{{ item.key }}'
       when: "nsswitch_mountpoint.rc != 0"
 
-    - name: "60/96 {{ l_playbookname }} - check and add hostname und FQDN in /etc/hosts with system IP"
+    - name: "59/95 {{ l_playbookname }} - check and add hostname und FQDN in /etc/hosts with system IP"
       ansible.builtin.lineinfile:
         path: "/etc/hosts"
         regexp: "^{{ ansible_facts['default_ipv4']['address'] }}[[:space:]]+.*\\b{{ ansible_facts['hostname'] }}\\b.*\\b{{ inventory_hostname }}\\b"
@@ -959,7 +952,7 @@
         state: "present"
         backup: true
 
-    - name: "61/96 {{ l_playbookname }} - Create /etc/systemd/coredump.conf.d dir"
+    - name: "60/95 {{ l_playbookname }} - Create /etc/systemd/coredump.conf.d dir"
       ansible.builtin.file:
         path: "/etc/systemd/coredump.conf.d"
         owner: "root"
@@ -968,7 +961,7 @@
         mode: 0755
       when: "nocontainer.stat.exists == true"
 
-    - name: "62/96 {{ l_playbookname }} - no systemd Core Dumps"
+    - name: "61/95 {{ l_playbookname }} - no systemd Core Dumps"
       ansible.builtin.copy:
         dest: "/etc/systemd/coredump.conf.d/disable.conf"
         content: |
@@ -979,7 +972,7 @@
       notify: "HANDLER {{ l_playbookname }} - reload systemd"
 
 
-    - name: "63/96 {{ l_playbookname }} - /etc/cron.weekly/symbios-cleanup"
+    - name: "62/95 {{ l_playbookname }} - /etc/cron.weekly/symbios-cleanup"
       ansible.builtin.copy:
         dest: "/etc/cron.weekly/symbios-cleanup"
         mode: 0755
@@ -993,7 +986,7 @@
           /usr/bin/apt-get autoclean -y >/dev/null 2>&1
 
 
-    - name: "64/96 {{ l_playbookname }} - /etc/cron.d/symbios-dashboard-snapshot (minutely dashboard refresh)"
+    - name: "63/95 {{ l_playbookname }} - /etc/cron.d/symbios-dashboard-snapshot (minutely dashboard refresh)"
       ansible.builtin.copy:
         dest: "/etc/cron.d/symbios-dashboard-snapshot"
         mode: 0644
@@ -1007,7 +1000,7 @@
           * * * * * root [ -x "{{ git_root }}/scripts/symbios-dashboard-snapshot.sh" ] && "{{ git_root }}/scripts/symbios-dashboard-snapshot.sh" >/dev/null 2>&1
 
 
-    - name: "65/96 {{ l_playbookname }} - /etc/cron.d/symbios-news (hourly news feed refresh)"
+    - name: "64/95 {{ l_playbookname }} - /etc/cron.d/symbios-news (hourly news feed refresh)"
       ansible.builtin.copy:
         dest: "/etc/cron.d/symbios-news"
         mode: 0644
@@ -1020,7 +1013,7 @@
           17 * * * * root [ -x "{{ git_root }}/scripts/symbios-news.sh" ] && "{{ git_root }}/scripts/symbios-news.sh" refresh >/dev/null 2>&1
 
 
-    - name: "66/96 {{ l_playbookname }} - Install arpwatch (passive LAN device discovery for the dashboard)"
+    - name: "65/95 {{ l_playbookname }} - Install arpwatch (passive LAN device discovery for the dashboard)"
       ansible.builtin.apt:
         name: "arpwatch"
         state: "present"
@@ -1028,7 +1021,7 @@
         install_recommends: false
       when: "nocontainer.stat.exists == true"
 
-    - name: "67/96 {{ l_playbookname }} - /etc/cron.d/symbios-arpwatch (reconcile passive listeners)"
+    - name: "66/95 {{ l_playbookname }} - /etc/cron.d/symbios-arpwatch (reconcile passive listeners)"
       ansible.builtin.copy:
         dest: "/etc/cron.d/symbios-arpwatch"
         mode: 0644
@@ -1044,30 +1037,30 @@
       when: "nocontainer.stat.exists == true"
 
 
-    - name: "68/96 {{ l_playbookname }} - Install yq binary (YAML processor for service uninstall)"
+    - name: "67/95 {{ l_playbookname }} - Install yq binary (YAML processor for service uninstall)"
       block:
-        - name: "69/96 {{ l_playbookname }} - Check if yq is already installed"
+        - name: "68/95 {{ l_playbookname }} - Check if yq is already installed"
           ansible.builtin.stat:
             path: "/usr/local/bin/yq"
           register: "yq_binary"
 
-        - name: "70/96 {{ l_playbookname }} - Get system architecture"
+        - name: "69/95 {{ l_playbookname }} - Get system architecture"
           ansible.builtin.command: "uname -m"
           register: "yq_arch_result"
           changed_when: false
 
-        - name: "71/96 {{ l_playbookname }} - Set yq architecture map"
+        - name: "70/95 {{ l_playbookname }} - Set yq architecture map"
           ansible.builtin.set_fact:
             yq_arch_map:
               x86_64: "amd64"
               aarch64: "arm64"
               armv7l: "arm"
 
-        - name: "72/96 {{ l_playbookname }} - Set yq architecture value"
+        - name: "71/95 {{ l_playbookname }} - Set yq architecture value"
           ansible.builtin.set_fact:
             yq_arch: "{{ yq_arch_map[yq_arch_result.stdout] | default(yq_arch_result.stdout) }}"
 
-        - name: "73/96 {{ l_playbookname }} - Download yq checksums"
+        - name: "72/95 {{ l_playbookname }} - Download yq checksums"
           ansible.builtin.get_url:
             url: "https://github.com/mikefarah/yq/releases/latest/download/checksums"
             dest: "/tmp/yq-checksums"
@@ -1077,7 +1070,7 @@
           when: "not yq_binary.stat.exists"
           changed_when: false
 
-        - name: "74/96 {{ l_playbookname }} - Read yq checksum"
+        - name: "73/95 {{ l_playbookname }} - Read yq checksum"
           ansible.builtin.shell: |
             set -euo pipefail
             awk -v name="yq_linux_{{ yq_arch }}" '$0 ~ ("(^|[[:space:]])" name "([[:space:]]|$)") { for (i=1; i<=NF; i++) if ($i ~ /^[0-9a-f]{64}$/) { print $i; exit } }' /tmp/yq-checksums
@@ -1085,7 +1078,7 @@
           changed_when: false
           when: "not yq_binary.stat.exists"
 
-        - name: "75/96 {{ l_playbookname }} - Download yq binary"
+        - name: "74/95 {{ l_playbookname }} - Download yq binary"
           ansible.builtin.get_url:
             url: "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_{{ yq_arch }}"
             dest: "/usr/local/bin/yq"
@@ -1095,7 +1088,7 @@
             checksum: "sha256:{{ yq_checksum.stdout | trim }}"
           when: "not yq_binary.stat.exists"
 
-        - name: "76/96 {{ l_playbookname }} - Remove yq checksums"
+        - name: "75/95 {{ l_playbookname }} - Remove yq checksums"
           ansible.builtin.file:
             path: "/tmp/yq-checksums"
             state: "absent"
@@ -1107,24 +1100,24 @@
     # every stored secret decryptable by a future quantum computer. Upstream
     # ships static builds; install one when the distro version is older than
     # the release whose keygen defaults to the hybrid mlkem768x25519 type.
-    - name: "77/96 {{ l_playbookname }} - Install a post-quantum capable age"
+    - name: "76/95 {{ l_playbookname }} - Install a post-quantum capable age"
       block:
-        - name: "78/96 {{ l_playbookname }} - Read the installed age version"
+        - name: "77/95 {{ l_playbookname }} - Read the installed age version"
           ansible.builtin.command: "age --version"
           register: "age_pq_installed"
           changed_when: false
           failed_when: false
           check_mode: false
 
-        - name: "79/96 {{ l_playbookname }} - Map the host architecture to the age release name"
+        - name: "78/95 {{ l_playbookname }} - Map the host architecture to the age release name"
           ansible.builtin.set_fact:
             age_pq_arch: "{{ age_pq_arch_map[ansible_facts['architecture']] | default('') }}"
 
-        - name: "80/96 {{ l_playbookname }} - Decide whether the distro age needs replacing"
+        - name: "79/95 {{ l_playbookname }} - Decide whether the distro age needs replacing"
           ansible.builtin.set_fact:
             age_pq_needed: "{{ age_pq_arch | length > 0 and age_pq_installed.rc == 0 and (age_pq_installed.stdout | regex_replace('^v', '')) is version(age_pq_min_version, '<') }}"
 
-        - name: "81/96 {{ l_playbookname }} - Download the age release"
+        - name: "80/95 {{ l_playbookname }} - Download the age release"
           ansible.builtin.get_url:
             url: "https://github.com/FiloSottile/age/releases/download/v{{ age_pq_upstream_version }}/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
             dest: "/tmp/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
@@ -1134,7 +1127,7 @@
             mode: 0644
           when: "age_pq_needed | bool"
 
-        - name: "82/96 {{ l_playbookname }} - Prepare the age unpack directory"
+        - name: "81/95 {{ l_playbookname }} - Prepare the age unpack directory"
           ansible.builtin.file:
             path: "/tmp/age-v{{ age_pq_upstream_version }}"
             state: "directory"
@@ -1143,14 +1136,14 @@
             mode: 0755
           when: "age_pq_needed | bool"
 
-        - name: "83/96 {{ l_playbookname }} - Unpack the age release"
+        - name: "82/95 {{ l_playbookname }} - Unpack the age release"
           ansible.builtin.unarchive:
             src: "/tmp/age-v{{ age_pq_upstream_version }}-linux-{{ age_pq_arch }}.tar.gz"
             dest: "/tmp/age-v{{ age_pq_upstream_version }}"
             remote_src: true
           when: "age_pq_needed | bool"
 
-        - name: "84/96 {{ l_playbookname }} - Install the age binaries (shadow the distro build)"
+        - name: "83/95 {{ l_playbookname }} - Install the age binaries (shadow the distro build)"
           ansible.builtin.copy:
             src: "/tmp/age-v{{ age_pq_upstream_version }}/age/{{ item }}"
             dest: "/usr/local/bin/{{ item }}"
@@ -1163,7 +1156,7 @@
             - "age-keygen"
           when: "age_pq_needed | bool"
 
-        - name: "85/96 {{ l_playbookname }} - Remove the age release files"
+        - name: "84/95 {{ l_playbookname }} - Remove the age release files"
           ansible.builtin.file:
             path: "{{ item }}"
             state: "absent"
@@ -1182,16 +1175,16 @@
           arm64: "2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436"
       when: "nocontainer.stat.exists == true"
 
-    - name: "86/96 {{ l_playbookname }} - Encrypted fast swap on the data disk"
+    - name: "85/95 {{ l_playbookname }} - Encrypted fast swap on the data disk"
       block:
-        - name: "87/96 {{ l_playbookname }} - Remove dphys-swapfile (unencrypted SD-card default)"
+        - name: "86/95 {{ l_playbookname }} - Remove dphys-swapfile (unencrypted SD-card default)"
           ansible.builtin.apt:
             name: "dphys-swapfile"
             state: "absent"
             purge: true
           when: "nocontainer.stat.exists == true"
 
-        - name: "88/96 {{ l_playbookname }} - Create 8G swapfile on the encrypted data disk"
+        - name: "87/95 {{ l_playbookname }} - Create 8G swapfile on the encrypted data disk"
           ansible.builtin.shell: "{{ git_root }}/scripts/symbios-swapfile.sh create {{ data_root }}"
           args:
             executable: "/bin/bash"
@@ -1200,7 +1193,7 @@
           failed_when: "swapfile_create.rc != 0"
           when: "nocontainer.stat.exists == true"
 
-        - name: "89/96 {{ l_playbookname }} - Activate the data-disk swapfile now"
+        - name: "88/95 {{ l_playbookname }} - Activate the data-disk swapfile now"
           ansible.builtin.shell: "{{ git_root }}/scripts/symbios-swapfile.sh activate {{ data_root }}"
           args:
             executable: "/bin/bash"
@@ -1209,7 +1202,7 @@
           failed_when: "swapfile_on.rc != 0"
           when: "nocontainer.stat.exists == true"
 
-        - name: "90/96 {{ l_playbookname }} - Remove the old unencrypted swapfile (only after the new one is active)"
+        - name: "89/95 {{ l_playbookname }} - Remove the old unencrypted swapfile (only after the new one is active)"
           ansible.builtin.shell: "{{ git_root }}/scripts/symbios-swapfile.sh cleanup-legacy {{ data_root }}"
           args:
             executable: "/bin/bash"
@@ -1218,7 +1211,7 @@
           failed_when: "swapfile_cleanup.rc != 0"
           when: "nocontainer.stat.exists == true"
 
-        - name: "91/96 {{ l_playbookname }} - Activate swap after late data-disk unlocks"
+        - name: "90/95 {{ l_playbookname }} - Activate swap after late data-disk unlocks"
           ansible.builtin.copy:
             dest: "/etc/systemd/system/symbios-swap.service"
             mode: 0644
@@ -1237,7 +1230,7 @@
               WantedBy=multi-user.target
           when: "nocontainer.stat.exists == true"
 
-        - name: "92/96 {{ l_playbookname }} - Enable the swap activation service"
+        - name: "91/95 {{ l_playbookname }} - Enable the swap activation service"
           ansible.builtin.systemd:
             name: "symbios-swap"
             enabled: true
@@ -1245,7 +1238,7 @@
           when: "nocontainer.stat.exists == true"
       when: "nocontainer.stat.exists == true"
 
-    - name: "93/96 {{ l_playbookname }} - Initialize the central secret store"
+    - name: "92/95 {{ l_playbookname }} - Initialize the central secret store"
       # age is installed above; init is idempotent and guarded by creates so
       # an existing identity is never replaced (that would orphan every secret).
       ansible.builtin.command:
@@ -1256,7 +1249,7 @@
     # ciphertexts. The helper re-encrypts them to the hybrid recipient, stages
     # every file before replacing anything and keeps the legacy identity for
     # old copies; a repeated run is a no-op.
-    - name: "94/96 {{ l_playbookname }} - Re-encrypt a legacy secret store to the hybrid recipient"
+    - name: "93/95 {{ l_playbookname }} - Re-encrypt a legacy secret store to the hybrid recipient"
       ansible.builtin.command:
         cmd: "{{ git_root }}/scripts/symbios-secret.sh migrate-pq"
       register: "f_secret_pq"
@@ -1266,13 +1259,13 @@
     # run of the new code. symbios-update.sh runs basics.yml before the
     # credential-consuming playbooks, so their resolver finds seeded values.
     # The helper is idempotent and never overwrites an existing store entry.
-    - name: "95/96 {{ l_playbookname }} - Migrate plaintext inventory secrets into the central store"
+    - name: "94/95 {{ l_playbookname }} - Migrate plaintext inventory secrets into the central store"
       ansible.builtin.command:
         cmd: "{{ git_root }}/scripts/symbios-secret-migrate-inventory.sh"
       register: "f_secret_migration"
       changed_when: "'migrated:' in f_secret_migration.stdout"
 
-    - name: "96/96 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "95/95 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "basics"

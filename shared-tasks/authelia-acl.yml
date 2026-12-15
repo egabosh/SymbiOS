@@ -31,7 +31,7 @@
     insertafter: "^  rules:"
     backup: true
   when: "(authelia_bypass_resources | default([]) | length > 0)"
-  notify: "Restart authelia"
+  notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
 # The admin-mail check is a runtime fact inside authelia.yml, not an inventory
 # key. Without it a service playbook would silently fall back to one_factor
@@ -62,4 +62,4 @@
 
     insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
     backup: true
-  notify: "Restart authelia"
+  notify: "HANDLER {{ l_playbookname }} - Restart authelia"
