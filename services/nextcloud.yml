@@ -83,6 +83,7 @@
 ---
 - name: nextcloud
   hosts: all
+  gather_facts: false
 
   vars:
     service_name: nextcloud
@@ -106,6 +107,18 @@
       ansible.builtin.set_fact:
         trusted_proxies_cidr: "{{ traefik_ip | regex_replace('^([0-9]+\\.[0-9]+\\.[0-9]+)\\..*$', '\\1.0/24') }}"
 
+    # Ensure TURN/STUN is installed so Nextcloud Talk can establish media
+    # connections. Idempotent: the TURN playbook keeps its existing secret and
+    # also provides /symbios/services/turn/env for Talk configuration.
+    - name: Ensure TURN server is installed for Nextcloud Talk
+      ansible.builtin.command:
+        argv:
+          - "{{ git_root }}/scripts/symbios-run-playbook.sh"
+          - services/turn.yml
+      register: turn_install
+      changed_when: turn_install.stdout is search('changed=[1-9]')
+      failed_when: turn_install.rc != 0
+
     - name: Create /symbios/services/nextcloud dir
       ansible.builtin.file:
         path: /symbios/services/nextcloud
@@ -115,7 +128,7 @@
         mode: '0550'
 
     - name: /symbios/services/nextcloud/genpw.sh (generate Random PW for Nextcloud and DB)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/genpw.sh
         create: yes
         mode: 0550
@@ -177,13 +190,13 @@
       notify: run genpw.sh
 
     - name: /symbios/services/nextcloud/genpw.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/nextcloud/genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
     - name: Gen initial passwords if not exists
-      include_tasks: ../shared-tasks/genpw-run.yml
+      ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: nextcloud
 
@@ -203,7 +216,7 @@
             prefix: nextcloud/env.phpmyadmin
 
     - name: /symbios/services/nextcloud/fulldockerfile.sh (Download full Dockerfile)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/fulldockerfile.sh
         create: yes
         mode: 0550
@@ -224,7 +237,7 @@
       notify: run fulldockerfile.sh
 
     - name: /symbios/services/nextcloud/fulldockerfile.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/nextcloud/fulldockerfile.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
@@ -237,7 +250,7 @@
 
 
     - name: /symbios/services/nextcloud/collabora.genpw.sh (generate Collabora PW)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/collabora.genpw.sh
         create: yes
         mode: 0550
@@ -268,7 +281,7 @@
       notify: run collabora.genpw.sh
 
     - name: /symbios/services/nextcloud/collabora.genpw.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/nextcloud/collabora.genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
@@ -280,7 +293,7 @@
         creates: /symbios/services/nextcloud/env.collabora
 
     - name: /symbios/services/nextcloud/remoteip.conf (real IP logging and no Proxy IP)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/remoteip.conf
         create: yes
         mode: 0444
@@ -296,7 +309,7 @@
       notify: Restart nextcloud
 
     - name: /symbios/services/nextcloud/turnserver.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/turnserver.conf
         mode: "0400"
         owner: root
@@ -324,7 +337,7 @@
       changed_when: false
 
     - name: /symbios/services/nextcloud/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/docker-compose.yml
         create: yes
         mode: 0440
@@ -576,7 +589,7 @@
 
     - name: /symbios/base-services/traefik/providers/nextcloud.yml Routing Configuration
       tags: [traefik-route]
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/nextcloud.yml
         create: yes
         mode: 0444
@@ -645,7 +658,7 @@
     #######################
 
     - name: Ensure LDAP groups for OIDC login (nextcloud-users / nextcloud-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Create oidc client secret for Nextcloud
       ansible.builtin.shell: |
@@ -654,7 +667,7 @@
       failed_when: false
 
     - name: Write OIDC config in authelias configuration.yml for nextcloud
-      include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Nextcloud"
         oidc_consent_mode: "implicit"
@@ -663,12 +676,12 @@
 
 
     - name: Start nextcloud
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         compose_quiet: true
 
     - name: Wait until nextcloud install is finished
-      wait_for:
+      ansible.builtin.wait_for:
         path: /symbios/services/nextcloud/nextcloud-data/config/config.php
 
     - name: Ensure the media libraries are registered as external storage (idempotent)
@@ -678,7 +691,7 @@
       failed_when: false
 
     - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php (local nextcloud config)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/nextcloud-data/config/local.config.php
         create: yes
         mode: 0444
@@ -698,7 +711,7 @@
         backup: yes
 
     - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/nextcloud/nextcloud-data/config/local.config.php
         insertbefore: BOF
         line: "<?php"
@@ -767,7 +780,7 @@
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml)
     - name: Deploy autoupdate script
-      include_tasks: ../shared-tasks/autoupdate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_content: |
           # Change to service directory or skip update
@@ -867,7 +880,7 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     # The HTTP healthcheck cannot see file locks; a stale one blocks editing
     # and syncing. The nightly update removes them and leaves a small report
@@ -912,7 +925,7 @@
         validate: /bin/bash -n %s
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
     - name: run genpw.sh
@@ -938,7 +951,7 @@
       ansible.builtin.shell: bash /symbios/services/nextcloud/nextcloud.init.sh
 
     - name: Restart nextcloud
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: run collabora.genpw.sh
       ansible.builtin.shell: ./collabora.genpw.sh
@@ -947,5 +960,5 @@
       notify: Restart nextcloud
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

@@ -78,6 +78,9 @@ then
   docker compose exec -T -u www-data nextcloud ./occ talk:turn:add --secret $TURN_SECRET turns turn.{{ base_domain }}:5349 udp,tcp
   docker compose exec -T -u www-data nextcloud ./occ talk:stun:add turn.{{ base_domain }}:5349
   docker compose exec -T -u www-data nextcloud ./occ talk:stun:delete stun.nextcloud.com:443
+  # Suppress the HPB warning for small/home setups that only use the built-in
+  # signaling service with TURN/STUN (no separate high-performance backend).
+  docker compose exec -T -u www-data nextcloud ./occ config:app:set spreed hide_signaling_warning --value='yes' --type=string >/dev/null
 fi
 
 #  richdocuments Collabora Office (Nextcloud Office App)
