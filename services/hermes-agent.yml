@@ -125,7 +125,7 @@
     - name: /symbios/services/hermes-agent/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/hermes-agent/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -181,7 +181,7 @@
           networks:
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       no_log: true
       notify: Restart hermes-agent
 
@@ -191,7 +191,8 @@
     # second password entry.
     - name: Traefik provider snippet for hermes-agent
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://symbios-hermes-agent:9119"
 

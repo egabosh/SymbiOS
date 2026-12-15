@@ -12,15 +12,15 @@
 ---
 - name: Mint Packages
   hosts: all
-  gather_facts: yes
+  gather_facts: true
   tasks:
 
     - name: Remove packages
       ansible.builtin.apt:
         name: timeshift
         state: absent
-        autoremove: yes
-        purge: yes
+        autoremove: true
+        purge: true
 
     - name: Install Basic Packages
       ansible.builtin.apt:
@@ -86,8 +86,8 @@
           - openvpn
           - network-manager-openvpn
           - network-manager-openvpn-gnome
-        update_cache: yes
-        install_recommends: no
+        update_cache: true
+        install_recommends: false
 
     - name: check if mint-minimal exists
       ansible.builtin.stat:
@@ -120,7 +120,7 @@
           - gpodder
           # retro
           - dosbox
-        install_recommends: no
+        install_recommends: false
       when: not mint_minimal_file.stat.exists
 
     - name: Install Flatpaks
@@ -163,7 +163,7 @@
       ansible.builtin.service:
         name: qemu-guest-agent
         state: started
-        enabled: yes
+        enabled: true
       when: is_kvm_guest
 
     - name: create /etc/pipewire/pipewire-pulse.conf.d
@@ -210,7 +210,7 @@
     - name: mint-config-update
       ansible.builtin.blockinfile:
         path: /etc/systemd/system/mint-config-update.service
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: root
@@ -267,8 +267,8 @@
         mode: '0555'
         owner: root
         group: root
-        force: yes
-        backup: yes
+        force: true
+        backup: true
         checksum: "{{ ('sha256:' + ((lookup('file', '/usr/local/sbin/mint-config-update.sh.sha256') | trim).split() | first)) if mint_config_update_checksum_stat.stat.exists else omit }}"
 
     - name: Write mint-config-update checksum sidecar
@@ -291,7 +291,7 @@
         mode: '0444'
         owner: root
         group: root
-        force: yes
+        force: true
         checksum: "{{ ('sha256:' + ((lookup('file', '/usr/share/applications/mint-config-update.desktop.sha256') | trim).split() | first)) if mint_config_update_desktop_checksum_stat.stat.exists else omit }}"
 
     - name: Write mint-config-update desktop checksum sidecar
@@ -319,13 +319,13 @@
         path: /etc/pipewire/pipewire.conf.d/99-sample-rate.conf
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "; {mark} ANSIBLE MANAGED BLOCK"
         block: |
           context.properties = {
               default.clock.rate = 44100
           }
-        backup: yes
+        backup: true
 
     - name: Check if /usr/local/etc/cryptstick.key exists
       ansible.builtin.stat:
@@ -337,7 +337,7 @@
         path: /etc/crypttab
         regexp: '^cryptstick '
         line: 'cryptstick LABEL=CRYPTSTICK /usr/local/etc/cryptstick.key luks,nofail'
-        create: yes
+        create: true
         state: present
         insertafter: EOF
       when: cryptstick_key.stat.exists
@@ -347,7 +347,7 @@
         path: /etc/fstab
         regexp: '^/dev/mapper/cryptstick'
         line: '/dev/mapper/cryptstick /home ext4 defaults,nofail 0 2'
-        create: yes
+        create: true
         state: present
         insertafter: EOF
       when: cryptstick_key.stat.exists
@@ -403,11 +403,11 @@
     - name: enable Systemd-Service
       ansible.builtin.systemd:
         name: restart-lightdm-on-cryptstick.service
-        enabled: yes
+        enabled: true
       when: cryptstick_key.stat.exists
 
   handlers:
     - name: Reload systemd
       ansible.builtin.systemd:
-        daemon_reload: yes
+        daemon_reload: true
 

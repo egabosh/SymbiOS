@@ -184,7 +184,7 @@
     - name: /symbios/services/kodidb/ssl.cnf (use ssl in mariadb)
       ansible.builtin.blockinfile:
         path: /symbios/services/kodidb/ssl.cnf
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -194,12 +194,12 @@
           ssl=1
           ssl-cert=/etc/mysql/certificate.pem
           ssl-key=/etc/mysql/key.pem
-        backup: yes
+        backup: true
 
     - name: /symbios/services/kodidb/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/kodidb/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -243,7 +243,7 @@
               driver_opts:
                 com.docker.network.bridge.name: br-kodidb
 
-        backup: yes        
+        backup: true        
       notify:
         - Restart mariadb
 
@@ -255,13 +255,15 @@
     # every mode so external MariaDB clients keep working.
     - name: Resolve Traefik host access for kodidb
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: /symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/kodidb.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -284,7 +286,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://kodidb--ssl:80"
-        backup: yes
+        backup: true
 
     - name: Get letsencrypt cert from traefik
       ansible.builtin.shell: "{{ data_root }}/autoupdate.d/kodidb-ssl.update"
@@ -306,7 +308,7 @@
     - name: "{{ data_root }}/backup.d/kodidb-docker.backup"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/kodidb-docker.backup"
-        create: yes
+        create: true
         mode: 0550 
         owner: root
         group: root 
@@ -334,7 +336,7 @@
             fi
           done
           unset MARIADB_ROOT_PASSWORD
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     # The database is published on all addresses on purpose (compose ports

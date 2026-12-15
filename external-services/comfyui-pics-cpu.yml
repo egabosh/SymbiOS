@@ -30,11 +30,11 @@
       ansible.builtin.user:
         name: "{{ comfyui_user }}"
         groups: video
-        append: yes
-        system: yes
-        create_home: yes
+        append: true
+        system: true
+        create_home: true
         shell: /usr/sbin/nologin
-      ignore_errors: yes
+      ignore_errors: true
 
     - name: Install Python and build deps
       ansible.builtin.apt:
@@ -49,16 +49,16 @@
           - ca-certificates
           - wget
         state: present
-        update_cache: yes
+        update_cache: true
 
     - name: Clone ComfyUI repository
       ansible.builtin.git:
         repo: https://github.com/comfyanonymous/ComfyUI.git
         dest: "{{ comfyui_dir }}"
         version: master
-        force: yes
-        update: yes
-      become: yes
+        force: true
+        update: true
+      become: true
       become_user: "{{ comfyui_user }}"
 
     - name: Create Python virtualenv
@@ -105,7 +105,7 @@
         cmd: git update-index --skip-worktree comfy_extras/nodes_post_processing.py
         chdir: "{{ comfyui_dir }}"
       changed_when: false
-      become: yes
+      become: true
       become_user: "{{ comfyui_user }}"
 
     - name: create models dir
@@ -163,8 +163,8 @@
     - name: Enable ComfyUI
       ansible.builtin.systemd:
         name: comfyui
-        enabled: yes
-        daemon_reload: yes
+        enabled: true
+        daemon_reload: true
 
     - name: Deploy ComfyUI workflow (API format)
       ansible.builtin.copy:
@@ -221,14 +221,18 @@
               "class_type": "VAEDecode",
               "inputs": {
                 "samples": ["3", 0],
-                "vae": ["4", 2]
+                "vae":
+                  - "4"
+                  - 2
               }
             },
             "9": {
               "class_type": "SaveImage",
               "inputs": {
                 "filename_prefix": "ComfyUI",
-                "images": ["8", 0]
+                "images":
+                  - "8"
+                  - 0
               }
             }
           }
@@ -239,7 +243,7 @@
         path: "{{ comfyui_dir }}"
         owner: "{{ comfyui_user }}"
         group: "{{ comfyui_user }}"
-        recurse: yes
+        recurse: true
 
 
     - name: Allow ComfyUI port {{ comfyui_port }} in UFW
@@ -252,4 +256,4 @@
       ansible.builtin.systemd:
         name: comfyui
         state: restarted
-        daemon_reload: yes
+        daemon_reload: true

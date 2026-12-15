@@ -14,7 +14,7 @@
 ---
 - name: tor infrastructure
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   # Same role check as in openwrt_basics.yml: only a router that runs dnsmasq
   # (the master) may advertise a v6 default route, slaves must not.

@@ -14,7 +14,7 @@
 ---
 - name: FRITZ!Box IPv6 - ULA off, allow fritzbox LAN, prefix hotplug
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Defaults keep the playbook runnable standalone; the WebUI passes

@@ -67,7 +67,7 @@
     - name: "{{ docker_path }}/default-basic-auth-genpw.sh (generate Random PW for default-basic-auth)"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -100,7 +100,7 @@
           mkdir -p providers
           printf '%s' "$PASSWORD" | htpasswd -in "$USER" >providers/default-basic-auth.usersfile
 
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: "{{ docker_path }}/default-basic-auth-genpw.sh shebang"
@@ -208,7 +208,7 @@
     - name: Defaults for TLS,...
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/providers/_default.yml"
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -277,7 +277,8 @@
       notify: Restart traefik
 
     - name: Validate stored Traefik host access modes
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.assert:
         that:
           - (traefik_default_access | default('internet')) in ['internal', 'internet']
@@ -294,17 +295,20 @@
     # legacy key follow the global default; an explicit
     # traefik_service_access['symbios-ui'] always wins.
     - name: Resolve WebUI Traefik host access mode
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         traefik_ui_access_mode: "{{ (traefik_service_access | default({})).get('symbios-ui', 'default') if ((traefik_service_access | default({})).get('symbios-ui', 'default') != 'default') else ('internet' if (webui_public_access is defined and (webui_public_access | bool)) else ('internal' if (webui_public_access is defined) else (traefik_default_access | default('internet')))) }}"
 
     - name: Resolve Traefik dashboard host access mode
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         traefik_dashboard_access_mode: "{{ (traefik_service_access | default({})).get('traefik-dashboard', 'default') if ((traefik_service_access | default({})).get('traefik-dashboard', 'default') != 'default') else (traefik_default_access | default('internet')) }}"
 
     - name: "{{ docker_path }}/providers/symbios-services.yml Routing Configuration"
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.template:
         src: traefik-services.j2
         dest: "{{ docker_path }}/providers/symbios-services.yml"
@@ -323,7 +327,7 @@
     - name: /etc/cron.d/traefik-qualys-ssl-labs-check
       ansible.builtin.blockinfile:
         path: /etc/cron.d/traefik-qualys-ssl-labs-check
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -331,7 +335,7 @@
         block: |
           SHELL=/bin/bash
           @daily root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/traefik-qualys-ssl-labs-check.sh ]] && symbios-cron-run.sh traefik-qualys-ssl-labs-check.sh
-        backup: yes
+        backup: true
 
     - name: Allow http from all clients
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
@@ -359,8 +363,8 @@
       ansible.builtin.apt:
         name: goaccess
         state: present
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Install logrotate for Traefik access log
       ansible.builtin.copy:
@@ -380,7 +384,7 @@
     - name: /etc/cron.d/traefik-stats (build GoAccess report hourly)
       ansible.builtin.blockinfile:
         path: /etc/cron.d/traefik-stats
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -388,7 +392,7 @@
         block: |
           SHELL=/bin/bash
           0 * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-traefik-stats.sh ]] && symbios-traefik-stats.sh >/dev/null 2>&1
-        backup: yes
+        backup: true
 
     - name: Ensure ACME account directories exist
       ansible.builtin.file:

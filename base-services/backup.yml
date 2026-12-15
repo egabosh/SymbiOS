@@ -45,8 +45,8 @@
         name:
           - restic
           - openssl
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     # The backup engine is restic-only (scripts/symbios-backup.sh); rsync is
     # installed by basics.yml for unrelated host usage. openssl stays in the

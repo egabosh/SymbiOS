@@ -128,7 +128,7 @@
       ansible.builtin.lineinfile:
         path: "{{ base_services_root }}/_defaults/postfix/sasl_passwd"
         line: "[{{ smtp_server }}]:{{ smtp_port | default('587') }} {{ smtp_user }}:{{ smtp_password }}"
-        create: yes
+        create: true
         mode: '0600'
         owner: root
         group: root

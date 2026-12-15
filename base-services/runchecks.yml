@@ -59,8 +59,8 @@
         name:
           - smartmontools
           - mdadm
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Create checks dir /usr/local/sbin/runchecks.d
       ansible.builtin.file:
@@ -81,7 +81,7 @@
     - name: "{{ data_root }}/runchecks.d/services"
       ansible.builtin.lineinfile:
         path: "{{ data_root }}/runchecks.d/services"
-        create: yes
+        create: true
         insertbefore: EOF
         line: "cron rsyslog sshd"
 

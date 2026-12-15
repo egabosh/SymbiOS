@@ -103,7 +103,7 @@
         mode: 0440
         owner: root
         group: docker
-        backup: yes
+        backup: true
       notify: Restart navidrome
 
     # /symbios/services/navidrome/navidrome-passwd.sh (local/API password).
@@ -114,7 +114,7 @@
     - name: /symbios/services/navidrome/navidrome-passwd.sh (local/API password)
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/navidrome-passwd.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -166,7 +166,7 @@
             echo "$g_prog: password set but API verification failed" >&2
             exit 1
           fi
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: /symbios/services/navidrome/navidrome-passwd.sh shebang
@@ -200,18 +200,21 @@
     # configured host access mode.
     - name: Resolve Traefik host access for navidrome
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for navidrome
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         navidrome_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: /symbios/base-services/traefik/providers/navidrome.yml Navidrome<->Traefik provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/navidrome.yml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -250,7 +253,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://navidrome:4533"
-        backup: yes
+        backup: true
 
     - name: Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml

@@ -225,12 +225,12 @@
     - name: Deploy CrowdSec acquisition configuration
       ansible.builtin.blockinfile:
         path: "{{ crowdsec_dir }}/acquis.yaml"
-        create: yes
+        create: true
         mode: "0644"
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        backup: yes
+        backup: true
         validate: /usr/local/bin/yq e '.' %s
         block: |
           ---
@@ -262,12 +262,12 @@
     - name: Deploy CrowdSec docker-compose.yml
       ansible.builtin.blockinfile:
         path: "{{ crowdsec_dir }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: "0644"
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        backup: yes
+        backup: true
         validate: /usr/local/bin/yq e '.' %s
         block: |
           name: ""
@@ -424,7 +424,8 @@
     # --- Traefik routing ---
     - name: Deploy CrowdSec Traefik provider
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     # --- Compose lifecycle ---
     # The ssh log source is owned by hardening.yml; ensure it here as well so

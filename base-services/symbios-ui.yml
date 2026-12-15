@@ -103,7 +103,7 @@
     - name: docker-compose.yml
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: "0440"
         owner: root
         group: docker
@@ -150,7 +150,7 @@
           networks:
             symbios_base_services:
               external: true
-        backup: yes
+        backup: true
       notify: Restart {{ service_name }}
 
     - name: Sync webui source
@@ -233,12 +233,12 @@
         regexp: ".*symbios-base-webui$"
         line: '{{ symbios_ssh_pubkey }}'
         mode: "0644"
-        create: yes
+        create: true
 
     - name: /etc/cron.d/container-index_local
       ansible.builtin.blockinfile:
         path: /etc/cron.d/container-index_local
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -246,7 +246,7 @@
         block: |
           SHELL=/bin/bash
           * * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-container-index.sh ]] && symbios-container-index.sh >/dev/null 2>&1
-        backup: yes
+        backup: true
 
     - name: Create /usr/local/sbin/symbios-boot-unlock
       ansible.builtin.file:
@@ -402,7 +402,7 @@
     - name: Disable docker and containerd boot start incl. socket activation (handled by symbios-after-mount.sh)
       ansible.builtin.systemd:
         name: "{{ item }}"
-        enabled: no
+        enabled: false
       loop:
         - docker.service
         - docker.socket
@@ -413,7 +413,7 @@
         path: /etc/rc.local
         regexp: '^#!/bin/bash'
         line: '#!/bin/bash'
-        create: yes
+        create: true
         mode: '0755'
         insertbefore: BOF
 
@@ -485,8 +485,8 @@
     - name: Enable rc-local service
       ansible.builtin.systemd:
         name: rc-local
-        enabled: yes
-        daemon_reload: yes
+        enabled: true
+        daemon_reload: true
         state: started
 
     - name: Copy LE cert extraction script

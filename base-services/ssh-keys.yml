@@ -44,7 +44,7 @@
 - name: Re-assert WebUI exec-gateway SSH key
   hosts: localhost
   connection: local
-  gather_facts: no
+  gather_facts: false
   tasks:
     - name: Ensure .ssh directory exists
       ansible.builtin.file:
@@ -53,7 +53,7 @@
         mode: "0700"
         owner: root
         group: root
-      become: yes
+      become: true
 
     - name: Read webui SSH public key
       ansible.builtin.slurp:
@@ -66,7 +66,7 @@
         regexp: ".*symbios-base-webui$"
         line: '{{ symbios_ssh_pubkey_raw.content | b64decode | trim }}'
         mode: "0644"
-      become: yes
+      become: true
 
 
     - name: Register playbook as installed

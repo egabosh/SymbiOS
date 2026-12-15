@@ -51,7 +51,7 @@
 ---
 - name: hsts-preload
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     docker_path: "{{ base_services_root }}/traefik"
@@ -80,7 +80,7 @@
         mode: '0444'
         owner: root
         group: docker
-        backup: yes
+        backup: true
         content: |
           # {mark} ANSIBLE MANAGED BLOCK hsts-preload
           http:
@@ -108,7 +108,7 @@
     - name: /etc/cron.d/symbios-hsts-preload
       ansible.builtin.blockinfile:
         path: /etc/cron.d/symbios-hsts-preload
-        create: yes
+        create: true
         mode: '0644'
         owner: root
         group: root
@@ -116,7 +116,7 @@
         block: |
           SHELL=/bin/bash
           17 3 * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-hsts-preload.sh ]] && symbios-cron-run.sh symbios-hsts-preload.sh run
-        backup: yes
+        backup: true
 
     - name: Register playbook as installed
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml

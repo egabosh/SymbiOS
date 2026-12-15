@@ -23,7 +23,7 @@
 ---
 - name: Configure Telekom FTTH PPPoE with VLAN 7
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Keep the legacy id: it keys managed.json and saved playbook vars.

@@ -103,7 +103,7 @@
     - name: /symbios/services/paperless/genpw.sh (generate Random PW for Nextcloud and DB)
       ansible.builtin.blockinfile:
         path: /symbios/services/paperless/genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -118,7 +118,7 @@
           
           chmod 440 docker-compose.env
           chown root:docker docker-compose.env
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run genpw.sh
 
@@ -144,7 +144,7 @@
     - name: /symbios/services/paperless/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/paperless/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -246,7 +246,7 @@
             symbios_services:
               external: true
 
-        backup: yes
+        backup: true
       notify: Restart paperless
 
     - name: Start paperless
@@ -285,7 +285,8 @@
 
     - name: Traefik provider snippet for paperless
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://paperless:8000"
 

@@ -38,12 +38,12 @@
 - name: Register CrowdSec log sources for {{ crowdsec_source_name }}
   ansible.builtin.blockinfile:
     path: "{{ base_services_root }}/crowdsec/acquis.yaml"
-    create: yes
+    create: true
     mode: "0644"
     owner: root
     group: root
     marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC SOURCE {{ crowdsec_source_name }}"
-    backup: yes
+    backup: true
     validate: /usr/local/bin/yq e '.' %s
     # One acquisition document per source, separated by "---". The block
     # itself starts with "---" so it opens a new YAML document no matter
@@ -58,12 +58,12 @@
 - name: Ensure CrowdSec mount skeleton in compose override
   ansible.builtin.blockinfile:
     path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
-    create: yes
+    create: true
     mode: "0644"
     owner: root
     group: root
     marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC MOUNTS"
-    backup: yes
+    backup: true
     validate: /usr/local/bin/yq e '.' %s
     block: |
       services:
@@ -76,7 +76,7 @@
     path: "{{ base_services_root }}/crowdsec/docker-compose.override.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK CROWDSEC MOUNT {{ crowdsec_source_name }}"
     insertafter: "^# END ANSIBLE MANAGED BLOCK CROWDSEC MOUNTS$"
-    backup: yes
+    backup: true
     validate: /usr/local/bin/yq e '.' %s
     # The whole list renders as one YAML sequence (keys sorted, nested dicts
     # in flow style), indented six spaces so the items land inside the

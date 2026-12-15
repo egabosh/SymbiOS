@@ -19,7 +19,7 @@
     mode: "0400"
     owner: root
     group: root
-    create: yes
+    create: true
     marker: "# {mark} ANSIBLE MANAGED BLOCK"
     block: |
       CHECK_CATEGORY="services"
@@ -38,5 +38,5 @@
       then
         g_echo_error "Healthcheck failed for {{ service_name }}: HTTP $g_http_code from $g_svc_url"
       fi
-    backup: yes
+    backup: true
     validate: /bin/bash -n %s

@@ -73,5 +73,5 @@
     # Anchor the exact OIDC clients block end: named policies use markers
     # like "OIDC POLICY mastodon-<name>" and must not attract client blocks.
     insertafter: "^# END ANSIBLE MANAGED BLOCK OIDC CLIENTS$"
-    backup: yes
+    backup: true
   notify: Restart authelia

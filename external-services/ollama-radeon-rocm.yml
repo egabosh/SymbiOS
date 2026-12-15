@@ -25,7 +25,7 @@
   tasks:
     - name: Update APT cache
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
       tags: always
       changed_when: false
 
@@ -43,23 +43,23 @@
     - name: Create system group for Ollama
       ansible.builtin.group:
         name: "{{ ollama_group }}"
-        system: yes
+        system: true
         state: present
 
     - name: Create system user for Ollama
       ansible.builtin.user:
         name: "{{ ollama_user }}"
         group: "{{ ollama_group }}"
-        system: yes
+        system: true
         shell: /bin/bash
-        create_home: no
+        create_home: false
         state: present
 
     - name: Add ollama user to render and video groups
       ansible.builtin.user:
         name: "{{ ollama_user }}"
         groups: "render,video"
-        append: yes
+        append: true
 
     - name: Create Ollama directories
       ansible.builtin.file:
@@ -206,12 +206,12 @@
 
     - name: Reload systemd daemon
       ansible.builtin.systemd:
-        daemon_reload: yes
+        daemon_reload: true
 
     - name: Enable Ollama service
       ansible.builtin.systemd:
         name: ollama.service
-        enabled: yes
+        enabled: true
 
     - name: Start Ollama service
       ansible.builtin.systemd:

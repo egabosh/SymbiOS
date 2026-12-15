@@ -92,7 +92,7 @@
     - name: /symbios/services/dabo/initiate.sh
       ansible.builtin.blockinfile:
         path: /symbios/services/dabo/initiate.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -111,7 +111,7 @@
           # Create required directories and set ownership for the container user
           mkdir -p data/botdata strategies
           chown -R 10000:10000 dabo data home strategies dabo-bot.conf
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run initiate.sh
 
@@ -126,7 +126,7 @@
     - name: Basic dabo config
       ansible.builtin.blockinfile:
         path: /symbios/services/dabo/dabo-bot.conf
-        create: yes
+        create: true
         mode: 0440
         owner: 10000
         group: 10000
@@ -134,14 +134,14 @@
         block: |
           URL=dabo.{{ base_domain }}
         validate: /bin/bash -n %s
-        backup: yes
+        backup: true
       notify: Restart dabo
 
     # Create docker-compose.override.yml - rename containers, add Traefik network
     - name: /symbios/services/dabo/docker-compose.override.yml Container and Network Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/dabo/docker-compose.override.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -183,13 +183,14 @@
               container_name: symbios-dabo-runner
             dabo-healthcheck:
               container_name: symbios-dabo-healthcheck
-        backup: yes
+        backup: true
       notify: Restart dabo
 
     # Traefik routing via the shared single-router task
     - name: Traefik provider snippet for dabo
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://symbios-dabo-django:80"
 

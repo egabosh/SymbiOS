@@ -61,8 +61,8 @@
           - ldapscripts
           - libnss-ldapd
           - libpam-ldapd
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Create required directories
       ansible.builtin.file:
@@ -171,7 +171,7 @@
             mode: "0440"
             owner: 10001
             group: 10001
-            create: yes
+            create: true
             marker: "# {mark} ANSIBLE MANAGED BLOCK"
             block: |
               dn: {{ldap_basedn}}
@@ -245,7 +245,7 @@
             mode: "0440"
             owner: 10001
             group: 10001
-            create: yes
+            create: true
             marker: "# {mark} ANSIBLE MANAGED BLOCK"
             block: |
               modulepath /usr/lib/ldap
@@ -305,7 +305,7 @@
             mode: "0440"
             owner: 10001
             group: 10001
-            create: yes
+            create: true
             marker: "# {mark} ANSIBLE MANAGED BLOCK"
             block: |
               attributetype ( 1.3.6.1.4.1.24552.500.1.1.1.13 NAME 'sshPublicKey' DESC 'OpenSSH public key' EQUALITY octetStringMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.40 )
@@ -330,7 +330,7 @@
         mode: "0440"
         owner: 10001
         group: 10001
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # OpenSSH LDAP public key schema (ldapPublicKey / sshPublicKey).
@@ -342,7 +342,7 @@
           cn: openssh-lpk
           olcAttributeTypes: ( 1.3.6.1.4.1.24552.500.1.1.1.13 NAME 'sshPublicKey' DESC 'OpenSSH public key' EQUALITY octetStringMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.40 )
           olcObjectClasses: ( 1.3.6.1.4.1.24552.500.1.1.2.0 NAME 'ldapPublicKey' DESC 'OpenSSH public key objectclass' SUP top AUXILIARY MUST ( uid ) MAY ( sshPublicKey ) )
-        backup: yes
+        backup: true
 
     - name: "{{ docker_path }}/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
@@ -350,7 +350,7 @@
         mode: "0440"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Plain Debian: the custom base image ships a zero-byte adduser stub,
@@ -372,7 +372,7 @@
             rm -rf /var/lib/apt/lists/*
           COPY ./docker-entrypoint.sh /
           ENTRYPOINT ["/docker-entrypoint.sh"]
-        backup: yes
+        backup: true
       notify:
       - Restart ldap
 
@@ -382,7 +382,7 @@
         mode: "0555"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           set -x
@@ -422,7 +422,7 @@
 
           # Start slapd in foreground
           exec /usr/sbin/slapd -h "ldap:/// ldapi:///" -d 0 -u openldap -g openldap -F /ldap-config/slapd.d
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify:
       - Restart ldap
@@ -438,7 +438,7 @@
     - name: "{{ docker_path }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -472,7 +472,7 @@
             symbios_base_services:
               external: true
 
-        backup: yes        
+        backup: true        
       notify: Restart ldap
 
     # Extract LDAP readuser password from env.openldap for nslcd config
@@ -508,21 +508,21 @@
 
           #tls_reqcert demand
           #tls_cacert /etc/ssl/certs/ca-certificates.crt
-        backup: yes
-        force: yes
+        backup: true
+        force: true
       no_log: true
 
     - name: /etc/ldapscripts/ldapscripts.conf
       ansible.builtin.blockinfile:
         path: /etc/ldapscripts/ldapscripts.conf
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           BINDDN="cn=head-of-ldap,{{ldap_basedn}}"
-        backup: yes
+        backup: true
 
     # Extract LDAP admin password from env.openldap for ldapscripts
     - name: Get LDAP admin password from file
@@ -806,7 +806,7 @@
         owner: root
         group: root
         mode: '0644'
-        backup: yes
+        backup: true
         content: |
           # /etc/nsswitch.conf - SymbiOS LDAP-aware variant
           # Activated by symbios-nsswitch-activate.sh after mount + nslcd ready.

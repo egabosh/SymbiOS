@@ -68,7 +68,7 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         insertbefore: BOF # Beginning of the file
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -92,7 +92,7 @@
           IgnoreRhosts yes
           LogLevel VERBOSE
           AddressFamily any
-        backup: yes
+        backup: true
         validate: /usr/sbin/sshd -T -f %s
       notify:
       - Restart sshd
@@ -104,7 +104,7 @@
         regexp: '(^Subsystem.*sftp.*)'
         replace: '#\1'
         validate: /usr/sbin/sshd -T -f %s
-        backup: yes
+        backup: true
       notify:
       - Restart sshd
       when: nocontainer.stat.exists == true
@@ -117,8 +117,8 @@
       ansible.builtin.apt:
         name: fail2ban
         state: absent
-        purge: yes
-        update_cache: no
+        purge: true
+        update_cache: false
       when: nocontainer.stat.exists == true
 
     # apt purge only removes dpkg-owned files; the jails, actions and filters
@@ -249,8 +249,8 @@
     - name: Install cryptsetup for encrypted swap
       ansible.builtin.apt:
         name: cryptsetup
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
       when:
         - nocontainer.stat.exists == true
         - hardening_swap_uuid.stdout | default('') | length > 0
@@ -258,14 +258,14 @@
     - name: Encrypted swap via crypttab (random key, plain dm-crypt)
       ansible.builtin.blockinfile:
         path: /etc/crypttab
-        create: yes
+        create: true
         mode: '0600'
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK CRYPTSWAP"
         block: |
           cryptswap UUID={{ hardening_swap_uuid.stdout }} /dev/urandom swap,offset=8,cipher=aes-xts-plain64
-        backup: yes
+        backup: true
       when:
         - nocontainer.stat.exists == true
         - hardening_swap_uuid.stdout | default('') | length > 0
@@ -277,7 +277,7 @@
         path: /etc/fstab
         regexp: '^{{ hardening_swap_src | ansible.builtin.regex_escape }}\s+\S+\s+swap\s.*$'
         replace: '/dev/mapper/cryptswap none swap sw 0 0'
-        backup: yes
+        backup: true
       when:
         - nocontainer.stat.exists == true
         - hardening_swap_uuid.stdout | default('') | length > 0

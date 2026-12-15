@@ -132,7 +132,7 @@
     - name: Edit Home Assistant config
       ansible.builtin.blockinfile:
         path: /symbios/services/home-assistant/config/configuration.yaml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -194,7 +194,7 @@
             features:
               default_redirect: true
 
-        backup: yes
+        backup: true
       notify: Restart home-assistant
 
     - name: Touch HA config files
@@ -211,7 +211,7 @@
     - name: /symbios/services/home-assistant/genpw.sh (generate Random PW for Home Assistant)
       ansible.builtin.blockinfile:
         path: /symbios/services/home-assistant/genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -233,7 +233,7 @@
           chown root:docker env
           # Replace placeholder with actual password in env file
           sed -i "s/\!HA_ADMIN_PASSWORD\!/$g_homeassistantadminpassword/g" env
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run genpw.sh
 
@@ -251,7 +251,7 @@
     - name: /symbios/services/home-assistant/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/home-assistant/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -323,34 +323,38 @@
           networks:
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       notify: Restart home-assistant
 
     - name: Resolve Traefik host access for home-assistant
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for home-assistant
       ansible.builtin.set_fact:
         home_assistant_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     # The Matter router is deliberately LAN-only (native clients cannot do an
     # SSO login), independent of the configured host access mode.
     - name: Render LAN-only middlewares for the matter router
       ansible.builtin.set_fact:
         ha_matter_access_block: "{{ (traefik_access_middlewares + (['allowlocalipsonly@file'] if (traefik_access_force_local | default(false) | bool) else [])) | unique | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_access_force_local: true
 
     # Only the access middlewares vary with Settings -> Access; every other
     # input is a play var or inventory value, so the tag re-renders it alone.
     - name: /symbios/base-services/traefik/providers/home-assistant.yml Home-Assistant<->Traefik provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/home-assistant.yml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -409,7 +413,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://{{ home_assistant_ip }}:5580"
-        backup: yes
+        backup: true
 
     - name: Ensure LDAP groups for OIDC login (home-assistant-users / home-assistant-admins)
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
@@ -442,7 +446,7 @@
         repo: "https://github.com/christiaangoossens/hass-oidc-auth.git"
         dest: "/tmp/hass-oidc-auth"
         version: "main"
-        force: yes
+        force: true
 
     - name: Create custom_components dir
       ansible.builtin.file:
@@ -522,7 +526,7 @@
         mode: "0500"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Wait for home-assistant container startup
@@ -545,7 +549,7 @@
           }" >>/symbios/services/home-assistant/home-assistant.init.log 2>&1
           # HA 2026.11+ ships the Marketplace (HACS) in core, so there is no
           # community store installer to deploy here.
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: Run home-assistant.init after install
@@ -569,7 +573,10 @@
     - name: Wait for home-assistant to be ready after HTTP config change
       ansible.builtin.uri:
         url: "http://{{ home_assistant_ip }}:8123/"
-        status_code: [200, 302, 401]
+        status_code:
+          - 200
+          - 302
+          - 401
       register: ha_ready
       until: ha_ready.status | default(0) in [200, 302, 401]
       retries: 30
@@ -795,7 +802,7 @@
         mode: "0400"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           CHECK_CATEGORY="services"
@@ -817,7 +824,7 @@
           then
             g_echo_error "Matter control unavailable but device pingable: ${f_output}"
           fi
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
 

@@ -99,7 +99,7 @@
     - name: /symbios/services/forgejo/genpw.sh (generate SECRET_KEY for Forgejo)
       ansible.builtin.blockinfile:
         path: /symbios/services/forgejo/genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -118,7 +118,7 @@
 
           chmod 440 env
           chown root:docker env
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run genpw.sh
 
@@ -141,7 +141,7 @@
     - name: /symbios/services/forgejo/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/forgejo/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -194,7 +194,7 @@
           networks:
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       notify: Restart forgejo
 
     # Hide the username/password form on the sign-in page (Forgejo 8.0 has no
@@ -219,12 +219,13 @@
         owner: 3000
         group: 3000
         mode: '0640'
-        backup: yes
+        backup: true
       notify: Restart forgejo
 
     - name: "/symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://forgejo:3000"
 

@@ -28,14 +28,17 @@
       traefik_service_access[{{ service_name }}]={{ (traefik_service_access | default({})).get(service_name, 'default') }}.
       Allowed values are default, internal, internet.
     quiet: true
-  tags: [traefik-route]
+  tags:
+    - traefik-route
 
 - name: Resolve effective Traefik access mode for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_mode: "{{ (traefik_default_access | default('internet')) if ((traefik_service_access | default({})).get(service_name, 'default') == 'default') else ((traefik_service_access | default({})).get(service_name)) }}"
-  tags: [traefik-route]
+  tags:
+    - traefik-route
 
 - name: Resolve Traefik access middlewares for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_middlewares: "{{ ['allowlocalipsonly@file'] if (traefik_access_mode == 'internal') else [] }}"
-  tags: [traefik-route]
+  tags:
+    - traefik-route

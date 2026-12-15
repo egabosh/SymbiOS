@@ -51,7 +51,7 @@
     # -- base packages: JDK, unzip, zip ------------------------------------
     - name: Update apt cache
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
         cache_valid_time: 3600
 
     - name: Install base dependencies
@@ -105,7 +105,7 @@
       ansible.builtin.unarchive:
         src: "/opt/tmp/go{{ android_go_version }}.linux-amd64.tar.gz"
         dest: /opt
-        remote_src: yes
+        remote_src: true
       when: android_go_version not in (android_go_installed.stdout | default(''))
 
     # -- Android SDK cmdline-tools ------------------------------------------
@@ -136,7 +136,7 @@
       ansible.builtin.unarchive:
         src: /opt/tmp/commandlinetools-linux.zip
         dest: /opt/tmp/android-cmdline-unpack
-        remote_src: yes
+        remote_src: true
         creates: /opt/tmp/android-cmdline-unpack/cmdline-tools/bin/sdkmanager
       when: not android_sdkmanager_stat.stat.exists
 
@@ -223,8 +223,8 @@
         src: "{{ android_go_dir }}/bin/{{ item }}"
         dest: "/usr/local/bin/{{ item }}"
         state: link
-        force: yes
-        follow: no
+        force: true
+        follow: false
       loop:
         - go
         - gofmt

@@ -29,7 +29,7 @@
 # systems").
 - name: Install Linux Mint home backup client
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Defaults keep the playbook runnable standalone; WebUI params win.
@@ -98,7 +98,7 @@
         owner: root
         group: root
         mode: '0600'
-        backup: no
+        backup: false
         content: "{{ restic_password }}\n"
       no_log: true
 
@@ -135,7 +135,7 @@
         owner: root
         group: root
         mode: '0600'
-        backup: yes
+        backup: true
         content: |
           # Managed by SymbiOS - external-services/linux-mint-home-backup.yml
           SYMBIOS_HOST="{{ symbios_host | string | trim }}"

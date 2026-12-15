@@ -70,7 +70,7 @@
     - name: /etc/cron.d/maintenance_local
       ansible.builtin.blockinfile:
         path: /etc/cron.d/maintenance_local
-        create: yes
+        create: true
         mode: "0400"
         owner: root
         group: root
@@ -79,7 +79,7 @@
           SHELL=/bin/bash
           ## SymbiOS maintenance: backup first, then updates
           {{ f_maint_minute }} {{ f_maint_hour }} * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-maintenance.sh ]] && symbios-cron-run.sh symbios-maintenance.sh
-        backup: yes
+        backup: true
 
     - name: Register playbook as installed
       ansible.builtin.include_tasks: ../shared-tasks/state-register.yml

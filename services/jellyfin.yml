@@ -184,7 +184,7 @@
         path: "{{ jellyfin_config_dir }}/secrets/meta/{{ item.file }}"
         regexp: "{{ item.regexp }}"
         line: "{{ item.line }}"
-        create: yes
+        create: true
         owner: root
         group: root
         mode: '0600'
@@ -418,7 +418,7 @@
     - name: /symbios/services/jellyfin/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/jellyfin/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -524,7 +524,7 @@
             symbios_services:
               external: true
 
-        backup: yes
+        backup: true
       notify: Restart jellyfin
 
     - name: Ensure jellyfin is running
@@ -544,7 +544,7 @@
     - name: Deploy Jellyfin Traefik SSO middlewares
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/jellyfin-sso.yml
-        create: yes
+        create: true
         mode: "0444"
         owner: root
         group: docker
@@ -579,11 +579,12 @@
                     - "X-Forwarded-Proto"
                     - "X-Forwarded-Server"
                     - "X-Forwarded-Uri"
-        backup: yes
+        backup: true
 
     - name: Traefik provider snippet for jellyfin
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://jellyfin:8096"
         traefik_middlewares:
@@ -597,7 +598,7 @@
     - name: Deploy the LAN-only Jellyfin API Traefik provider
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/jellyfin-api.yml
-        create: yes
+        create: true
         mode: "0444"
         owner: root
         group: docker
@@ -620,7 +621,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://jellyfin:8096"
-        backup: yes
+        backup: true
 
     - name: Ensure LDAP groups for Jellyfin OIDC login
       ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
@@ -665,7 +666,7 @@
         regexp: '^\s*<{{ item }}>.*</{{ item }}>\s*$'
         line: "  <{{ item }}>1</{{ item }}>"
         insertbefore: '^</ServerConfiguration>$'
-        backup: yes
+        backup: true
       loop:
         - LibraryScanFanoutConcurrency
         - LibraryMetadataRefreshConcurrency
@@ -681,7 +682,7 @@
         regexp: '^\s*<{{ item.key }}>.*</{{ item.key }}>\s*$'
         line: "  <{{ item.key }}>{{ item.value }}</{{ item.key }}>"
         insertbefore: '^</ServerConfiguration>$'
-        backup: yes
+        backup: true
       loop:
         - key: UICulture
           value: "{{ jellyfin_ui_culture }}"

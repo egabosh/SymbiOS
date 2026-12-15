@@ -97,7 +97,7 @@
 ---
 - name: mastodon
   hosts: all
-  gather_facts: no
+  gather_facts: false
   vars:
     service_name: mastodon
     # No service_domain on purpose: every instance has its own domain.
@@ -221,7 +221,7 @@
         # Insert between the base OIDC block and its clients block: the base
         # block is rewritten by authelia.yml and would drop these policies.
         insertbefore: "^# BEGIN ANSIBLE MANAGED BLOCK OIDC CLIENTS$"
-        backup: yes
+        backup: true
       loop: "{{ mastodon_instances }}"
       loop_control:
         label: "{{ item.name }}"
@@ -265,7 +265,7 @@
         path: /symbios/base-services/authelia/authelia-data/configuration.yml
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC {{ item }}"
         state: absent
-        backup: yes
+        backup: true
       loop: "{{ mastodon_stale_clients }}"
       notify: Restart authelia
 
@@ -274,7 +274,7 @@
         path: /symbios/base-services/authelia/authelia-data/configuration.yml
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC POLICY {{ item }}"
         state: absent
-        backup: yes
+        backup: true
       loop: "{{ mastodon_stale_policies }}"
       notify: Restart authelia
 

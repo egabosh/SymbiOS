@@ -157,7 +157,7 @@
     - name: /symbios/services/turn/coturn/turnserver.conf.tmpl
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/coturn/turnserver.conf.tmpl"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -204,13 +204,13 @@
           simple-log
           new-log-timestamp
           verbose
-        backup: yes
+        backup: true
 
     # /symbios/services/turn/genpw.sh (render the config with a random secret)
     - name: /symbios/services/turn/genpw.sh (render the config with a random secret)
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/genpw.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -277,7 +277,7 @@
             chmod 400 credentials
             chown root:root credentials
           fi
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: /symbios/services/turn/genpw.sh shebang
@@ -295,7 +295,7 @@
     - name: /symbios/services/turn/get-cert.sh (fetch the ACME cert from Traefik)
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/get-cert.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -330,7 +330,7 @@
 
           # Restart coturn so the new certificate is loaded
           docker compose restart turn
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: /symbios/services/turn/get-cert.sh shebang
@@ -349,7 +349,7 @@
     - name: /symbios/services/turn/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -395,7 +395,7 @@
           networks:
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       notify: Restart turn
 
     # Resolve the configured mode for validation. The ACME-only router below
@@ -403,14 +403,16 @@
     # and never reach the HTTP backend.
     - name: Resolve Traefik host access for turn
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     # /symbios/base-services/traefik/providers/turn.yml Traefik File Provider
     - name: /symbios/base-services/traefik/providers/turn.yml Traefik File Provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/traefik/providers/{{ service_name }}.yml"
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -434,7 +436,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://{{ service_name }}--ssl:80"
-        backup: yes
+        backup: true
 
     - name: Ensure turn is running
       ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml

@@ -19,7 +19,7 @@
 ---
 - name: send log to logserver
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Defaults keep the playbook runnable standalone; the WebUI passes

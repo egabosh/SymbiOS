@@ -54,13 +54,13 @@
       ansible.builtin.apt:
         name:
           - curl
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: /etc/cron.d/dedyn_local
       ansible.builtin.blockinfile:
         path: /etc/cron.d/dedyn_local
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -75,7 +75,7 @@
           # account, so the interval stays generous (~192 requests/day per
           # host in steady state).
           */15 * * * * root { PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/dedyn.sh ]] && dedyn.sh; } >/dev/null 2>&1
-        backup: yes
+        backup: true
 
     # GUA change monitor: a long-running daemon that watches the host's stable
     # IPv6 address and runs dedyn.sh as soon as it changes, so a prefix rotation
@@ -118,7 +118,7 @@
     - name: /etc/cron.d/host-ip
       ansible.builtin.blockinfile:
         path: /etc/cron.d/host-ip
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -126,7 +126,7 @@
         block: |
           SHELL=/bin/bash
           */5 * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/update_host_ip.sh ]] && update_host_ip.sh
-        backup: yes
+        backup: true
 
     # Stable IPv6 address for inbound reachability (FRITZ!Box port forwards,
     # deSEC AAAA): a per-host random token IID keeps the GUA stable across RA
@@ -254,4 +254,4 @@
       ansible.builtin.systemd:
         name: symbios-dedyn-monitor.service
         state: restarted
-        daemon_reload: yes
+        daemon_reload: true

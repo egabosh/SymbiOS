@@ -194,7 +194,7 @@
     - name: "{{ mailcow_root }}/adminpw.sh"
       ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/adminpw.sh"
-        create: yes
+        create: true
         mode: '0550'
         owner: root
         group: docker
@@ -217,7 +217,7 @@
           echo "${random}" >{{ mailcow_root }}/.adminpw
           chmod 400 {{ mailcow_root }}/.adminpw
           chown root:docker {{ mailcow_root }}/.adminpw
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: "{{ mailcow_root }}/adminpw.sh shebang"
@@ -252,7 +252,7 @@
     - name: "{{ mailcow_root }}/mailcow.conf Mailcow Configuration"
       ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/mailcow.conf"
-        create: yes
+        create: true
         mode: '0440'
         owner: root
         group: docker
@@ -327,7 +327,7 @@
           MAILDIR_SUB=Maildir
           SOGO_EXPIRE_SESSION=480
           WEBAUTHN_ONLY_TRUSTED_VENDORS=n
-        backup: yes
+        backup: true
       # Network-related values live here (IPV4_NETWORK, ENABLE_IPV6, ports).
       # Compose recreates the network when they change, which drops the
       # static IPAM assignments of the running containers - recreate the
@@ -340,7 +340,7 @@
         src: "{{ mailcow_root }}/mailcow.conf"
         dest: "{{ mailcow_root }}/.env"
         state: link
-        force: yes
+        force: true
 
     # mailcow's unbound must resolve auth.{{ base_domain }} and
     # mail.{{ base_domain }} to the mailcow gateway (172.22.1.1, the netfilter
@@ -363,11 +363,11 @@
             verbosity: 1
             interface: 0.0.0.0
             logfile: /dev/console
-            do-ip4: yes
-            do-ip6: no
-            do-udp: yes
-            do-tcp: yes
-            do-daemonize: no
+            do-ip4: true
+            do-ip6: false
+            do-udp: true
+            do-tcp: true
+            do-daemonize: false
             #access-control: 0.0.0.0/0 allow
             access-control: 10.0.0.0/8 allow
             access-control: 172.16.0.0/12 allow
@@ -378,12 +378,12 @@
             auto-trust-anchor-file: trusted-key.key
             cache-min-ttl: 5
             cache-max-negative-ttl: 60
-            hide-identity: yes
-            hide-version: yes
+            hide-identity: true
+            hide-version: true
             max-udp-size: 4096
             msg-buffer-size: 65552
             unwanted-reply-threshold: 10000
-            ipsecmod-enabled: no
+            ipsecmod-enabled: false
             local-data: "auth.{{ base_domain }}. A 172.22.1.1"
             local-data: "mail.{{ base_domain }}. A 172.22.1.1"
 
@@ -394,7 +394,7 @@
           root-hints: "/etc/unbound/root.hints"
 
           remote-control:
-            control-enable: yes
+            control-enable: true
             control-interface: 127.0.0.1
             control-port: 8953
             server-key-file: "/etc/unbound/unbound_server.key"
@@ -483,18 +483,21 @@
     # own users and runs its own login; there is no Authelia forward-auth.
     - name: Resolve Traefik host access for mailcow
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for mailcow
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         mailcow_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: "/symbios/base-services/traefik/providers/mailcow.yml Routing Configuration"
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/mailcow.yml
-        create: yes
+        create: true
         mode: '0444'
         owner: root
         group: docker
@@ -517,7 +520,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://{{ traefik_network_gateway }}:9080"
-        backup: yes
+        backup: true
 
     # Trigger Traefik to request an ACME certificate for mail.{{ base_domain }}.
     # Traefik issues the certificate lazily on the first request, so we hit the
@@ -591,8 +594,8 @@
       ansible.builtin.copy:
         src: "{{ mailcow_root }}/data/assets/ssl-example/dhparams.pem"
         dest: "{{ mailcow_root }}/data/assets/ssl/dhparams.pem"
-        remote_src: no
-        force: no
+        remote_src: false
+        force: false
         mode: '0640'
         owner: root
         group: docker
@@ -775,7 +778,7 @@
     - name: "{{ data_root }}/backup.d/mailcow.backup"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/mailcow.backup"
-        create: yes
+        create: true
         mode: '0550'
         owner: root
         group: root
@@ -785,7 +788,7 @@
           mkdir -p ${g_backupdir}/mailcow-backup
           BACKUP_LOCATION=${g_backupdir}/mailcow-backup ./helper-scripts/backup_and_restore.sh backup all --delete-days 1 \
             || g_echo_error "Mailcow backup failed"
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     # Autoupdate module: run mailcow's update.sh, then sync the Traefik

@@ -270,14 +270,14 @@
                   # No "confirm your attributes" screen: the values come from
                   # LDAP and are not editable in Matrix anyway.
                   skip_confirmation: true
-        backup: yes
+        backup: true
       # The rendered file contains the secrets read by the lookups above
       no_log: true
 
     - name: Edit Matrix/Synapse config
       ansible.builtin.blockinfile:
         path: /symbios/services/matrix/data/homeserver.yaml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -359,7 +359,7 @@
           allow_public_rooms_without_auth: False
           allow_public_rooms_over_federation: False
           allow_guest_access: False
-        backup: yes
+        backup: true
       notify: Restart matrix
 
     - name: Create Matrix Group
@@ -374,12 +374,12 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         block: |
           [User]
           SystemAccount=true
 
-        backup: no
+        backup: false
 
     - name: Create matrix User
       ansible.builtin.user:
@@ -406,7 +406,7 @@
     - name: Force matrix user to run notify.sh via ssh /usr/local/bin/notify.sh
       ansible.builtin.blockinfile:
         path: /etc/ssh/sshd_config.d/matrix.conf
-        create: yes
+        create: true
         mode: 0644
         owner: root
         group: root
@@ -418,7 +418,7 @@
     - name: /symbios/services/matrix/genpw.sh (generate Random PW for Matrix and DB)
       ansible.builtin.blockinfile:
         path: /symbios/services/matrix/genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -467,7 +467,7 @@
               cp_max: 10
             " >>data/homeserver.yaml
           fi
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run genpw.sh
 
@@ -486,7 +486,8 @@
     - name: Bind generated env files to the secret store
       ansible.builtin.include_tasks: ../shared-tasks/secret-env.yml
       vars:
-        secret_env_notify: ['Restart matrix']
+        secret_env_notify:
+          - 'Restart matrix'
         secret_env_files:
           - path: /symbios/services/matrix/env
             prefix: matrix/env
@@ -501,7 +502,7 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Needed for federation while not using Port 8448
@@ -565,7 +566,7 @@
               add_header Access-Control-Allow-Origin  *;
             }
           }
-        backup: yes
+        backup: true
       notify: Restart matrix
 
     - name: Create /symbios/services/matrix/well-known dir
@@ -592,7 +593,7 @@
               "account": "https://matrix-auth.{{ base_domain }}/account"
              }
           }
-        backup: yes
+        backup: true
 
     - name: /symbios/services/matrix/well-known/server
       ansible.builtin.copy:
@@ -604,7 +605,7 @@
           {
             "m.server": "matrix-synapse.{{ base_domain }}:443"
           }
-        backup: yes
+        backup: true
 
 
     - name: Element Web configuration
@@ -664,12 +665,12 @@
               },
               "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx"
           }
-        backup: yes
+        backup: true
 
     - name: /symbios/services/matrix/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/matrix/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -721,7 +722,10 @@
               image: ghcr.io/element-hq/matrix-authentication-service:latest
               container_name: matrix-auth
               restart: unless-stopped
-              command: ["server", "--config", "/config/mas-config.yaml"]
+              command:
+                - "server"
+                - "--config"
+                - "/config/mas-config.yaml"
               volumes:
                 - ./mas-config.yaml:/config/mas-config.yaml:ro
                 - ./mas:/config/mas:ro
@@ -788,25 +792,28 @@
             symbios_services:
               external: true
 
-        backup: yes
+        backup: true
       notify: Restart matrix
 
     # Federation, Synapse and MAS auth hosts stay reachable from the internet
     # in every mode; only the browser/admin hosts follow the host access mode.
     - name: Resolve Traefik host access for matrix
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for matrix
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         matrix_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: /symbios/base-services/traefik/providers/matrix.yml Matrix<->Traefik provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/matrix.yml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -891,7 +898,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://matrix-web:80"
-        backup: yes
+        backup: true
 
     ##########################
     #### OIDC Authelia   ####
@@ -989,7 +996,7 @@
         mode: "0500"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # matrix
@@ -1023,7 +1030,7 @@
           f_mas manage register-user --yes "$MATRIX_SRV_USER" --no-admin \
             --password "$MATRIX_SRV_USER_PASSWORD" --ignore-password-complexity >>matrix.init.log 2>&1
 
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: Run matrix.init after install

@@ -238,7 +238,7 @@
         owner: root
         group: root
         validate: /bin/bash -n %s
-        backup: yes
+        backup: true
       when: matrix_client_active | bool
 
     - name: /usr/local/sbin/matrix-device-health.sh (E2EE deleted-device watchdog)
@@ -249,7 +249,7 @@
         owner: root
         group: root
         validate: /bin/bash -n %s
-        backup: yes
+        backup: true
       when: matrix_client_active | bool
 
     # The watchdog scripts sit on the rootfs, but their logs land under
@@ -276,7 +276,7 @@
     - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-matrix-client.check"
-        create: yes
+        create: true
         mode: '0644'
         owner: root
         group: root

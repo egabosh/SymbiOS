@@ -106,7 +106,7 @@
     - name: /symbios/services/s3/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -133,14 +133,14 @@
           networks:
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       notify: Restart s3
 
     # /symbios/services/s3/genpw.sh (generate Random PW for the initial user)
     - name: /symbios/services/s3/genpw.sh (generate Random PW for the initial user)
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/genpw.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -176,7 +176,7 @@
           EOF
           chmod 400 credentials
           chown root:root credentials
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: /symbios/services/s3/genpw.sh shebang
@@ -189,7 +189,7 @@
     - name: /symbios/services/s3/s3-user.sh (add and delete restic users)
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/s3-user.sh"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -272,7 +272,7 @@
           # The repository directory is written by root only
           chmod 640 "$f_htpasswd"
           chown root:docker "$f_htpasswd"
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: /symbios/services/s3/s3-user.sh shebang
@@ -286,7 +286,8 @@
     # Authentication is the htpasswd list of the rest-server itself.
     - name: Traefik provider snippet for s3
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://{{ service_name }}:8000"
         traefik_middlewares:

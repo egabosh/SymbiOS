@@ -83,7 +83,7 @@
 ---
 - name: redirects
   hosts: all
-  gather_facts: no
+  gather_facts: false
   vars:
     service_name: redirects
     # Instance list is managed by the WebUI (Instances tab) and stored in
@@ -96,33 +96,37 @@
     # file does not exist yet (service not configured), redirect_instances
     # stays an empty list and the provider renders no router.
     - name: Read instance config file
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.slurp:
         src: "{{ redirect_instances_file }}"
       register: redirect_instances_slurp
       failed_when: false
 
     - name: Set redirect_instances from config file
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         redirect_instances: "{{ (redirect_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
       when: redirect_instances_slurp.content | default('') | length > 0
 
     - name: Resolve Traefik host access for redirects
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     # One router per instance, redirecting to the target of the instance.
     # Traefik watches the providers directory, so no reload is required.
     - name: /symbios/base-services/traefik/providers/redirects.yml Traefik File Provider
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.template:
         src: redirects/templates/traefik-redirects.yml.j2
         dest: /symbios/base-services/traefik/providers/redirects.yml
         mode: '0444'
         owner: root
         group: docker
-        backup: yes
+        backup: true
 
     # One healthcheck per instance: probes the domain, so a broken
     # redirect (or an unreachable target) is reported.

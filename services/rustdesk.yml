@@ -90,9 +90,15 @@
     service_domain: "{{ service_name }}.{{ base_domain }}"
     this_arch: "{{ '-arm64v8' if ansible_facts['architecture'] == 'aarch64' }}"
     router_forwards:
-      - ports: [21115, 21116, 21117, 21118, 21119]
+      - ports:
+        - 21115
+        - 21116
+        - 21117
+        - 21118
+        - 21119
         proto: TCP
-      - ports: [21116]
+      - ports:
+        - 21116
         proto: UDP
 
   tasks:
@@ -114,7 +120,7 @@
     - name: /symbios/services/{{ service_name }}/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/{{ service_name }}/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -157,7 +163,7 @@
           networks:
             {{ service_name }}:
               external: false
-        backup: yes
+        backup: true
       notify: Restart rustdesk
 
     - name: Deploy healthcheck

@@ -27,7 +27,7 @@
 ---
 - name: basic OpenWRT config for slave - no own internet - use master
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Defaults keep the playbook runnable standalone; the WebUI passes

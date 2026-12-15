@@ -13,7 +13,7 @@
 - name: TTS OpenAI Proxy – Piper Ramona (CPU)
   hosts: all
   gather_facts: false
-  become: yes
+  become: true
   vars:
     tts_home: /opt/tts
     tts_venv: "{{ tts_home }}/venv"
@@ -66,7 +66,7 @@
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx"
         checksum: "{{ tts_ramona_onnx_sha256 }}"
-        force: no
+        force: false
       notify: restart tts-proxy
 
     - name: Ramona voice (Config)
@@ -74,7 +74,7 @@
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx.json?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx.json"
         checksum: "{{ tts_ramona_json_sha256 }}"
-        force: no
+        force: false
       notify: restart tts-proxy
 
     - name: Proxy script
@@ -197,9 +197,9 @@
     - name: Enable & start service
       ansible.builtin.systemd:
         name: tts-proxy
-        enabled: yes
+        enabled: true
         state: started
-        daemon_reload: yes
+        daemon_reload: true
 
     - name: UFW allow TTS port
       community.general.ufw:
@@ -212,4 +212,4 @@
       ansible.builtin.systemd:
         name: tts-proxy
         state: restarted
-        daemon_reload: yes
+        daemon_reload: true

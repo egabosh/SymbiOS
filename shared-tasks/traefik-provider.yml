@@ -16,17 +16,19 @@
 
 - name: Resolve Traefik host access for {{ service_name }}
   ansible.builtin.include_tasks: traefik-access.yml
-  tags: [traefik-route]
+  tags:
+    - traefik-route
 
 - name: Render Traefik middlewares block
   ansible.builtin.set_fact:
     traefik_middlewares_block: "{{ ((traefik_middlewares | default(['secHeaders@file', 'authelia@file'])) + traefik_access_middlewares + (['allowlocalipsonly@file'] if (traefik_access_force_local | default(false) | bool) else [])) | unique | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
-  tags: [traefik-route]
+  tags:
+    - traefik-route
 
 - name: "/symbios/base-services/traefik/providers/{{ service_name }}.yml Routing Configuration"
   ansible.builtin.blockinfile:
     path: /symbios/base-services/traefik/providers/{{ service_name }}.yml
-    create: yes
+    create: true
     mode: "0444"
     owner: root
     group: docker
@@ -48,5 +50,6 @@
             loadBalancer:
               servers:
                 - url: "{{ traefik_backend_url }}"
-    backup: yes
-  tags: [traefik-route]
+    backup: true
+  tags:
+    - traefik-route

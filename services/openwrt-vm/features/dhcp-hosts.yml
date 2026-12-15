@@ -1,7 +1,7 @@
 ---
 - name: dhcp hosts
   hosts: all
-  gather_facts: no
+  gather_facts: false
  
   vars:
     network: "{{ 'tor' if ip.startswith('192.168.142.') else ('iot' if ip.startswith('192.168.143.') else 'lan') }}"

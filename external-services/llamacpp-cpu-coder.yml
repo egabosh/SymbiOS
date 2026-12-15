@@ -89,7 +89,7 @@
   tasks:
     - name: Update apt cache
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
         cache_valid_time: 3600
 
     # libomp gives the CPU backend its OpenMP worker threads, libcurl keeps
@@ -128,8 +128,8 @@
         repo: https://github.com/ggerganov/llama.cpp.git
         dest: "{{ llama_dir }}"
         version: master
-        force: no
-        update: yes
+        force: false
+        update: true
       register: llama_git
 
     - name: Check if llama-server binary exists
@@ -176,7 +176,7 @@
         dest: "{{ models_dir }}/{{ model_file }}"
         mode: "0644"
         timeout: 7200
-        force: no
+        force: false
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_checksum_stat.stat.exists else omit }}"
       when: not model_stat.stat.exists
 
@@ -207,7 +207,7 @@
         dest: "{{ models_dir }}/{{ draft_model_file }}"
         mode: "0644"
         timeout: 1800
-        force: no
+        force: false
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + draft_model_file + '.sha256') | trim).split() | first)) if (draft_model_checksum_stat.stat.exists | default(false)) else omit }}"
       when: (draft_model_file | length > 0) and (not (draft_stat.stat.exists | default(false)))
 
@@ -317,9 +317,9 @@
     - name: Enable and start service
       ansible.builtin.systemd:
         name: "{{ service_name }}"
-        enabled: yes
+        enabled: true
         state: started
-        daemon_reload: yes
+        daemon_reload: true
 
     - name: Allow llama port through UFW
       community.general.ufw:
@@ -337,4 +337,4 @@
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         state: restarted
-        daemon_reload: yes
+        daemon_reload: true

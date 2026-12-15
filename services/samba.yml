@@ -193,7 +193,7 @@
         mode: "0440"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           FROM debian:latest
@@ -215,7 +215,7 @@
           ENV LANG en_US.utf8
           COPY ./docker-entrypoint.sh /
           ENTRYPOINT ["/docker-entrypoint.sh"]
-        backup: yes
+        backup: true
       notify:
       - Restart samba
 
@@ -227,7 +227,7 @@
         mode: "0600"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           uid nslcd
@@ -243,7 +243,7 @@
           reconnect_retrytime 1
           binddn cn=readuser,{{ ldap_basedn }}
           bindpw {{ samba_ldap_readpw_value }}
-        backup: yes
+        backup: true
       no_log: true
       notify:
       - Restart samba
@@ -256,13 +256,13 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           passwd: files ldap winbind
           group: files ldap winbind
           shadow: files ldap
-        backup: yes
+        backup: true
       notify:
       - Restart samba
 
@@ -276,7 +276,7 @@
         mode: "0500"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           [global]
@@ -309,7 +309,7 @@
             browseable = yes
             read only = no
             valid users = @{{ samba_share_ldap_group }}
-        backup: yes
+        backup: true
       notify:
       - Restart samba
 
@@ -319,7 +319,7 @@
         mode: "0555"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Start nslcd so LDAP users/groups resolve (NSS for names, PAM for
@@ -347,7 +347,7 @@
           /usr/sbin/smbd --foreground &
           f_smbd=$!
           wait "$f_smbd"
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify:
       - Restart samba
@@ -365,7 +365,7 @@
         mode: "0440"
         owner: root
         group: root
-        backup: yes
+        backup: true
       notify:
       - Restart samba
 

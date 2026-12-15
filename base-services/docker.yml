@@ -79,11 +79,11 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         block: |
           [User]
           SystemAccount=true          
-        backup: no
+        backup: false
 
     - name: Create base-services root dir
       ansible.builtin.file:
@@ -189,8 +189,8 @@
           - containerd
           - runc
         state: absent
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Check if Docker data dir has containers
       ansible.builtin.stat:
@@ -209,8 +209,8 @@
           - apache2-utils
           - python3-docker
           - mariadb-client
-        update_cache: yes
-        install_recommends: no
+        update_cache: true
+        install_recommends: false
 
     # docker0 does not exist before the first daemon start, so derive its
     # gateway from the configured pool instead of discovering it at runtime.
@@ -293,7 +293,7 @@
     - name: Extra stub listeners so containers reach the host DNS stub
       ansible.builtin.blockinfile:
         path: /etc/systemd/resolved.conf.d/10-docker-dns.conf
-        create: yes
+        create: true
         mode: '0644'
         owner: root
         group: root
@@ -308,7 +308,7 @@
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -339,7 +339,7 @@
           # Replace placeholder with actual generated password
           sed -i "s/\!MYSQLPASSWORD\!/$f_mysqlpassword/g" envroot.db env.rootphpmyadmin
 
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw shebang"
@@ -361,7 +361,7 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         block: |
           MARIADB_AUTO_UPGRADE=1
           MARIADB_INITDB_SKIP_TZINFO=1
@@ -375,7 +375,7 @@
           MARIADB_READ_BUFFER_SIZE=8K
           MARIADB_READ_RND_BUFFER_SIZE=8K
           MARIADB_SORT_BUFFER_SIZE=64K
-        backup: yes
+        backup: true
 
     - name: mariadb server config defaults
       ansible.builtin.blockinfile:
@@ -383,7 +383,7 @@
         mode: "0444"
         owner: root
         group: root
-        create: yes
+        create: true
         block: |
           [mariadbd]
           max_connections=300
@@ -398,7 +398,7 @@
           read_rnd_buffer_size=8K
           #innodb_buffer_pool_size=10K
           #innodb_log_buffer_size=512K
-        backup: yes
+        backup: true
 
     - name: Ensure platform Docker networks exist
       ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml

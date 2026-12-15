@@ -91,7 +91,7 @@
     - name: /symbios/services/youtube-dl/Dockerfile
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/Dockerfile"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -107,14 +107,14 @@
           ENV LANG en_US.utf8
           # Run yt-dlp directly, the compose file passes the URL
           ENTRYPOINT ["/usr/local/bin/yt-dlp"]
-        backup: yes
+        backup: true
       notify: Rebuild youtube-dl
 
     # /symbios/services/youtube-dl/docker-compose.yml Container Configuration
     - name: /symbios/services/youtube-dl/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -144,7 +144,7 @@
                   read_only: false
                   bind:
                     create_host_path: false
-        backup: yes
+        backup: true
       notify: Rebuild youtube-dl
 
     # Earlier releases installed a wrapper in /usr/local/bin. The script now

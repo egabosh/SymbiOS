@@ -56,8 +56,8 @@
       ansible.builtin.apt:
         name: 
           - ufw
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Allow all access to tcp port 33 (ssh)
       ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml

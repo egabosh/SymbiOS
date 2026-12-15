@@ -108,7 +108,7 @@
     - name: /symbios/services/opencode/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/opencode/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -136,7 +136,15 @@
               networks:
                 opencode: {}
                 symbios_services: null
-              entrypoint: ["tini", "-g", "--", "/root/.opencode/bin/opencode", "serve", "--hostname=0.0.0.0", "--port=80", "--print-logs"]
+              entrypoint:
+                - "tini"
+                - "-g"
+                - "--"
+                - "/root/.opencode/bin/opencode"
+                - "serve"
+                - "--hostname=0.0.0.0"
+                - "--port=80"
+                - "--print-logs"
 
           networks:
             opencode:
@@ -145,16 +153,18 @@
                 com.docker.network.bridge.name: br-opencode
             symbios_services:
               external: true
-        backup: yes
+        backup: true
       no_log: true
       notify: Restart opencode
 
     - name: Resolve Traefik host access for opencode
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for opencode
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         opencode_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
@@ -162,10 +172,11 @@
     # basic auth in v2. Inject the same generated password here so the browser
     # does not get a second login prompt. Username is the server default.
     - name: Traefik provider snippet for opencode
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/opencode.yml
-        create: yes
+        create: true
         mode: "0440"
         owner: root
         group: docker
@@ -207,13 +218,13 @@
                 loadBalancer:
                   servers:
                     - url: "http://opencode:80"
-        backup: yes
+        backup: true
       no_log: true
 
     - name: /symbios/services/opencode/Dockerfile
       ansible.builtin.blockinfile:
         path: /symbios/services/opencode/Dockerfile
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -228,7 +239,7 @@
            && unset VERSION \
            && curl -fsSL https://opencode.ai/v2/install | bash
           ENTRYPOINT ["/root/.opencode/bin/opencode"]
-        backup: yes
+        backup: true
       notify: Restart opencode
 
     - name: Create /symbios/services/opencode/ssh dir
@@ -318,7 +329,8 @@
                     "capabilities": {
                       "tools": true,
                       "input": ["text", "image"],
-                      "output": ["text"]
+                      "output":
+                        - "text"
                     },
                     "limit": {
                       "context": 160000,
@@ -384,7 +396,7 @@
         mode: 0440
         owner: root
         group: root
-        #backup: yes
+        #backup: true
       no_log: true
       #args:
       #  creates: /symbios/services/opencode/opencode-config/opencode.json

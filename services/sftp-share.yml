@@ -274,7 +274,7 @@
       owner: root
       group: root
       mode: "0644"
-      backup: yes
+      backup: true
       content: |
         /symbios/services/sftp-share/log/auth.log {
           daily
@@ -331,7 +331,7 @@
       mode: "0440"
       owner: root
       group: root
-      backup: yes
+      backup: true
     notify:
     - Restart sftp-share
 
@@ -341,7 +341,7 @@
       mode: "0440"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         FROM debian:latest
@@ -365,7 +365,7 @@
         ENV LANG en_US.utf8
         COPY ./docker-entrypoint.sh /
         ENTRYPOINT ["/docker-entrypoint.sh"]
-      backup: yes
+      backup: true
     notify:
     - Restart sftp-share
 
@@ -377,7 +377,7 @@
       mode: "0600"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         uid nslcd
@@ -393,7 +393,7 @@
         reconnect_retrytime 1
         binddn cn=readuser,{{ ldap_basedn }}
         bindpw {{ sftp_ldap_readpw_value }}
-      backup: yes
+      backup: true
     no_log: true
     notify:
     - Restart sftp-share
@@ -404,13 +404,13 @@
       mode: "0444"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         passwd: files ldap
         group: files ldap
         shadow: files ldap
-      backup: yes
+      backup: true
     notify:
     - Restart sftp-share
 
@@ -420,7 +420,7 @@
       mode: "0555"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         # Print the sshPublicKey values of $1 for sshd AuthorizedKeysCommand.
@@ -436,7 +436,7 @@
           -D "${f_binddn}" -W \
           -b "ou=users,${f_base}" "(uid=${f_uid})" sshPublicKey 2>/dev/null \
           <<< "${f_bindpw}" | sed -n 's/^sshPublicKey: //p'
-      backup: yes
+      backup: true
       validate: /bin/bash -n %s
     notify:
     - Restart sftp-share
@@ -451,7 +451,7 @@
     ansible.builtin.copy:
       content: ""
       dest: /symbios/services/sftp-share/sftp-share-user.conf
-      force: no
+      force: false
       group: root
       owner: root
       mode: 0600
@@ -462,7 +462,7 @@
       mode: "0555"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         # Start nslcd so LDAP users/groups resolve (sshd uses NSS/PAM).
@@ -535,7 +535,7 @@
         # the data volume.
         tail -F -n 0 /var/log/sftp-share/auth.log &
         exec /usr/sbin/sshd -D -f /etc/sftp-share.conf -e 2> >(f_prefix_auth)
-      backup: yes
+      backup: true
       validate: /bin/bash -n %s
     notify:
     - Restart sftp-share
@@ -563,7 +563,7 @@
       mode: "0500"
       owner: root
       group: root
-      create: yes
+      create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
         Port 28
@@ -621,7 +621,7 @@
         # and never put a Match block into sftp-share-user.conf above.
         Match Group media
           ForceCommand internal-sftp -d /inbox -f AUTH -l INFO -u 0007
-      backup: yes
+      backup: true
       validate: /usr/sbin/sshd -T -f %s
     notify:
     - Restart sftp-share

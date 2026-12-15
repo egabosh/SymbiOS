@@ -29,7 +29,7 @@
     # JSON-encoded so Authelia's YAML parser reads it back as plain strings.
     block: "    - domain: \"{{ service_domain }}\"\n      resources: {{ authelia_bypass_resources | to_json }}\n      policy: bypass\n"
     insertafter: "^  rules:"
-    backup: yes
+    backup: true
   when: (authelia_bypass_resources | default([]) | length > 0)
   notify: Restart authelia
 
@@ -61,5 +61,5 @@
             policy: deny
 
     insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
-    backup: yes
+    backup: true
   notify: Restart authelia

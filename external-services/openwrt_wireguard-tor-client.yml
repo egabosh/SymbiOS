@@ -105,7 +105,7 @@
 ---
 - name: wireguard client for br-tor
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   vars:
     # Defaults keep the playbook runnable standalone; the WebUI passes

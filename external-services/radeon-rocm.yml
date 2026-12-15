@@ -31,7 +31,7 @@
     # pre tasks
     - name: Update APT cache
       ansible.builtin.apt:
-        update_cache: yes
+        update_cache: true
       tags: always
       changed_when: false
 
@@ -59,7 +59,7 @@
         url: "{{ amdgpu_url }}"
         dest: "/opt/amdgpu-install.deb"
         mode: "0644"
-        force: yes
+        force: true
         checksum: "{{ amdgpu_install_checksum }}"
       changed_when: false
 
@@ -67,7 +67,7 @@
       ansible.builtin.apt:
         deb: "/opt/amdgpu-install.deb"
         state: present
-        update_cache: yes
+        update_cache: true
       register: amdgpu_install
 
     - name: empty amdgpu-proprietary.list - needs to be there

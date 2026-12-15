@@ -130,7 +130,7 @@
     - name: /symbios/services/nextcloud/genpw.sh (generate Random PW for Nextcloud and DB)
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -185,7 +185,7 @@
           sed -i "s/\!MYSQLPASSWORD\!/$g_mysqlpassword/g" env env.db env.phpmyadmin
           sed -i "s/\!NCADMINPASSWORD\!/$g_ncadminpassword/g" env
           sed -i "s/\!REDISPASSWORD\!/$g_redispassword/g" env
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run genpw.sh
 
@@ -206,7 +206,8 @@
     - name: Bind generated env files to the secret store
       ansible.builtin.include_tasks: ../shared-tasks/secret-env.yml
       vars:
-        secret_env_notify: ['Restart nextcloud']
+        secret_env_notify:
+          - 'Restart nextcloud'
         secret_env_files:
           - path: /symbios/services/nextcloud/env
             prefix: nextcloud/env
@@ -218,7 +219,7 @@
     - name: /symbios/services/nextcloud/fulldockerfile.sh (Download full Dockerfile)
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/fulldockerfile.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -232,7 +233,7 @@
 
           # Download supervisor configuration for full Apache image
           wget -q https://github.com/nextcloud/docker/raw/master/.examples/dockerfiles/full/apache/supervisord.conf -O supervisord.conf
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run fulldockerfile.sh
 
@@ -252,7 +253,7 @@
     - name: /symbios/services/nextcloud/collabora.genpw.sh (generate Collabora PW)
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/collabora.genpw.sh
-        create: yes
+        create: true
         mode: 0550
         owner: root
         group: docker
@@ -276,7 +277,7 @@
 
           # Replace placeholder with actual password
           sed -i "s/!COLLABORA_PASSWORD!/$g_collabora_password/g" env.collabora
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run collabora.genpw.sh
 
@@ -295,7 +296,7 @@
     - name: /symbios/services/nextcloud/remoteip.conf (real IP logging and no Proxy IP)
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/remoteip.conf
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -305,7 +306,7 @@
           RemoteIPInternalProxy 10.0.0.0/8
           RemoteIPInternalProxy 172.16.0.0/12
           RemoteIPInternalProxy 192.168.0.0/16
-        backup: yes
+        backup: true
       notify: Restart nextcloud
 
     - name: /symbios/services/nextcloud/turnserver.conf
@@ -314,7 +315,7 @@
         mode: "0400"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           syslog
@@ -327,7 +328,7 @@
           bps-capacity=0
           stale-nonce
           no-multicast-peers
-        backup: yes
+        backup: true
 
     - name: Read Redis password for compose
       ansible.builtin.shell: grep '^REDIS_PASSWORD=' env | cut -d= -f2-
@@ -339,7 +340,7 @@
     - name: /symbios/services/nextcloud/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/docker-compose.yml
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -564,7 +565,7 @@
             symbios_base_services:
               external: true
 
-        backup: yes
+        backup: true
       notify: Restart nextcloud
 
     - name: Patch Redis password into docker-compose.yml
@@ -580,18 +581,21 @@
 
     - name: Resolve Traefik host access for nextcloud
       ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
 
     - name: Render Traefik access middlewares for nextcloud
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.set_fact:
         nextcloud_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     - name: /symbios/base-services/traefik/providers/nextcloud.yml Routing Configuration
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/nextcloud.yml
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -650,7 +654,7 @@
                 loadBalancer:
                   servers:
                     - url: "http://nextcloud-collabora:9980"
-        backup: yes
+        backup: true
 
 
     #######################
@@ -693,7 +697,7 @@
     - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php (local nextcloud config)
       ansible.builtin.blockinfile:
         path: /symbios/services/nextcloud/nextcloud-data/config/local.config.php
-        create: yes
+        create: true
         mode: 0444
         owner: root
         group: docker
@@ -708,7 +712,7 @@
             'session_keepalive' => true,
             'skeletondirectory' => '',
           );
-        backup: yes
+        backup: true
 
     - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php shebang
       ansible.builtin.lineinfile:
@@ -722,12 +726,12 @@
         mode: "0500"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         # Rendered from a file: the init script is too large for a readable
         # inline block scalar and must stay byte-identical across applies.
         block: "{{ lookup('template', git_root + '/services/nextcloud/templates/nextcloud.init.sh.j2') }}"
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
       notify: run nextcloud.init
 
@@ -891,7 +895,7 @@
         mode: "0400"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           CHECK_CATEGORY="services"
@@ -921,7 +925,7 @@
           then
             g_echo_warn "Stale Nextcloud lock files: ${g_lock_report}"
           fi
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: Register playbook as installed

@@ -108,14 +108,14 @@
     - name: Install ACL tools for default ACLs
       ansible.builtin.apt:
         name: acl
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Install quota tools for project quotas
       ansible.builtin.apt:
         name: quota
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     - name: Check project quota support on the media filesystem
       ansible.builtin.shell: findmnt -n -o OPTIONS --target "{{ media_root | default('/symbios/media') }}" | tr ',' '\n' | grep -qx prjquota

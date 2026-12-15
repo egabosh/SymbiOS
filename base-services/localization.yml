@@ -54,7 +54,7 @@
         path: /etc/default/keyboard
         regexp: '^XKBLAYOUT=".+$'
         line: 'XKBLAYOUT="{{ keyboard }}"'
-        backup: yes
+        backup: true
       notify: setupcon
       when: nocontainer.stat.exists == true
 
@@ -63,7 +63,7 @@
         path: /etc/default/keyboard
         regexp: '^XKBVARIANT=".+$'
         line: 'XKBVARIANT="nodeadkeys"'
-        backup: yes
+        backup: true
       notify: setupcon
       when: nocontainer.stat.exists == true
 

@@ -228,7 +228,7 @@
         mode: "0600"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           session:
@@ -291,7 +291,7 @@
           webauthn:
             disable: {{ not (twofa_enabled | default(false) | bool and admin_has_mail | default(false) | bool) }}
 
-        backup: yes
+        backup: true
       notify:
       - Restart authelia
 
@@ -310,7 +310,7 @@
            mode: "0600"
            owner: root
            group: root
-           create: yes
+           create: true
            marker: "# {mark} ANSIBLE MANAGED BLOCK NOTIFICATION"
            block: |
 
@@ -319,7 +319,7 @@
                filesystem:
                  filename: /config/notifications.txt
 
-           backup: yes
+           backup: true
          notify:
          - Restart authelia
 
@@ -337,7 +337,7 @@
            mode: "0600"
            owner: root
            group: root
-           create: yes
+           create: true
            marker: "# {mark} ANSIBLE MANAGED BLOCK NOTIFICATION"
            block: |
              notifier:
@@ -356,7 +356,7 @@
                  identifier: "authelia"
                  timeout: 15s
 
-           backup: yes
+           backup: true
          notify: Restart authelia
 
 
@@ -366,11 +366,11 @@
         mode: "0600"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         block: "{{ lookup('template', git_root + '/base-services/authelia-access-control.j2') }}"
 
-        backup: yes
+        backup: true
       notify: Restart authelia
 
     - name: "{{ service_path }}/authelia-data/configuration.yml traefik deny rule"
@@ -385,7 +385,7 @@
                 policy: deny
 
         insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
-        backup: yes
+        backup: true
       notify: Restart authelia
 
     # The log lives on the encrypted data volume now; the old /var/log
@@ -404,7 +404,7 @@
         owner: root
         group: root
         mode: "0644"
-        backup: yes
+        backup: true
         content: |
           {{ service_path }}/log/authelia.log {
             daily
@@ -418,7 +418,7 @@
     - name: "{{ service_path }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "{{ service_path }}/docker-compose.yml"
-        create: yes
+        create: true
         mode: 0440
         owner: root
         group: docker
@@ -458,7 +458,7 @@
             symbios_base_services:
               external: true
 
-        backup: yes        
+        backup: true        
       notify: Restart authelia
 
 
@@ -551,7 +551,7 @@
         # write named authorization policies between the OIDC base block and
         # this one. A plain authelia reapply must not delete them.
         insertbefore: "^# BEGIN ANSIBLE MANAGED BLOCK ACCESS CONTROL"
-        backup: yes
+        backup: true
       notify: Restart authelia
 
     - name: write OIDC clients config in configuration.yml
@@ -564,7 +564,7 @@
         # newlines to keep 'clients:' below 'oidc:' in the rendered YAML.
         block: "    clients:\n      # dummy client because authelia forces at least one client to work\n      - client_id: 'dummy'\n        client_name: 'dummy'\n        client_secret: '{{ oidc_client_secret.stdout }}'\n"
         insertafter: "^# END ANSIBLE MANAGED BLOCK OIDC$"
-        backup: yes
+        backup: true
       notify: Restart authelia
 
     # Script to generate OIDC client secrets using Authelia's crypto tool
@@ -574,7 +574,7 @@
         mode: "0500"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           . /etc/bash/gaboshlib.include
@@ -608,7 +608,7 @@
 
           # Extract digest hash from output
           grep "^Digest:" "$g_tmp/output" | cut -d" " -f2 >"$f_client_digest_file"
-        backup: yes
+        backup: true
         validate: /bin/bash -n %s
 
     - name: "gen-oidc-client-secret.sh shebang"

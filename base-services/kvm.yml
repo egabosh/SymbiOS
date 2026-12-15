@@ -90,9 +90,9 @@
           - virtinst
           - ovmf
         state: present
-        update_cache: yes
+        update_cache: true
         cache_valid_time: 3600
-        install_recommends: no
+        install_recommends: false
       when: kvm_capable | default(false) | bool
 
     # Add symbios user (UID 1000) to libvirt and kvm groups
@@ -100,14 +100,14 @@
       ansible.builtin.user:
         name: symbios
         groups: libvirt
-        append: yes
+        append: true
       when: kvm_capable | default(false) | bool
 
     - name: Add symbios user to kvm group
       ansible.builtin.user:
         name: symbios
         groups: kvm
-        append: yes
+        append: true
       when: kvm_capable | default(false) | bool
 
     # Create KVM storage directories under /symbios
@@ -151,7 +151,7 @@
       community.libvirt.virt_pool:
         name: default
         state: active
-        autostart: yes
+        autostart: true
         xml: |
           <pool type='dir'>
             <name>default</name>
@@ -236,7 +236,7 @@
         path: /etc/default/libvirt-guests
         regexp: '^ON_SHUTDOWN='
         line: 'ON_SHUTDOWN=suspend'
-        create: yes
+        create: true
       when: kvm_capable | default(false) | bool
 
     - name: Configure libvirt-guests to restore guests on boot
@@ -244,7 +244,7 @@
         path: /etc/default/libvirt-guests
         regexp: '^ON_BOOT='
         line: 'ON_BOOT=start'
-        create: yes
+        create: true
       when: kvm_capable | default(false) | bool
 
     # libvirt-guests must not resume guests before /symbios is mounted - it

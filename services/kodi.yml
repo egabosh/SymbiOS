@@ -324,7 +324,11 @@
     # consoles/gb, user data on the media server - the last extension that
     # exists wins), otherwise a download from the RetroArch asset set below
     # into kodi_roms_art_dir for the systems that are present.
-    kodi_roms_art_extensions: [png, jpg, jpeg, webp]
+    kodi_roms_art_extensions:
+      - png
+      - jpg
+      - jpeg
+      - webp
     kodi_roms_art_dir: "{{ kodi_roms_mount | dirname }}/artwork"
     kodi_roms_art: {}
     # The white line icons of the RetroArch XMB "monochrome" set, licensed
@@ -444,15 +448,18 @@
       - addon: game.libretro.gambatte
         package: libretro-gambatte
         core: gambatte_libretro.so
-        controllers: [game.controller.gameboy]
+        controllers:
+          - game.controller.gameboy
       - addon: game.libretro.mgba
         package: libretro-mgba
         core: mgba_libretro.so
-        controllers: [game.controller.gba]
+        controllers:
+          - game.controller.gba
       - addon: game.libretro.nestopia
         package: libretro-nestopia
         core: nestopia_libretro.so
-        controllers: [game.controller.nes]
+        controllers:
+          - game.controller.nes
       # SNES: the Debian package (Snes9x 1.63) advertises HD Mode 7 options in
       # the Kodi addon manifest but does not implement them - values such as
       # 4x_hv and stable are dead entries there. snes9x2010 from source really
@@ -464,13 +471,23 @@
         build: libretro/snes9x2010
         makefile: Makefile.libretro
         core: snes9x2010_libretro.so
-        controllers: [game.controller.snes, game.controller.snes.mouse, game.controller.snes.multitap, game.controller.snes.super.scope, game.controller.konami.justifier.snes]
+        controllers:
+          - game.controller.snes
+          - game.controller.snes.mouse
+          - game.controller.snes.multitap
+          - game.controller.snes.super.scope
+          - game.controller.konami.justifier.snes
       - addon: game.libretro.genplus
         package: libretro-genesisplusgx
         core: genesis_plus_gx_libretro.so
         # needs a real local file path (addon.xml: supports_vfs=false)
         local: true
-        controllers: [game.controller.genesis.3button, game.controller.genesis.6button, game.controller.genesis.mouse, game.controller.genesis.4wayplay, game.controller.genesis.teamplayer]
+        controllers:
+          - game.controller.genesis.3button
+          - game.controller.genesis.6button
+          - game.controller.genesis.mouse
+          - game.controller.genesis.4wayplay
+          - game.controller.genesis.teamplayer
       # Sega 32X: no Debian package ships PicoDrive, so it is built from
       # source. It is the only core that emulates the 32X add-on, but it
       # claims the Mega Drive/CD/MS/GG extensions as well - the wrapper is
@@ -486,20 +503,25 @@
         submodules: true
         extensions: "32x"
         local: true
-        controllers: [game.controller.genesis.3button, game.controller.genesis.6button]
+        controllers:
+          - game.controller.genesis.3button
+          - game.controller.genesis.6button
       - addon: game.libretro.desmume
         package: libretro-desmume
         core: desmume_libretro.so
         local: true
-        controllers: [game.controller.nds]
+        controllers:
+          - game.controller.nds
       - addon: game.libretro.beetle-wswan
         package: libretro-beetle-wswan
         core: mednafen_wswan_libretro.so
-        controllers: [game.controller.ws]
+        controllers:
+          - game.controller.ws
       - addon: game.libretro.beetle-vb
         package: libretro-beetle-vb
         core: mednafen_vb_libretro.so
-        controllers: [game.controller.vb]
+        controllers:
+          - game.controller.vb
       # N64: no Debian package in trixie or sid, so the core is built from
       # source (Mupen64Plus-Next, fully vendored, plain make); the wrapper
       # generator links the built .so directly.
@@ -507,7 +529,8 @@
         build: libretro/mupen64plus-libretro-nx
         core: mupen64plus_next_libretro.so
         patch: mupen64plus-rsp-parallel-page-size.patch
-        controllers: [game.controller.n64]
+        controllers:
+          - game.controller.n64
       # Arcade (Neo Geo MVS/AES, CPS, classic boards): no Debian package and
       # the official add-on repository builds the game client for
       # windows-x86_64 only, so the core is built here. FBNeo over
@@ -530,7 +553,8 @@
         core_path: src/burner/libretro/fbneo_libretro.so
         patch: fbneo-frontend-vfs.patch
         local: true
-        controllers: [game.controller.arcade.neogeo]
+        controllers:
+          - game.controller.arcade.neogeo
       # DOS: no Debian package ships DOSBox Pure either, and the official
       # add-on repository builds the game client for windows/osx/android only,
       # so the core is built here as well. Fully vendored (no submodules) and
@@ -562,7 +586,9 @@
         patch: dosbox-pure-perf-clock.patch
         local: true
         extensions: dosz|exe|com|bat|conf|ins|img|ima|vhd|jrc
-        controllers: [game.controller.keyboard, game.controller.mouse]
+        controllers:
+          - game.controller.keyboard
+          - game.controller.mouse
     # Cores replaced by a different client must disappear as well: two clients
     # claiming the same extension make Kodi open a selection dialog. "migrate_to"
     # carries the existing addon data and savestates over to the new client.
@@ -670,16 +696,16 @@
           - acl
           - fonts-noto-core
           - fonts-roboto-unhinted
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
 
     # Libretro core packages for the configured ROM source (see
     # kodi_game_cores above); only the cores the target release actually ships.
     - name: Install libretro core packages for the configured ROM source
       ansible.builtin.apt:
         name: "{{ kodi_game_cores_available | selectattr('package', 'defined') | map(attribute='package') | unique | list }}"
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
       when: kodi_roms_configured
 
     # Build tools for the source-built cores: a bare media center carries no
@@ -690,8 +716,8 @@
           - build-essential
           # OpenGL headers (GL/gl.h) for the N64 core's GLideN64 renderer
           - libgl-dev
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
       when:
         - kodi_roms_configured
         - kodi_game_cores_available | selectattr('build', 'defined') | list | length > 0
@@ -777,7 +803,7 @@
       ansible.builtin.apt:
         name: "{{ item.package }}"
         state: absent
-        update_cache: no
+        update_cache: false
       loop: "{{ kodi_game_cores_retired | selectattr('package', 'defined') | list }}"
       loop_control:
         label: "{{ item.package }}"
@@ -1070,8 +1096,8 @@
     - name: Install sshfs for the local ROM mount
       ansible.builtin.apt:
         name: sshfs
-        update_cache: no
-        install_recommends: no
+        update_cache: false
+        install_recommends: false
       when: kodi_roms_needs_local
 
     # sshfs mounts as root; allow_other lets the kodi user read the files.
@@ -2064,7 +2090,7 @@
 
     - name: Reload systemd after removing retired Jellyfin media mounts
       ansible.builtin.systemd:
-        daemon_reload: yes
+        daemon_reload: true
       when: kodi_jellyfin_media_unit_removals is changed
 
     # Seed the addon's view database and queue a full sync without the GUI
@@ -2233,7 +2259,7 @@
 
     - name: Reload systemd unit files
       ansible.builtin.systemd:
-        daemon_reload: yes
+        daemon_reload: true
 
     # Both units read files below /symbios, so systemd must not start them
     # before rc.local unlocked and mounted the volume. Disabling leaves an
@@ -2300,7 +2326,7 @@
         path: /home/kodi/.kodi/userdata/guisettings.xml
         regexp: '^(\s*)<setting id="locale.language".*</setting>$'
         line: '\1<setting id="locale.language">{{ kodi_language }}</setting>'
-        backrefs: yes
+        backrefs: true
       when: kodi_running.stdout | trim != 'active'
 
     - name: Read the UI language of the running Kodi session
@@ -2343,7 +2369,7 @@
         path: /home/kodi/.kodi/userdata/guisettings.xml
         regexp: '^(\s*)<setting id="locale.language".*</setting>$'
         line: '\1<setting id="locale.language">{{ kodi_language }}</setting>'
-        backrefs: yes
+        backrefs: true
       when:
         - kodi_running.stdout | trim == 'active'
         - kodi_language_set is changed or kodi_language_install is changed
@@ -2440,7 +2466,8 @@
     # providers directory, so no reload is required.
     - name: /symbios/base-services/traefik/providers/kodi.yml Routing Configuration
       ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
-      tags: [traefik-route]
+      tags:
+        - traefik-route
       vars:
         traefik_backend_url: "http://{{ traefik_network_gateway }}:8081"
 
@@ -2464,7 +2491,7 @@
         mode: "0400"
         owner: root
         group: root
-        create: yes
+        create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           CHECK_CATEGORY="services"

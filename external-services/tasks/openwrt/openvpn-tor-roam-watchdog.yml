@@ -14,7 +14,7 @@
 ---
 - name: openvpn tor roam watchdog
   hosts: all
-  gather_facts: no
+  gather_facts: false
 
   tasks:
     - name: install watchdog script and cronjob on the Tor VPN server
