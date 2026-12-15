@@ -65,8 +65,8 @@
     authelia_domain: "auth.{{ base_domain }}"
     traefik_domain: "traefik.{{ base_domain }}"
     service_domain: "{{ authelia_domain }}"
-    service_path: "{{ base_services_root }}/{{ service_name }}"
-    ldap_service_path: "{{ base_services_root }}/ldap"
+    l_service_path: "{{ base_services_root }}/{{ service_name }}"
+    l_ldap_service_path: "{{ base_services_root }}/ldap"
     secret_vars:
       - "smtp_password"
 
@@ -80,9 +80,9 @@
   tasks:
 
 
-    - name: "03/41 {{ l_playbookname }} - Create {{ service_path }} dir"
+    - name: "03/41 {{ l_playbookname }} - Create {{ l_service_path }} dir"
       ansible.builtin.file:
-        path: "{{ service_path }}"
+        path: "{{ l_service_path }}"
         owner: "root"
         group: "docker"
         state: "directory"
@@ -90,9 +90,9 @@
 
     # Host-visible Authelia log on the encrypted data volume. The container
     # runs as root, so a root-owned directory is writable by Authelia.
-    - name: "04/41 {{ l_playbookname }} - Create {{ service_path }}/log dir"
+    - name: "04/41 {{ l_playbookname }} - Create {{ l_service_path }}/log dir"
       ansible.builtin.file:
-        path: "{{ service_path }}/log"
+        path: "{{ l_service_path }}/log"
         owner: "root"
         group: "root"
         state: "directory"
@@ -100,7 +100,7 @@
 
     - name: "05/41 {{ l_playbookname }} - Check if Authelia secrets exists"
       ansible.builtin.stat:
-        path: "{{ service_path }}/env"
+        path: "{{ l_service_path }}/env"
       register: "authelia_conf_status"
 
     - name: "06/41 {{ l_playbookname }} - Generate Authelia secrets"
@@ -125,7 +125,7 @@
             content: |
               session_secret={{ session_secret.stdout }}
               encryption_key={{ encryption_key.stdout }}
-            dest: "{{ service_path }}/env"
+            dest: "{{ l_service_path }}/env"
             mode: 0440
             owner: "docker"
             group: "root"
@@ -133,14 +133,14 @@
 
     # Read session secret from env file
     - name: "10/41 {{ l_playbookname }} - Get session_secret from file"
-      ansible.builtin.shell: "grep ^session_secret= {{ service_path }}/env | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^session_secret= {{ l_service_path }}/env | cut -d= -f2-"
       register: "session_secret"
       changed_when: false
       no_log: true
 
     # Read encryption key from env file
     - name: "11/41 {{ l_playbookname }} - Get encryption_key from file"
-      ansible.builtin.shell: "grep ^encryption_key= {{ service_path }}/env | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^encryption_key= {{ l_service_path }}/env | cut -d= -f2-"
       register: "encryption_key"
       changed_when: false
       no_log: true
@@ -148,23 +148,23 @@
     # Ensure a Redis password exists in the env file (persistent session store)
     - name: "12/41 {{ l_playbookname }} - Ensure redis_password exists in env file"
       ansible.builtin.shell: |
-        if ! grep -q '^redis_password=' "{{ service_path }}/env"
+        if ! grep -q '^redis_password=' "{{ l_service_path }}/env"
         then
-          echo "redis_password=$(pwgen -s 32 1)" >> "{{ service_path }}/env"
+          echo "redis_password=$(pwgen -s 32 1)" >> "{{ l_service_path }}/env"
         fi
       changed_when: false
       no_log: true
 
     # Read redis password from env file
     - name: "13/41 {{ l_playbookname }} - Get redis_password from file"
-      ansible.builtin.shell: "grep ^redis_password= {{ service_path }}/env | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^redis_password= {{ l_service_path }}/env | cut -d= -f2-"
       register: "redis_password"
       changed_when: false
       no_log: true
 
     # Read LDAP admin password from the OpenLDAP env file
     - name: "14/41 {{ l_playbookname }} - Get LDAP admin password from file"
-      ansible.builtin.shell: "grep ^LDAP_ADMIN_PASSWORD= {{ ldap_service_path }}/env.openldap | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^LDAP_ADMIN_PASSWORD= {{ l_ldap_service_path }}/env.openldap | cut -d= -f2-"
       register: "ldap_admin_password"
       changed_when: false
       no_log: true
@@ -178,7 +178,7 @@
         -b "uid=admin,ou=users,{{ldap_basedn}}" mail 2>/dev/null
         | grep -q "^mail:"
       args:
-        chdir: "{{ ldap_service_path }}"
+        chdir: "{{ l_ldap_service_path }}"
       register: "admin_mail_check"
       changed_when: false
       failed_when: false
@@ -223,9 +223,9 @@
         authelia_extra_cookie: "{{ (authelia_extra_cookie_domains | map('regex_replace', '^(.*)$', '- domain: \"\\1\"\n      authelia_url: https://' ~ authelia_domain) | join('\n    ')) if authelia_extra_cookie_domains else '' }}"
       changed_when: false
 
-    - name: "21/41 {{ l_playbookname }} - {{ service_path }}/authelia-data/configuration.yml"
+    - name: "21/41 {{ l_playbookname }} - {{ l_service_path }}/authelia-data/configuration.yml"
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/authelia-data/configuration.yml"
+        path: "{{ l_service_path }}/authelia-data/configuration.yml"
         mode: 0600
         owner: "root"
         group: "root"
@@ -305,9 +305,9 @@
     - name: "23/41 {{ l_playbookname }} - generate authelia notifier dummy to notifications.txt"
       when: "not authelia_mail.stat.exists"
       block:
-       - name: "24/41 {{ l_playbookname }} - {{ service_path }}/authelia-data/configuration.yml notifications.txt dummy notifier"
+       - name: "24/41 {{ l_playbookname }} - {{ l_service_path }}/authelia-data/configuration.yml notifications.txt dummy notifier"
          ansible.builtin.blockinfile:
-           path: "{{ service_path }}/authelia-data/configuration.yml"
+           path: "{{ l_service_path }}/authelia-data/configuration.yml"
            mode: 0600
            owner: "root"
            group: "root"
@@ -329,12 +329,12 @@
       when: "authelia_mail.stat.exists"
       block:
 
-       - name: "26/41 {{ l_playbookname }} - {{ service_path }}/authelia-data/configuration.yml mail notifier"
+       - name: "26/41 {{ l_playbookname }} - {{ l_service_path }}/authelia-data/configuration.yml mail notifier"
          # smtp_password is a plain inventory value, so Ansible cannot mask
          # it automatically: -vvv/--diff would otherwise print it.
          no_log: true
          ansible.builtin.blockinfile:
-           path: "{{ service_path }}/authelia-data/configuration.yml"
+           path: "{{ l_service_path }}/authelia-data/configuration.yml"
            mode: 0600
            owner: "root"
            group: "root"
@@ -361,9 +361,9 @@
          notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
 
-    - name: "27/41 {{ l_playbookname }} - {{ service_path }}/authelia-data/configuration.yml default domain"
+    - name: "27/41 {{ l_playbookname }} - {{ l_service_path }}/authelia-data/configuration.yml default domain"
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/authelia-data/configuration.yml"
+        path: "{{ l_service_path }}/authelia-data/configuration.yml"
         mode: 0600
         owner: "root"
         group: "root"
@@ -374,9 +374,9 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
-    - name: "28/41 {{ l_playbookname }} - {{ service_path }}/authelia-data/configuration.yml traefik deny rule"
+    - name: "28/41 {{ l_playbookname }} - {{ l_service_path }}/authelia-data/configuration.yml traefik deny rule"
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/authelia-data/configuration.yml"
+        path: "{{ l_service_path }}/authelia-data/configuration.yml"
         mode: 0600
         owner: "root"
         group: "root"
@@ -407,7 +407,7 @@
         mode: 0644
         backup: true
         content: |
-          {{ service_path }}/log/authelia.log {
+          {{ l_service_path }}/log/authelia.log {
             daily
             rotate 7
             missingok
@@ -416,9 +416,9 @@
             copytruncate
           }
 
-    - name: "31/41 {{ l_playbookname }} - {{ service_path }}/docker-compose.yml Container Configuration"
+    - name: "31/41 {{ l_playbookname }} - {{ l_service_path }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/docker-compose.yml"
+        path: "{{ l_service_path }}/docker-compose.yml"
         create: true
         mode: 0440
         owner: "root"
@@ -440,7 +440,7 @@
                 - "symbios_base_services"
               volumes:
                 - ./authelia-data:/config
-                - {{ service_path }}/log:/config/logs
+                - {{ l_service_path }}/log:/config/logs
                 - /etc/localtime:/etc/localtime:ro
                 - /etc/hosts:/etc/hosts:ro
 
@@ -468,14 +468,14 @@
     # Generate RSA key pair for OIDC signing
     - name: "32/41 {{ l_playbookname }} - generate RSA key pair for OIDC"
       ansible.builtin.command: >
-        docker run --rm -v "{{ service_path }}/authelia-data:/config" authelia/authelia:latest authelia crypto pair rsa generate --directory /config --file.private-key oidc.key --file.public-key oidc.pub
+        docker run --rm -v "{{ l_service_path }}/authelia-data:/config" authelia/authelia:latest authelia crypto pair rsa generate --directory /config --file.private-key oidc.key --file.public-key oidc.pub
       args:
-        creates: "{{ service_path }}/authelia-data/oidc.key"
+        creates: "{{ l_service_path }}/authelia-data/oidc.key"
 
     # Read OIDC private key (raw, no indent - handled by Jinja2 filter)
     - name: "33/41 {{ l_playbookname }} - OIDC Key aus Datei lesen"
       ansible.builtin.command: >
-        cat {{ service_path }}/authelia-data/oidc.key
+        cat {{ l_service_path }}/authelia-data/oidc.key
       register: "oidc_key"
       changed_when: false
       no_log: true
@@ -486,19 +486,19 @@
     # in-memory login sessions.
     - name: "34/41 {{ l_playbookname }} - Ensure oidc_client_secret exists in env file"
       ansible.builtin.shell: |
-        if ! grep -q '^oidc_client_secret=' "{{ service_path }}/env"
+        if ! grep -q '^oidc_client_secret=' "{{ l_service_path }}/env"
         then
           # --random keeps the generated secret inside the CLI; no password
           # appears in argv. Only the digest line is stored as the client secret.
           f_digest=$(docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --random --random.length 32 --no-confirm | awk '/^Digest: / {print $NF}')
-          echo "oidc_client_secret=${f_digest}" >> "{{ service_path }}/env"
+          echo "oidc_client_secret=${f_digest}" >> "{{ l_service_path }}/env"
         fi
       changed_when: false
       no_log: true
 
     # Read OIDC client secret (argon2 hash) from env file
     - name: "35/41 {{ l_playbookname }} - Get oidc_client_secret from file"
-      ansible.builtin.shell: "grep ^oidc_client_secret= {{ service_path }}/env | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^oidc_client_secret= {{ l_service_path }}/env | cut -d= -f2-"
       register: "oidc_client_secret"
       changed_when: false
       no_log: true
@@ -507,7 +507,7 @@
       # The block contains the OIDC private key; keep it out of -vvv/--diff.
       no_log: true
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/authelia-data/configuration.yml"
+        path: "{{ l_service_path }}/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC"
         block: |
           identity_providers:
@@ -559,7 +559,7 @@
       # The block contains the dummy client secret; keep it out of -vvv/--diff.
       no_log: true
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/authelia-data/configuration.yml"
+        path: "{{ l_service_path }}/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK OIDC CLIENTS"
         # blockinfile strips the indentation of a block scalar; use explicit
         # newlines to keep 'clients:' below 'oidc:' in the rendered YAML.
@@ -571,7 +571,7 @@
     # Script to generate OIDC client secrets using Authelia's crypto tool
     - name: "38/41 {{ l_playbookname }} - Script for generating oidc client secrets"
       ansible.builtin.blockinfile:
-        path: "{{ service_path }}/gen-oidc-client-secret.sh"
+        path: "{{ l_service_path }}/gen-oidc-client-secret.sh"
         mode: 0500
         owner: "root"
         group: "root"
@@ -614,7 +614,7 @@
 
     - name: "39/41 {{ l_playbookname }} - gen-oidc-client-secret.sh shebang"
       ansible.builtin.lineinfile:
-        path: "{{ service_path }}/gen-oidc-client-secret.sh"
+        path: "{{ l_service_path }}/gen-oidc-client-secret.sh"
         insertbefore: "BOF"
         line: "#!/bin/bash"
 
@@ -622,7 +622,7 @@
     - name: "40/41 {{ l_playbookname }} - Ensure authelia is running"
       ansible.builtin.shell: "docker compose up -d"
       args:
-        chdir: "{{ service_path }}"
+        chdir: "{{ l_service_path }}"
       changed_when: false
 
     - name: "41/41 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
@@ -634,5 +634,5 @@
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
       ansible.builtin.shell: "docker compose restart"
-      args: { chdir: "{{ service_path }}" }
+      args: { chdir: "{{ l_service_path }}" }
 

@@ -47,12 +47,12 @@
   vars:
     l_playbookname: "media-volume.yml"
     service_name: "media-volume"
-    media_keys_dir: "{{ data_root | default('/symbios') }}/.keys"
+    l_media_keys_dir: "{{ data_root | default('/symbios') }}/.keys"
   tasks:
 
     - name: "01/05 {{ l_playbookname }} - Create the keyfile directory (host only, never container-mounted)"
       ansible.builtin.file:
-        path: "{{ media_keys_dir }}"
+        path: "{{ l_media_keys_dir }}"
         owner: "root"
         group: "root"
         mode: 0700

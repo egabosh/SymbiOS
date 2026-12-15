@@ -52,9 +52,9 @@
     l_playbookname: "maintenance.yml"
     # The inventory key is always present on managed hosts; the default only
     # keeps older checkouts (and --check runs against them) renderable.
-    f_maint_time: "{{ maintenance_time | default('00:05') }}"
-    f_maint_hour: "{{ f_maint_time.split(':')[0] | int }}"
-    f_maint_minute: "{{ f_maint_time.split(':')[1] | int }}"
+    l_maint_time: "{{ maintenance_time | default('00:05') }}"
+    l_maint_hour: "{{ l_maint_time.split(':')[0] | int }}"
+    l_maint_minute: "{{ l_maint_time.split(':')[1] | int }}"
   tasks:
 
     # Two schedulers would start backup and updates in parallel. Removing the
@@ -79,7 +79,7 @@
         block: |
           SHELL=/bin/bash
           ## SymbiOS maintenance: backup first, then updates
-          {{ f_maint_minute }} {{ f_maint_hour }} * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-maintenance.sh ]] && symbios-cron-run.sh symbios-maintenance.sh
+          {{ l_maint_minute }} {{ l_maint_hour }} * * * root PATH={{ git_root }}/scripts:$PATH && [[ -s {{ git_root }}/scripts/symbios-maintenance.sh ]] && symbios-cron-run.sh symbios-maintenance.sh
         backup: true
 
     - name: "03/03 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"

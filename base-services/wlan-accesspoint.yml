@@ -62,8 +62,8 @@
     # task with default() - we must not re-declare them as play vars, because
     # a self-referencing play var (ap_interface: "{{ ap_interface }}") triggers
     # an Ansible template recursion loop.
-    ap_conf_dir: "{{ base_services_root }}/wlan-accesspoint"
-    ap_conf_file: "{{ ap_conf_dir }}/hostapd.conf"
+    l_ap_conf_dir: "{{ base_services_root }}/wlan-accesspoint"
+    l_ap_conf_file: "{{ l_ap_conf_dir }}/hostapd.conf"
     secret_vars:
       - "ap_passphrase"
 
@@ -87,7 +87,7 @@
 
     - name: "04/22 {{ l_playbookname }} - Create hostapd config directory"
       ansible.builtin.file:
-        path: "{{ ap_conf_dir }}"
+        path: "{{ l_ap_conf_dir }}"
         state: "directory"
         owner: "root"
         group: "root"
@@ -132,7 +132,7 @@
 
           # Security
           {{ ap_security_block }}
-        dest: "{{ ap_conf_file }}"
+        dest: "{{ l_ap_conf_file }}"
         owner: "root"
         group: "root"
         mode: 0600
@@ -142,7 +142,7 @@
       ansible.builtin.lineinfile:
         path: "/etc/default/hostapd"
         regexp: '^DAEMON_CONF='
-        line: 'DAEMON_CONF="{{ ap_conf_file }}"'
+        line: 'DAEMON_CONF="{{ l_ap_conf_file }}"'
         create: true
       notify: "HANDLER {{ l_playbookname }} - restart hostapd"
 
@@ -153,7 +153,7 @@
     # keeps the rendered passphrase on the encrypted volume.
     - name: "09/22 {{ l_playbookname }} - Satisfy unit ConditionFileNotEmpty with a symlink"
       ansible.builtin.file:
-        src: "{{ ap_conf_file }}"
+        src: "{{ l_ap_conf_file }}"
         dest: "/etc/hostapd/hostapd.conf"
         state: "link"
 

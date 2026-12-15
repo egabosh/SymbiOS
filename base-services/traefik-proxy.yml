@@ -41,9 +41,9 @@
 
   vars:
     l_playbookname: "traefik-proxy.yml"
-    traefik_providers_dir: "{{ base_services_root }}/traefik/providers"
-    traefik_proxy_data: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/traefik/forwards.yml"
-    traefik_proxy_reserved:
+    l_traefik_providers_dir: "{{ base_services_root }}/traefik/providers"
+    l_traefik_proxy_data: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/traefik/forwards.yml"
+    l_traefik_proxy_reserved:
       - "default"
       - "symbios-services"
       - "traefik"
@@ -59,7 +59,7 @@
       tags:
         - "traefik-route"
       ansible.builtin.slurp:
-        src: "{{ traefik_proxy_data }}"
+        src: "{{ l_traefik_proxy_data }}"
       register: "traefik_proxy_slurp"
       failed_when: false
 
@@ -90,7 +90,7 @@
         - "traefik-route"
       ansible.builtin.fail:
         msg: "Forward name '{{ item.name }}' is reserved for SymbiOS internals."
-      when: "item.name in traefik_proxy_reserved"
+      when: "item.name in l_traefik_proxy_reserved"
       loop: "{{ traefik_proxy_forwards }}"
 
     - name: "07/17 {{ l_playbookname }} - Validate forward hosts"
@@ -151,7 +151,7 @@
       tags:
         - "traefik-route"
       ansible.builtin.copy:
-        dest: "{{ traefik_providers_dir }}/proxy-{{ item.name }}.yml"
+        dest: "{{ l_traefik_providers_dir }}/proxy-{{ item.name }}.yml"
         mode: 0644
         content: |
           # ANSIBLE MANAGED BLOCK traefik-proxy {{ item.name }} (WebUI: /settings/reverse-proxy/)
@@ -185,7 +185,7 @@
       tags:
         - "traefik-route"
       ansible.builtin.find:
-        paths: "{{ traefik_providers_dir }}"
+        paths: "{{ l_traefik_providers_dir }}"
         patterns: "proxy-*.yml"
       register: "traefik_proxy_files"
 

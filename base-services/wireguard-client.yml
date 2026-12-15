@@ -52,7 +52,7 @@
     # Raw configs hold private keys - they live encrypted on the data volume
     # (0700) and only a sanitized runtime copy is bind-mounted into
     # /etc/wireguard, so no plaintext ever lands on the unencrypted SD card.
-    wireguard_conf_dir: "{{ base_services_root }}/wireguard"
+    l_wireguard_conf_dir: "{{ base_services_root }}/wireguard"
   tasks:
     # WireGuard is in-kernel since 5.6; an old kernel (or a missing kmod
     # package) would install wireguard-tools against nothing.
@@ -128,7 +128,7 @@
 
     - name: "09/20 {{ l_playbookname }} - Create encrypted tunnel config directory (0700, on LUKS volume)"
       ansible.builtin.file:
-        path: "{{ wireguard_conf_dir }}"
+        path: "{{ l_wireguard_conf_dir }}"
         state: "directory"
         owner: "root"
         group: "root"
@@ -145,7 +145,7 @@
         g_tunnels="{{ _wireguard_tunnels | map(attribute='key') | join(' ') }}"
         for f_tunnel in ${g_tunnels}
         do
-          [[ -f "{{ wireguard_conf_dir }}/${f_tunnel}.conf" ]] || continue
+          [[ -f "{{ l_wireguard_conf_dir }}/${f_tunnel}.conf" ]] || continue
           if ! f_out="$("{{ git_root }}/scripts/symbios-write-wireguard-config.sh" --render "${f_tunnel}" 2>&1)"
           then
             echo "render failed: '${f_tunnel}: ${f_out}"'
@@ -212,9 +212,9 @@
           then
             continue
           fi
-          if [[ -f "{{ wireguard_conf_dir }}/${f_tunnel}.runtime.conf" ]]
+          if [[ -f "{{ l_wireguard_conf_dir }}/${f_tunnel}.runtime.conf" ]]
           then
-            mount --bind "{{ wireguard_conf_dir }}/${f_tunnel}.runtime.conf" "${f_dst}" && echo "bound ${f_tunnel}"
+            mount --bind "{{ l_wireguard_conf_dir }}/${f_tunnel}.runtime.conf" "${f_dst}" && echo "bound ${f_tunnel}"
           fi
         done
       args:

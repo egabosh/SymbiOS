@@ -92,10 +92,10 @@
     l_playbookname: "crowdsec.yml"
     service_name: "crowdsec"
     service_domain: "crowdsec.{{ base_domain }}"
-    crowdsec_dir: "{{ base_services_root }}/crowdsec"
-    crowdsec_engine_image: "crowdsecurity/crowdsec:v1.8.2"
-    crowdsec_ui_image: "ghcr.io/theduffman85/crowdsec-web-ui:2026.11.13"
-    oidc_secret_file: "{{ crowdsec_dir }}/oidc_digest"
+    l_crowdsec_dir: "{{ base_services_root }}/crowdsec"
+    l_crowdsec_engine_image: "crowdsecurity/crowdsec:v1.8.2"
+    l_crowdsec_ui_image: "ghcr.io/theduffman85/crowdsec-web-ui:2026.11.13"
+    oidc_secret_file: "{{ l_crowdsec_dir }}/oidc_digest"
     oidc_claims_policy: "id_token"
     oidc_redirect_uris:
       - "https://crowdsec.{{ base_domain }}/api/auth/oidc/callback"
@@ -126,7 +126,7 @@
     # --- Stack layout ---
     - name: "04/28 {{ l_playbookname }} - Create CrowdSec directories"
       ansible.builtin.file:
-        path: "{{ crowdsec_dir }}/{{ item.path }}"
+        path: "{{ l_crowdsec_dir }}/{{ item.path }}"
         owner: "{{ item.owner }}"
         group: "{{ item.group }}"
         mode: "{{ item.mode }}"
@@ -160,7 +160,7 @@
     # invalidates a stale bind mount - hence the recreate on change.
     - name: "05/28 {{ l_playbookname }} - Deploy local Traefik ClientUsername enrich parser"
       ansible.builtin.copy:
-        dest: "{{ crowdsec_dir }}/parsers/s02-enrich/traefik-client-username.yaml"
+        dest: "{{ l_crowdsec_dir }}/parsers/s02-enrich/traefik-client-username.yaml"
         owner: "root"
         group: "root"
         mode: 0644
@@ -184,7 +184,7 @@
 
     - name: "06/28 {{ l_playbookname }} - Deploy auth-aware http-crawl-non_statics scenario override"
       ansible.builtin.copy:
-        dest: "{{ crowdsec_dir }}/scenarios/http-crawl-non_statics.yaml"
+        dest: "{{ l_crowdsec_dir }}/scenarios/http-crawl-non_statics.yaml"
         owner: "root"
         group: "root"
         mode: 0644
@@ -225,7 +225,7 @@
     # managed blocks to it via shared-tasks/crowdsec-source.yml.
     - name: "07/28 {{ l_playbookname }} - Deploy CrowdSec acquisition configuration"
       ansible.builtin.blockinfile:
-        path: "{{ crowdsec_dir }}/acquis.yaml"
+        path: "{{ l_crowdsec_dir }}/acquis.yaml"
         create: true
         mode: 0644
         owner: "root"
@@ -262,7 +262,7 @@
 
     - name: "08/28 {{ l_playbookname }} - Deploy CrowdSec docker-compose.yml"
       ansible.builtin.blockinfile:
-        path: "{{ crowdsec_dir }}/docker-compose.yml"
+        path: "{{ l_crowdsec_dir }}/docker-compose.yml"
         create: true
         mode: 0644
         owner: "root"
@@ -275,7 +275,7 @@
 
           services:
             crowdsec:
-              image: {{ crowdsec_engine_image }}
+              image: {{ l_crowdsec_engine_image }}
               container_name: "symbios-base-crowdsec"
               restart: "unless-stopped"
               environment:
@@ -325,7 +325,7 @@
                     - "crowdsec"
 
             crowdsec-web-ui:
-              image: {{ crowdsec_ui_image }}
+              image: {{ l_crowdsec_ui_image }}
               container_name: "symbios-base-crowdsec-ui"
               restart: "unless-stopped"
               depends_on:
@@ -375,7 +375,7 @@
     # credentials; it is never a valid password.
     - name: "09/28 {{ l_playbookname }} - Ensure LAPI password placeholder exists"
       ansible.builtin.copy:
-        dest: "{{ crowdsec_dir }}/secrets/lapi_password"
+        dest: "{{ l_crowdsec_dir }}/secrets/lapi_password"
         content: "placeholder"
         force: false
         mode: 0600
@@ -385,15 +385,15 @@
 
     - name: "10/28 {{ l_playbookname }} - Generate OIDC client secret and Authelia digest"
       ansible.builtin.shell: |
-        if [[ -s "{{ crowdsec_dir }}/oidc_password" && -s "{{ crowdsec_dir }}/oidc_digest" ]]
+        if [[ -s "{{ l_crowdsec_dir }}/oidc_password" && -s "{{ l_crowdsec_dir }}/oidc_digest" ]]
         then
           echo unchanged
         else
-          rm -f "{{ crowdsec_dir }}/oidc_password" "{{ crowdsec_dir }}/oidc_digest"
-          "{{ base_services_root }}/authelia/gen-oidc-client-secret.sh" "{{ crowdsec_dir }}"
+          rm -f "{{ l_crowdsec_dir }}/oidc_password" "{{ l_crowdsec_dir }}/oidc_digest"
+          "{{ base_services_root }}/authelia/gen-oidc-client-secret.sh" "{{ l_crowdsec_dir }}"
           # Keep the encrypted store in sync with a regenerated client secret.
           "{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null
-          "{{ git_root }}/scripts/symbios-secret.sh" put crowdsec/oidc_client_secret --file "{{ crowdsec_dir }}/oidc_password" >/dev/null
+          "{{ git_root }}/scripts/symbios-secret.sh" put crowdsec/oidc_client_secret --file "{{ l_crowdsec_dir }}/oidc_password" >/dev/null
           echo created
         fi
       args:
@@ -405,7 +405,7 @@
 
     - name: "11/28 {{ l_playbookname }} - Make OIDC client secret readable by the web UI user"
       ansible.builtin.file:
-        path: "{{ crowdsec_dir }}/oidc_password"
+        path: "{{ l_crowdsec_dir }}/oidc_password"
         owner: "1000"
         group: "1000"
         mode: 0400
@@ -450,7 +450,7 @@
     - name: "17/28 {{ l_playbookname }} - Start CrowdSec stack with placeholder credentials"
       ansible.builtin.shell: "docker compose up -d"
       args:
-        chdir: "{{ crowdsec_dir }}"
+        chdir: "{{ l_crowdsec_dir }}"
       changed_when: false
       when: "not ansible_check_mode | bool"
 
@@ -459,7 +459,7 @@
         argv:
           - "{{ git_root }}/scripts/symbios-crowdsec-watcher.sh"
           - "provision"
-          - "{{ crowdsec_dir }}"
+          - "{{ l_crowdsec_dir }}"
       register: "crowdsec_watcher_result"
       # "unchanged" contains "changed", so match the token at the end of the line.
       changed_when: "'unchanged' not in crowdsec_watcher_result.stdout"
@@ -469,7 +469,7 @@
 
     - name: "19/28 {{ l_playbookname }} - Make LAPI password readable by the web UI user"
       ansible.builtin.file:
-        path: "{{ crowdsec_dir }}/secrets/lapi_password"
+        path: "{{ l_crowdsec_dir }}/secrets/lapi_password"
         owner: "1000"
         group: "1000"
         mode: 0400
@@ -581,7 +581,7 @@
     - name: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
       ansible.builtin.shell: "docker compose up -d --force-recreate"
       args:
-        chdir: "{{ crowdsec_dir }}"
+        chdir: "{{ l_crowdsec_dir }}"
       changed_when: false
       when: "not ansible_check_mode | bool"
 
