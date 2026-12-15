@@ -69,6 +69,7 @@
 ---
 - name: opencode
   hosts: all
+  gather_facts: false
   vars:
     service_name: opencode
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -105,7 +106,7 @@
         mode: '0600'
 
     - name: /symbios/services/opencode/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/opencode/docker-compose.yml
         create: yes
         mode: 0440
@@ -210,7 +211,7 @@
       no_log: true
 
     - name: /symbios/services/opencode/Dockerfile
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/opencode/Dockerfile
         create: yes
         mode: 0440
@@ -254,7 +255,7 @@
         mode: '0550'
 
     - name: Create AGENTS.md if not exists
-      copy:
+      ansible.builtin.copy:
         content: |
           # Coding Standards
 
@@ -291,7 +292,7 @@
     # (server default 1024). Ladder: none < low < medium < high (= xhigh, same
     # as Default which sends no field and gets the template's xhigh default).
     - name: /symbios/services/opencode/opencode-config/opencode.json
-      copy:
+      ansible.builtin.copy:
         content: |
           {
             "$schema": "https://opencode.ai/config.json",
@@ -395,10 +396,10 @@
 ##################
 
     - name: Ensure LDAP groups for OIDC login (opencode-users / opencode-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Write Authelia access_control for opencode group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:opencode-users"
@@ -406,13 +407,13 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Ensure opencode is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
@@ -422,4 +423,4 @@
         chdir: /symbios/services/opencode
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

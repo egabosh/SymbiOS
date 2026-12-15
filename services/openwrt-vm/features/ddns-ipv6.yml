@@ -30,21 +30,21 @@
   tasks:
 
     - name: update opkg db
-      raw: opkg update
+      ansible.builtin.raw: opkg update
       changed_when: false
   
     - name: check installed packages
-      raw: opkg list-installed
+      ansible.builtin.raw: opkg list-installed
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: opkg install {{ item }}
+      ansible.builtin.raw: opkg install {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: detele config defaults
-      raw: |
+      ansible.builtin.raw: |
         # detele default config indices
         while uci show | grep -q "^{{ item }}="
         do
@@ -57,7 +57,7 @@
       changed_when: "'changed' in uci_delete_result.stdout"
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
         desired="{{ item.value }}"
         if [ "$current" != "$desired" ]
@@ -74,7 +74,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/ddns restart"

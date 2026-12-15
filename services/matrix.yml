@@ -72,6 +72,7 @@
 ---
 - name: matrix
   hosts: all
+  gather_facts: false
   vars:
     service_name: matrix
     service_domain: "matrix.{{ base_domain }}"
@@ -105,7 +106,7 @@
         creates: /symbios/services/matrix/data/homeserver.yaml
 
     - name: get turn secret
-      shell: bash -c 'source /symbios/services/turn/env ; echo $TURN_SECRET'
+      ansible.builtin.shell: bash -c 'source /symbios/services/turn/env ; echo $TURN_SECRET'
       register: turnsecret
       changed_when: false
 
@@ -274,7 +275,7 @@
       no_log: true
 
     - name: Edit Matrix/Synapse config
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/matrix/data/homeserver.yaml
         create: yes
         mode: 0444
@@ -368,7 +369,7 @@
         gid: 1007
 
     - name: Hide matrix user from login screen
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /var/lib/AccountsService/users/matrix
         mode: "0444"
         owner: root
@@ -403,7 +404,7 @@
         type: ed25519
 
     - name: Force matrix user to run notify.sh via ssh /usr/local/bin/notify.sh
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/ssh/sshd_config.d/matrix.conf
         create: yes
         mode: 0644
@@ -415,7 +416,7 @@
             ForceCommand /usr/local/bin/notify.sh
 
     - name: /symbios/services/matrix/genpw.sh (generate Random PW for Matrix and DB)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/matrix/genpw.sh
         create: yes
         mode: 0550
@@ -471,13 +472,13 @@
       notify: run genpw.sh
 
     - name: /symbios/services/matrix/genpw.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/matrix/genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
     - name: Gen initial passwords if not exists
-      include_tasks: ../shared-tasks/genpw-run.yml
+      ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: matrix
 
@@ -495,7 +496,7 @@
             prefix: matrix/env.user
 
     - name: /symbios/services/matrix/nginx-matrix.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/matrix/nginx-matrix.conf
         mode: "0444"
         owner: root
@@ -576,7 +577,7 @@
         mode: '0555'
 
     - name: /symbios/services/matrix/well-known/client
-      copy:
+      ansible.builtin.copy:
         dest: /symbios/services/matrix/well-known/client
         mode: "0444"
         owner: root
@@ -594,7 +595,7 @@
         backup: yes
 
     - name: /symbios/services/matrix/well-known/server
-      copy:
+      ansible.builtin.copy:
         dest: /symbios/services/matrix/well-known/server
         mode: "0444"
         owner: root
@@ -607,7 +608,7 @@
 
 
     - name: Element Web configuration
-      copy:
+      ansible.builtin.copy:
         dest: /symbios/services/matrix/element-web-config.json
         owner: root
         group: root
@@ -666,7 +667,7 @@
         backup: yes
 
     - name: /symbios/services/matrix/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/matrix/docker-compose.yml
         create: yes
         mode: 0440
@@ -803,7 +804,7 @@
 
     - name: /symbios/base-services/traefik/providers/matrix.yml Matrix<->Traefik provider
       tags: [traefik-route]
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/matrix.yml
         create: yes
         mode: 0444
@@ -897,7 +898,7 @@
     ##########################
 
     - name: Ensure LDAP groups for OIDC login (matrix-users / matrix-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # Technical accounts (bots, scripts, monitoring) cannot complete the
     # Authelia browser login, so they are the one exception to the SSO rule:
@@ -910,7 +911,7 @@
       failed_when: false
 
     - name: Write OIDC config in authelias configuration.yml for matrix
-      include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Matrix"
         # The ID token must carry the profile claims: MAS maps the localpart
@@ -924,14 +925,14 @@
     # Access control for Matrix web UIs (Element + admin panel)
     # Note: matrix and matrix-synapse routers stay unprotected for federation + OIDC callback
     - name: Write Authelia access_control for matrix-admin group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:matrix-users"
           - "group:matrix-admins"
 
     - name: Write Authelia access_control for matrix-web group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         service_name: matrix-web
         authelia_subjects:
@@ -947,7 +948,7 @@
       changed_when: false
 
     - name: Wait until matrix install is finished
-      wait_for:
+      ansible.builtin.wait_for:
         path: /symbios/services/matrix/matrixdb-data/base
 
     - name: Create MAS database role and database
@@ -983,7 +984,7 @@
         creates: /symbios/services/matrix/matrixdb-data/postmaster.pid
 
     - name: /symbios/services/matrix/matrix.init.sh
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/matrix/matrix.init.sh
         mode: "0500"
         owner: root
@@ -1105,10 +1106,10 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
     - name: run genpw.sh
@@ -1118,8 +1119,8 @@
       notify: Restart matrix
 
     - name: Restart matrix
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

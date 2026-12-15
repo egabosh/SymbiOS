@@ -68,6 +68,7 @@
 ---
 - name: forgejo
   hosts: all
+  gather_facts: false
   vars:
     service_name: forgejo
     service_domain: "forgejo.{{ base_domain }}"
@@ -75,7 +76,7 @@
   pre_tasks:
     # Fail early if no public domain is configured yet.
     - name: Fail if base_domain is not configured
-      include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
 
@@ -96,7 +97,7 @@
         mode: '0750'
 
     - name: /symbios/services/forgejo/genpw.sh (generate SECRET_KEY for Forgejo)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/forgejo/genpw.sh
         create: yes
         mode: 0550
@@ -122,13 +123,13 @@
       notify: run genpw.sh
 
     - name: /symbios/services/forgejo/genpw.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/forgejo/genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
     - name: Gen initial passwords if not exists
-      include_tasks: ../shared-tasks/genpw-run.yml
+      ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: forgejo
 
@@ -138,7 +139,7 @@
       failed_when: false
 
     - name: /symbios/services/forgejo/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/forgejo/docker-compose.yml
         create: yes
         mode: 0440
@@ -222,7 +223,7 @@
       notify: Restart forgejo
 
     - name: "/symbios/base-services/traefik/providers/forgejo.yml Routing Configuration"
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://forgejo:3000"
@@ -232,10 +233,10 @@
     #######################
 
     - name: Ensure LDAP groups for OIDC login (forgejo-users / forgejo-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Write OIDC config in authelias configuration.yml for forgejo
-      include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Forgejo"
         # Forgejo's OIDC client (goth) reads the user from the ID token, but
@@ -253,7 +254,7 @@
           - "https://forgejo.{{ base_domain }}/user/oauth2/authelia/callback"
 
     - name: Write Authelia access_control for forgejo group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:forgejo-users"
@@ -265,12 +266,12 @@
           - '\.git(/|$)'
 
     - name: Allow git over SSH on port 2222/tcp
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '2222'
 
     - name: Ensure forgejo is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # The container renders app.ini on first boot and migrates the database
     # on startup (INSTALL_LOCK=true); both must be done before the admin CLI
@@ -313,10 +314,10 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
     - name: run genpw.sh
@@ -326,7 +327,7 @@
       notify: Restart forgejo
 
     - name: Restart forgejo
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

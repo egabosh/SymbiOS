@@ -50,7 +50,7 @@
     - name: Set UCI values (shell-safe)
       ansible.builtin.include_tasks: uci-set.yml
     - name: commit enable and restart
-      raw: "{{ item }}"
+      ansible.builtin.raw: "{{ item }}"
       loop:
         - "uci commit"
         # cronloglevel is passed to crond by its init script, so the setting

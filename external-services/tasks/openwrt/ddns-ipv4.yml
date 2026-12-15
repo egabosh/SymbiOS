@@ -87,7 +87,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/ddns restart"

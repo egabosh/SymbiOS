@@ -64,6 +64,7 @@
 ---
 - name: dabo
   hosts: all
+  gather_facts: false
   vars:
     service_name: dabo
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -89,7 +90,7 @@
 
     # Create the initiate.sh script that sets up SSH keys and directories
     - name: /symbios/services/dabo/initiate.sh
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/dabo/initiate.sh
         create: yes
         mode: 0550
@@ -116,14 +117,14 @@
 
     # Add shebang to initiate.sh
     - name: /symbios/services/dabo/initiate.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/dabo/initiate.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
     # Create the basic dabo configuration file
     - name: Basic dabo config
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/dabo/dabo-bot.conf
         create: yes
         mode: 0440
@@ -138,7 +139,7 @@
 
     # Create docker-compose.override.yml - rename containers, add Traefik network
     - name: /symbios/services/dabo/docker-compose.override.yml Container and Network Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/dabo/docker-compose.override.yml
         create: yes
         mode: 0440
@@ -187,7 +188,7 @@
 
     # Traefik routing via the shared single-router task
     - name: Traefik provider snippet for dabo
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://symbios-dabo-django:80"
@@ -235,13 +236,13 @@
 
     # Create LDAP group for dabo access control (forward-auth)
     - name: Create LDAP group for dabo access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for dabo group restriction
     # The enforced factor count follows the central twofa_enabled variable
     # (inventory.yml): two_factor when 2FA is enabled, otherwise one_factor.
     - name: Write Authelia access_control for dabo group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:dabo"
@@ -256,16 +257,16 @@
 
     # Ensure the dabo container is running
     - name: Ensure dabo is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # Deploy healthcheck script
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     # Register playbook as installed in the state file
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
@@ -278,8 +279,8 @@
 
     # Restart the dabo container
     - name: Restart dabo
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     # Restart Authelia when access_control changes
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

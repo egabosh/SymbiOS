@@ -40,6 +40,7 @@
 
 - name: notifications
   hosts: all
+  gather_facts: false
 
   tasks:
     # --- /usr/local/bin/notify.sh (gaboshlib hook) ---
@@ -136,7 +137,7 @@
       notify: Rebuild aliases
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "notifications"
         state_playbook: "base-services/notifications.yml"

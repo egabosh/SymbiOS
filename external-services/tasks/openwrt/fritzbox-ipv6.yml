@@ -102,14 +102,14 @@
     - name: Set UCI values (shell-safe)
       ansible.builtin.include_tasks: uci-set.yml
     - name: Clear stale dynamic FRITZ!Box IPv6 values
-      raw: |
+      ansible.builtin.raw: |
         uci -q delete firewall.fritzbox_ipv6.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.snat_ip
       changed_when: false
 
     - name: Remove legacy port-44 alias section
-      raw: |
+      ansible.builtin.raw: |
         if uci -q get firewall.fritzbox_dev_alias44 >/dev/null 2>&1
         then
           uci -q delete firewall.fritzbox_dev_alias44
@@ -121,7 +121,7 @@
       changed_when: alias_cleanup_result.stdout | trim == 'changed'
 
     - name: Remove local DNS overrides for symbios-dev hostnames
-      raw: |
+      ansible.builtin.raw: |
         changed=0
         # deSEC holds the apex AAAA and a wildcard CNAME, so local CNAMEs for
         # symbios-dev.dedyn.io and its subdomains must not shadow public DNS.
@@ -145,7 +145,7 @@
     # NoPrefixAvail. Keep a /60 anchor address for the assigned LAN prefix;
     # it survives network reloads because netifd does not manage it.
     - name: Ensure LAN has a global address with the assigned mask
-      raw: |
+      ansible.builtin.raw: |
         assign=$(uci get network.lan.ip6assign 2>/dev/null)
         prefix=$(ifstatus lan 2>/dev/null | jsonfilter -e '@["ipv6-prefix-assignment"][0].address' 2>/dev/null)
         [ -n "$assign" ] && [ -n "$prefix" ] || exit 0
@@ -185,7 +185,7 @@
       changed_when: "'repaired' in lan_addr_result.stdout"
 
     - name: deploy hotplug script 30-fritz-prefix
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/hotplug.d/iface/30-fritz-prefix
         #!/bin/sh
         # /etc/hotplug.d/iface/30-fritz-prefix
@@ -297,11 +297,11 @@
       changed_when: false
 
     - name: sync firewall dest_ip to LAN pool immediately
-      raw: INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix
+      ansible.builtin.raw: INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix
       changed_when: false
 
     - name: ensure bypass rules precede doh/tor blocks
-      raw: |
+      ansible.builtin.raw: |
         f=/etc/config/firewall
         blk=$(grep -n "^config rule 'doh_ipv4_rule'" "$f" | head -1 | cut -d: -f1)
         tcp=$(grep -n "^config rule 'fritz_lan_bypass_tcp'" "$f" | head -1 | cut -d: -f1)
@@ -319,7 +319,7 @@
     - name: apply changes
       block:
         - name: commit and reload
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/firewall reload"
@@ -328,7 +328,7 @@
           when: uci_changed or reorder_result.changed or lan_addr_result.changed or local_dns_result.changed or alias_cleanup_result.changed
 
     - name: restart dnsmasq after local DNS cleanup
-      raw: /etc/init.d/dnsmasq restart
+      ansible.builtin.raw: /etc/init.d/dnsmasq restart
       when: local_dns_result.changed
       changed_when: false
 

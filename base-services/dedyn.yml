@@ -48,16 +48,17 @@
 ---
 - name: desec dyndns
   hosts: all
+  gather_facts: true
   tasks:
     - name: Needed software
-      apt:
+      ansible.builtin.apt:
         name:
           - curl
         update_cache: no
         install_recommends: no
 
     - name: /etc/cron.d/dedyn_local
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/cron.d/dedyn_local
         create: yes
         mode: 0644
@@ -115,7 +116,7 @@
         after_mount_unit: symbios-dedyn-monitor.service
 
     - name: /etc/cron.d/host-ip
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/cron.d/host-ip
         create: yes
         mode: 0644
@@ -239,7 +240,7 @@
       when: ansible_facts['os_family'] == 'Debian'
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "dedyn"
         state_playbook: "base-services/dedyn.yml"

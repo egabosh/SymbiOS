@@ -46,6 +46,7 @@
 ---
 - name: Configure OpenVPN client tunnels
   hosts: localhost
+  gather_facts: false
   become: true
   vars:
     # Tunnel configs hold private keys - they live encrypted on the data
@@ -315,7 +316,7 @@
           {{ _openvpn_boot_starts | default('') }}fi
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "openvpn-client"
         state_playbook: "base-services/openvpn-client.yml"

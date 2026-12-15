@@ -63,6 +63,7 @@
 ---
 - name: navidrome
   hosts: all
+  gather_facts: false
   vars:
     service_name: navidrome
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -111,7 +112,7 @@
     # password on /rest/*. Users coming only via SSO have none until the
     # admin sets one with this script (mirrors s3-user.sh).
     - name: /symbios/services/navidrome/navidrome-passwd.sh (local/API password)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/navidrome-passwd.sh"
         create: yes
         mode: 0550
@@ -208,7 +209,7 @@
 
     - name: /symbios/base-services/traefik/providers/navidrome.yml Navidrome<->Traefik provider
       tags: [traefik-route]
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/navidrome.yml
         create: yes
         mode: 0444
@@ -252,10 +253,10 @@
         backup: yes
 
     - name: Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     - name: Write Authelia access_control for navidrome group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_policy: one_factor
         authelia_subjects:
@@ -264,19 +265,19 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Ensure navidrome is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart navidrome
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

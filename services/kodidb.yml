@@ -66,6 +66,7 @@
 ---
 - name: kodidb
   hosts: all
+  gather_facts: false
   vars:
     service_name: kodidb
     service_domain: "kodidb.{{ base_domain }}"
@@ -82,7 +83,7 @@
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml);
     # executable because it is also run standalone to fetch certificates
     - name: Deploy autoupdate script
-      include_tasks: ../shared-tasks/autoupdate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_name: kodidb-ssl
         autoupdate_mode: "0550"
@@ -181,7 +182,7 @@
           fi
 
     - name: /symbios/services/kodidb/ssl.cnf (use ssl in mariadb)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/kodidb/ssl.cnf
         create: yes
         mode: 0444
@@ -196,7 +197,7 @@
         backup: yes
 
     - name: /symbios/services/kodidb/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/kodidb/docker-compose.yml
         create: yes
         mode: 0440
@@ -258,7 +259,7 @@
 
     - name: /symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider
       tags: [traefik-route]
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/kodidb.yml
         create: yes
         mode: 0440
@@ -293,17 +294,17 @@
 
     # Create LDAP group for kodidb access control (forward-auth)
     - name: Create LDAP group for kodidb access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for kodidb group restriction
     - name: Write Authelia access_control for kodidb group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:kodidb"
 
     - name: "{{ data_root }}/backup.d/kodidb-docker.backup"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/kodidb-docker.backup"
         create: yes
         mode: 0550 
@@ -356,7 +357,7 @@
     # LAN and VPN/Tor-LAN (wg_lan, wg_tor) are RFC1918/ULA - the same private
     # range set the other host services use, never a public source.
     - name: Allow mysql/kodidb from LAN and Tor-LAN in the host firewall
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '3307'
         ufw_src: "{{ item }}"
@@ -368,19 +369,19 @@
 
     # Docker-based healthcheck (MariaDB has no HTTP endpoint)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
 
     - name: Ensure mariadb is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart mariadb
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 

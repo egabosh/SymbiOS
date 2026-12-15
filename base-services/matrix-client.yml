@@ -49,6 +49,7 @@
 
 - name: matrix-client
   hosts: all
+  gather_facts: false
   vars:
     matrix_client_dir: "{{ base_services_root }}/matrix-client"
     matrix_client_fifo: /usr/local/share/matrix-room-notify.fifo
@@ -348,7 +349,7 @@
       when: not matrix_client_active | bool
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "matrix-client"
         state_playbook: "base-services/matrix-client.yml"

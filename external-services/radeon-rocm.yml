@@ -12,6 +12,7 @@
 ---
 - name: Install and update AMD ROCm
   hosts: all
+  gather_facts: false
 
   vars:
     amdgpu_url: >-
@@ -21,6 +22,9 @@
          | regex_findall('href="(amdgpu-install_[\d.]+-[^"]+\.deb)"') 
          | first)
       }}
+    # Pinned checksum for the currently targeted installer package. The URL
+    # resolves "latest", so update this constant together with a version bump.
+    amdgpu_install_checksum: "sha256:1f41127e0efaf7578b28d285c6e5dbe15b091d404ed092efe238ac77f1e4df5b"
     ansible_remote_tmp: /opt/tmp/ansible_$$
 
   tasks:
@@ -32,7 +36,7 @@
       changed_when: false
 
     - name: tmp-dir for following model downlaods,...
-      file:
+      ansible.builtin.file:
         path: "/opt/tmp"
         state: directory
         owner: root
@@ -56,6 +60,7 @@
         dest: "/opt/amdgpu-install.deb"
         mode: "0644"
         force: yes
+        checksum: "{{ amdgpu_install_checksum }}"
       changed_when: false
 
     - name: Install/Update amdgpu-install package

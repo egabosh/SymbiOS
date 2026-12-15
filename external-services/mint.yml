@@ -16,14 +16,14 @@
   tasks:
 
     - name: Remove packages
-      apt:
+      ansible.builtin.apt:
         name: timeshift
         state: absent
         autoremove: yes
         purge: yes
 
     - name: Install Basic Packages
-      apt:
+      ansible.builtin.apt:
         name:
           # powersave
           - tlp
@@ -142,7 +142,7 @@
         is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
 
     - name: Install QXL components only if this is a KVM guest
-      apt:
+      ansible.builtin.apt:
         name:
           - xserver-xorg-video-qxl
           - spice-vdagent
@@ -152,7 +152,7 @@
       when: is_kvm_guest
 
     - name: Install KVM/libvirt if this is not a KVM guest
-      apt:
+      ansible.builtin.apt:
         name:
           - virtinst
           - virt-manager
@@ -160,7 +160,7 @@
       when: not is_kvm_guest
 
     - name: start qemu-guest-agent
-      service:
+      ansible.builtin.service:
         name: qemu-guest-agent
         state: started
         enabled: yes
@@ -181,9 +181,9 @@
             { name = libpipewire-module-pulse-tunnel
               args = {
                 tunnel.mode = source
-                pulse.server.address = "tcp:{{ ansible_default_ipv4.gateway }}:4656"
+                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
                 node.name = "Input-to-Host"
-                node.description = "tcp forward to {{ ansible_default_ipv4.gateway }}"
+                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
                 # pulse.latency = 200
                 # reconnect.interval.ms = 0
                 # stream.props = { }
@@ -193,9 +193,9 @@
             { name = libpipewire-module-pulse-tunnel
               args = {
                 tunnel.mode = sink
-                pulse.server.address = "tcp:{{ ansible_default_ipv4.gateway }}:4656"
+                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
                 node.name = "Output-to-Host"
-                node.description = "tcp forward to {{ ansible_default_ipv4.gateway }}"
+                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
                 # pulse.latency = 200
                 # reconnect.interval.ms = 0
                 # stream.props = { }
@@ -208,7 +208,7 @@
       when: is_kvm_guest
 
     - name: mint-config-update
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/systemd/system/mint-config-update.service
         create: yes
         mode: 0444
@@ -236,24 +236,29 @@
           WantedBy=multi-user.target
 
     - name: 'add mint-config-update to startup'
-      command: systemctl enable mint-config-update.service
+      ansible.builtin.command: systemctl enable mint-config-update.service
       args:
         creates: /etc/systemd/system/multi-user.target.wants/mint-config-update.service
 
     - name: remove dhcpcd because NetworkManager is doing the job
-      command: systemctl disable dhcpcd
+      ansible.builtin.command: systemctl disable dhcpcd
       args:
         removes: /etc/systemd/system/multi-user.target.wants/dhcpcd.service
 
     - name: enable Mint Autoupdate 
-      command: systemctl enable mintupdate-automation-upgrade.timer
+      ansible.builtin.command: systemctl enable mintupdate-automation-upgrade.timer
       args:
         creates: /etc/systemd/system/timers.target.wants/mintupdate-automation-upgrade.timer
 
     - name: enable Mint Autoupdate Cleanup
-      command: systemctl enable mintupdate-automation-autoremove.timer
+      ansible.builtin.command: systemctl enable mintupdate-automation-autoremove.timer
       args:
         creates: /etc/systemd/system/timers.target.wants/mintupdate-automation-autoremove.timer
+
+    - name: Check mint-config-update checksum sidecar
+      ansible.builtin.stat:
+        path: /usr/local/sbin/mint-config-update.sh.sha256
+      register: mint_config_update_checksum_stat
 
     - name: mint-config-update
       ansible.builtin.get_url:
@@ -264,6 +269,20 @@
         group: root
         force: yes
         backup: yes
+        checksum: "{{ ('sha256:' + ((lookup('file', '/usr/local/sbin/mint-config-update.sh.sha256') | trim).split() | first)) if mint_config_update_checksum_stat.stat.exists else omit }}"
+
+    - name: Write mint-config-update checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum /usr/local/sbin/mint-config-update.sh | awk '{print $1}' > /usr/local/sbin/mint-config-update.sh.sha256
+      args:
+        executable: /bin/bash
+        creates: /usr/local/sbin/mint-config-update.sh.sha256
+
+    - name: Check mint-config-update desktop checksum sidecar
+      ansible.builtin.stat:
+        path: /usr/share/applications/mint-config-update.desktop.sha256
+      register: mint_config_update_desktop_checksum_stat
 
     - name: mint-config-update startmenu
       ansible.builtin.get_url:
@@ -273,6 +292,15 @@
         owner: root
         group: root
         force: yes
+        checksum: "{{ ('sha256:' + ((lookup('file', '/usr/share/applications/mint-config-update.desktop.sha256') | trim).split() | first)) if mint_config_update_desktop_checksum_stat.stat.exists else omit }}"
+
+    - name: Write mint-config-update desktop checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum /usr/share/applications/mint-config-update.desktop | awk '{print $1}' > /usr/share/applications/mint-config-update.desktop.sha256
+      args:
+        executable: /bin/bash
+        creates: /usr/share/applications/mint-config-update.desktop.sha256
 
     - name: Allow Mint warpinator in firewall to tcp port 42000
       community.general.ufw:
@@ -287,7 +315,7 @@
         proto: udp
 
     - name: PipeWire Sample-Rate 44100 Hz
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/pipewire/pipewire.conf.d/99-sample-rate.conf
         owner: root
         group: root
@@ -300,12 +328,12 @@
         backup: yes
 
     - name: Check if /usr/local/etc/cryptstick.key exists
-      stat:
+      ansible.builtin.stat:
         path: /usr/local/etc/cryptstick.key
       register: cryptstick_key
 
     - name: Add entry to /etc/crypttab for CRYPTSTICK
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /etc/crypttab
         regexp: '^cryptstick '
         line: 'cryptstick LABEL=CRYPTSTICK /usr/local/etc/cryptstick.key luks,nofail'
@@ -315,7 +343,7 @@
       when: cryptstick_key.stat.exists
 
     - name: Add entry to /etc/fstab for decrypted USB stick
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /etc/fstab
         regexp: '^/dev/mapper/cryptstick'
         line: '/dev/mapper/cryptstick /home ext4 defaults,nofail 0 2'
@@ -325,7 +353,7 @@
       when: cryptstick_key.stat.exists
 
     - name: Create mountpoint for decrypted USB stick
-      file:
+      ansible.builtin.file:
         path: /media/cryptstick
         state: directory
         owner: root
@@ -334,7 +362,7 @@
       when: cryptstick_key.stat.exists
 
     - name: Systemd mount unit for cryptstick
-      copy:
+      ansible.builtin.copy:
         dest: /etc/systemd/system/media-cryptstick.mount
         content: |
           [Unit]
@@ -354,7 +382,7 @@
       when: cryptstick_key.stat.exists
 
     - name: Systemd-Service-Unit for lightdm restart
-      copy:
+      ansible.builtin.copy:
         dest: /etc/systemd/system/restart-lightdm-on-cryptstick.service
         content: |
           [Unit]

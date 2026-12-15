@@ -34,6 +34,7 @@
 ---
 - name: power
   hosts: all
+  gather_facts: false
 
   vars:
     power_config_dir: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/power"
@@ -303,7 +304,7 @@
       loop: "{{ power_enabled_instances }}"
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wol-suspend"
         state_playbook: "base-services/wol-suspend.yml"

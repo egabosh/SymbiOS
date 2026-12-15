@@ -342,6 +342,23 @@
 
     # WP-CLI for the instances: the static export plugin can be triggered
     # and diagnosed from the host (crawl and export of a site).
+    - name: Fetch WP-CLI checksum
+      ansible.builtin.get_url:
+        url: "{{ wp_cli_url }}.sha256"
+        dest: /symbios/services/wordpress/wp-cli.phar.sha256
+        mode: '0644'
+        owner: root
+        group: root
+        force: true
+      when: wp_cli_url | length > 0
+      changed_when: false
+
+    - name: Read WP-CLI checksum
+      ansible.builtin.slurp:
+        src: /symbios/services/wordpress/wp-cli.phar.sha256
+      register: wp_cli_checksum_file
+      when: wp_cli_url | length > 0
+
     - name: Fetch WP-CLI
       ansible.builtin.get_url:
         url: "{{ wp_cli_url }}"
@@ -349,6 +366,7 @@
         mode: '0755'
         owner: root
         group: root
+        checksum: "sha256:{{ (wp_cli_checksum_file.content | b64decode | trim).split()[0] }}"
       when: wp_cli_url | length > 0
 
     # Render the single compose stack (shared MariaDB + one container per instance)
@@ -643,7 +661,7 @@
 
     # Register playbook as installed in the state file
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
@@ -651,7 +669,7 @@
     # --remove-orphans drops containers whose instances were removed from the
     # config file; their data dirs are NOT touched).
     - name: Restart wordpress
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         compose_args: up -d --remove-orphans
 

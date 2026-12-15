@@ -38,6 +38,7 @@
 ---
 - name: Network Bridge Assignments
   hosts: localhost
+  gather_facts: false
   become: true
   tasks:
     - name: Ensure iproute2 is installed (bridge support via ip link)
@@ -92,7 +93,7 @@
         daemon_reload: true
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "network-bridges"
         state_playbook: "base-services/network-bridges.yml"

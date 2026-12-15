@@ -47,7 +47,7 @@
   gather_facts: no
   tasks:
     - name: Ensure .ssh directory exists
-      file:
+      ansible.builtin.file:
         path: /root/.ssh
         state: directory
         mode: "0700"
@@ -70,7 +70,7 @@
 
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "ssh-keys"
         state_playbook: "base-services/ssh-keys.yml"

@@ -46,6 +46,7 @@
 ---
 - name: Configure WireGuard client tunnels
   hosts: all
+  gather_facts: false
   vars:
     # Raw configs hold private keys - they live encrypted on the data volume
     # (0700) and only a sanitized runtime copy is bind-mounted into
@@ -305,7 +306,7 @@
           fi
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wireguard-client"
         state_playbook: "base-services/wireguard-client.yml"

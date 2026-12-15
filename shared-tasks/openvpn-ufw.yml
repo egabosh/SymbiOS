@@ -10,7 +10,7 @@
 # general shared-tasks/ufw-allow.yml (same directory).
 
 - name: Allow tunnel ports on the tunnel interface
-  include_tasks: ufw-allow.yml
+  ansible.builtin.include_tasks: ufw-allow.yml
   vars:
     ufw_port: "{{ ufw_rule.port | string }}"
     ufw_proto: "{{ ufw_rule.proto | default('tcp') }}"

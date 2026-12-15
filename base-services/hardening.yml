@@ -41,10 +41,11 @@
 ---
 - name: Basic Debian Linux Hardening
   hosts: all
+  gather_facts: false
   tasks:
 
     - name: check if we are in an container env by existing systemd
-      stat:
+      ansible.builtin.stat:
         path: /lib/systemd/systemd
       register: nocontainer
 
@@ -62,7 +63,7 @@
       when: nocontainer.stat.exists == true
 
     - name: SSHD hardening
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/ssh/sshd_config.d/hardening.conf
         mode: "0444"
         owner: root
@@ -98,7 +99,7 @@
       when: nocontainer.stat.exists == true
 
     - name: Disable external sftp-Subsystem
-      replace:
+      ansible.builtin.replace:
         path: /etc/ssh/sshd_config
         regexp: '(^Subsystem.*sftp.*)'
         replace: '#\1'
@@ -302,14 +303,14 @@
 
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "hardening"
         state_playbook: "base-services/hardening.yml"
   handlers:
 
     - name: Restart sshd
-      service:
+      ansible.builtin.service:
         name: ssh
         state: restarted
 

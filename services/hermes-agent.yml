@@ -70,6 +70,7 @@
 ---
 - name: hermes-agent
   hosts: all
+  gather_facts: false
   vars:
     service_name: hermes-agent
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -189,13 +190,13 @@
     # against the same Authelia, so an SSO user passes both gates without a
     # second password entry.
     - name: Traefik provider snippet for hermes-agent
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://symbios-hermes-agent:9119"
 
     - name: Ensure LDAP groups for OIDC login (hermes-agent-users / hermes-agent-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # Public PKCE client: the hermes dashboard is a browser SPA and holds no
     # secret. The redirect URI must match HERMES_DASHBOARD_PUBLIC_URL above.
@@ -203,7 +204,7 @@
     # 'id_token' claims policy copies name/preferred_username/groups into it,
     # which is what hermes reads for its session display name and org.
     - name: Write OIDC config in authelias configuration.yml for hermes-agent
-      include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Hermes Agent"
         oidc_public_client: true
@@ -212,7 +213,7 @@
           - "https://{{ service_domain }}/auth/callback"
 
     - name: Write Authelia access_control for hermes-agent group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:hermes-agent-users"
@@ -220,10 +221,10 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Ensure hermes-agent is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     # Local LLM provider from Settings -> AI. The script compares the resolved
     # values and only rewrites on drift, so a second run is a no-op; a real
@@ -243,12 +244,12 @@
       when: ai_server | default('', true) | length > 0
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart hermes-agent
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

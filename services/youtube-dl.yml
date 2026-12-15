@@ -62,6 +62,7 @@
 ---
 - name: youtube-dl
   hosts: all
+  gather_facts: false
   vars:
     service_name: youtube-dl
     # Finished downloads land directly in the shared video library
@@ -88,7 +89,7 @@
 
     # /symbios/services/youtube-dl/Dockerfile
     - name: /symbios/services/youtube-dl/Dockerfile
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/Dockerfile"
         create: yes
         mode: 0440
@@ -111,7 +112,7 @@
 
     # /symbios/services/youtube-dl/docker-compose.yml Container Configuration
     - name: /symbios/services/youtube-dl/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
         create: yes
         mode: 0440
@@ -160,7 +161,7 @@
       changed_when: false
 
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: youtube-dl
         # The container is a one-shot job that is never running idle, and its
@@ -174,7 +175,7 @@
         check_error: "Healthcheck failed for youtube-dl: compose config or download target directory missing"
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 

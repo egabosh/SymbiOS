@@ -49,22 +49,23 @@
 
 - name: Firewall with ufw
   hosts: all
+  gather_facts: false
   tasks:
 
     - name: Install Basic Packages
-      apt:
+      ansible.builtin.apt:
         name: 
           - ufw
         update_cache: no
         install_recommends: no
 
     - name: Allow all access to tcp port 33 (ssh)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '33'
 
     - name: Allow chromecats port 8010 from all IPv4/IPv6 private networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8010'
         ufw_src: "{{ item }}"
@@ -75,7 +76,7 @@
         - fc00::/7
 
     - name: Allow webui port 8080 from all IPv4/IPv6 private networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8080'
         ufw_src: "{{ item }}"
@@ -86,7 +87,7 @@
         - fc00::/7
 
     - name: Allow syslog port 514 from all IPv4/IPv6 private networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '514'
         ufw_src: "{{ item }}"
@@ -113,7 +114,7 @@
     # Default-bridge/build containers query the host DNS stub directly.
     # Only the Docker pools need access - keep the whole LAN out of it.
     - name: Allow DNS port 53 from the Docker networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '53'
         ufw_proto: "{{ item.1 }}"
@@ -121,7 +122,7 @@
       loop: "{{ ['10.42.0.0/16', 'fdab::/64'] | product(['tcp', 'udp']) | list }}"
 
     - name: Allow extra inbound ports for IPv6 port forwarding
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: "{{ item.port | string }}"
         ufw_proto: "{{ item.proto }}"
@@ -132,7 +133,7 @@
     # reachable via provider console - the web unlock API stays silent
     # behind the firewall (seen Oct 2026: curl hung, UFW BLOCK on :443).
     - name: Allow https from all clients
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '443'
 
@@ -143,7 +144,7 @@
 
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "firewall"
         state_playbook: "base-services/firewall.yml"

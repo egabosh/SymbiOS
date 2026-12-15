@@ -70,6 +70,7 @@
 ---
 - name: s3
   hosts: all
+  gather_facts: false
   vars:
     service_name: s3
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -103,7 +104,7 @@
 
     # /symbios/services/s3/docker-compose.yml Container Configuration
     - name: /symbios/services/s3/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
         create: yes
         mode: 0440
@@ -137,7 +138,7 @@
 
     # /symbios/services/s3/genpw.sh (generate Random PW for the initial user)
     - name: /symbios/services/s3/genpw.sh (generate Random PW for the initial user)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/genpw.sh"
         create: yes
         mode: 0550
@@ -186,7 +187,7 @@
 
     # /symbios/services/s3/s3-user.sh (add and delete restic users)
     - name: /symbios/services/s3/s3-user.sh (add and delete restic users)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/s3-user.sh"
         create: yes
         mode: 0550
@@ -284,7 +285,7 @@
     # No authelia@file here: restic clients cannot log in via a browser.
     # Authentication is the htpasswd list of the rest-server itself.
     - name: Traefik provider snippet for s3
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://{{ service_name }}:8000"
@@ -339,18 +340,18 @@
         group: root
 
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: s3
         check_desc: "Verifies that the s3 (restic rest-server) container is running. A missing container marks the check as failed."
 
     - name: Ensure s3 is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart s3
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml

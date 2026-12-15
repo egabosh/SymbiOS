@@ -51,6 +51,7 @@
 
 - name: docker
   hosts: all
+  gather_facts: true
   vars:
     # First /24 of this pool becomes docker0; its gateway is the first address.
     docker_bridge_pool: "10.42.0.0/16"
@@ -73,7 +74,7 @@
         group: docker
 
     - name: Hide docker user from login screen
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /var/lib/AccountsService/users/docker
         mode: "0444"
         owner: root
@@ -128,13 +129,13 @@
       ansible.builtin.set_fact:
         docker_distribution: "ubuntu"
         docker_release: "noble"
-      when: ansible_distribution == "Linux Mint"
+      when: ansible_facts['distribution'] == "Linux Mint"
 
     - name: Set Docker distro facts for non-Mint systems
       ansible.builtin.set_fact:
-        docker_distribution: "{{ ansible_distribution | lower }}"
-        docker_release: "{{ ansible_distribution_release }}"
-      when: ansible_distribution != "Linux Mint"
+        docker_distribution: "{{ ansible_facts['distribution'] | lower }}"
+        docker_release: "{{ ansible_facts['distribution_release'] }}"
+      when: ansible_facts['distribution'] != "Linux Mint"
 
     - name: Ensure keyrings directory exists
       ansible.builtin.file:
@@ -149,6 +150,7 @@
         url: "https://download.docker.com/linux/ubuntu/gpg"
         dest: /tmp/docker.asc
         mode: "0644"
+        checksum: "sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
       changed_when: false
 
     - name: Dearmor Docker GPG key
@@ -180,7 +182,7 @@
       changed_when: false
 
     - name: Remove packages for docker from default repo if installed
-      apt:
+      ansible.builtin.apt:
         name:
           - docker.io
           - docker-compose
@@ -196,7 +198,7 @@
       register: data_dir_stat
 
     - name: Packages for docker
-      apt:
+      ansible.builtin.apt:
         name:
           - docker-ce
           - docker-ce-cli
@@ -304,7 +306,7 @@
 
 
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
         create: yes
         mode: 0550
@@ -341,7 +343,7 @@
         validate: /bin/bash -n %s
 
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw shebang"
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
         insertbefore: BOF
         line: "#!/bin/bash -e"
@@ -354,7 +356,7 @@
         creates: "{{ base_services_root }}/_defaults/mariadb/envroot.db"
 
     - name: mariadb env defaults
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/mariadb.env"
         mode: "0444"
         owner: root
@@ -376,7 +378,7 @@
         backup: yes
 
     - name: mariadb server config defaults
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/99-server.cnf"
         mode: "0444"
         owner: root
@@ -403,19 +405,19 @@
 
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "docker"
         state_playbook: "base-services/docker.yml"
   handlers:
 
     - name: Restart docker
-      service:
+      ansible.builtin.service:
         name: docker
         state: restarted
 
     - name: Restart systemd-resolved
-      service:
+      ansible.builtin.service:
         name: systemd-resolved
         state: restarted
 

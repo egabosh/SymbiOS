@@ -35,7 +35,7 @@
     # Its uci setting (login_check_for_upgrades) is already part of
     # openwrt_basics.yml, so nothing is lost by removing the file.
     - name: remove the legacy autoupdate script
-      raw: |
+      ansible.builtin.raw: |
         if [ -f /etc/scripts/autoupdate.sh ]
         then
           rm -f /etc/scripts/autoupdate.sh
@@ -47,7 +47,7 @@
       changed_when: "legacy_autoupdate_result.stdout | trim == 'changed'"
 
     - name: write the daily package-upgrade script
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /tmp/package-upgrade.sh.new
         #!/bin/sh
@@ -110,7 +110,7 @@
       changed_when: "package_upgrade_script_result.stdout | trim == 'changed'"
 
     - name: install the cron job
-      raw: |
+      ansible.builtin.raw: |
         cronjob="{{ autoupdate_cron }}   /etc/scripts/package-upgrade.sh"
         if grep -Fq "$cronjob" /etc/crontabs/root 2>/dev/null
         then
@@ -123,14 +123,14 @@
       changed_when: "package_upgrade_cron_result.stdout | trim == 'changed'"
 
     - name: restart cron to pick up the new job
-      raw: /etc/init.d/cron restart
+      ansible.builtin.raw: /etc/init.d/cron restart
       changed_when: false
       when: package_upgrade_cron_result.changed
 
     # Prove the job can run: the script must be executable and the crontab
     # must carry the line, otherwise the daily run silently never happens.
     - name: verify script and cron entry
-      raw: |
+      ansible.builtin.raw: |
         [ -x /etc/scripts/package-upgrade.sh ] || { echo "package-upgrade.sh missing or not executable"; exit 1; }
         grep -Fq "{{ autoupdate_cron }}   /etc/scripts/package-upgrade.sh" /etc/crontabs/root || { echo "cron entry missing"; exit 1; }
         echo ok

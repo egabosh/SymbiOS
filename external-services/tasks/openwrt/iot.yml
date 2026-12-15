@@ -20,7 +20,7 @@
   # (the master) may advertise a v6 default route, slaves must not.
   pre_tasks:
     - name: detect the resolver role
-      raw: |
+      ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
           echo resolver
@@ -220,7 +220,7 @@
   tasks:
 
     - name: use local upstream dns
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.iot
         nameserver {{ iot_upstream_dns }}
         EOF
@@ -230,7 +230,7 @@
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
         desired={{ item.value | quote }}
@@ -254,7 +254,7 @@
 
 
     - name: write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh
-      raw: |
+      ansible.builtin.raw: |
         /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh iot
         cronjob="1 4 * * *   /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh iot"
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
@@ -263,7 +263,7 @@
     - name: apply changes
       block:
         - name: commit and reload network and firewall
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
@@ -274,7 +274,7 @@
         # point restarting it is what answered DHCP for the whole shared L2
         # bridge (own IP handed out as gateway/DNS).
         - name: restart the local resolver on change
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq restart"
             - "/etc/init.d/odhcpd restart"

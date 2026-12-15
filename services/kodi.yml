@@ -250,6 +250,7 @@
 
 - name: kodi
   hosts: all
+  gather_facts: true
   vars:
     service_name: kodi
     service_domain: "kodi.{{ base_domain }}"
@@ -1096,14 +1097,14 @@
         mode: '0750'
       when:
         - kodi_roms_needs_local
-        - kodi_roms_mount not in ansible_mounts | map(attribute='mount') | list
+        - kodi_roms_mount not in ansible_facts.mounts | map(attribute='mount') | list
 
     - name: Grant kodi read access to the ROM share mount point
       ansible.builtin.shell: setfacl -m u:kodi:rx "{{ kodi_roms_mount }}"
       changed_when: false
       when:
         - kodi_roms_needs_local
-        - kodi_roms_mount not in ansible_mounts | map(attribute='mount') | list
+        - kodi_roms_mount not in ansible_facts.mounts | map(attribute='mount') | list
 
     # The share is reached through the public dual-stack name. sshfs aborts when
     # the first resolved address family answers with a reset instead of trying
@@ -1253,6 +1254,19 @@
         - kodi_game_sources is not string
         - kodi_game_sources | length > 0
 
+    - name: Check system artwork checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ kodi_roms_art_dir }}/{{ item | basename }}.png.sha256"
+      loop: "{{ kodi_game_sources }}"
+      loop_control:
+        label: "{{ item | basename }}"
+      register: kodi_roms_art_checksum_stats
+      when:
+        - kodi_roms_configured
+        - kodi_game_sources is not string
+        - kodi_game_sources | length > 0
+        - (item | basename | lower) in kodi_roms_art_files
+
     - name: Download the artwork of the systems that are present
       ansible.builtin.get_url:
         url: "{{ kodi_roms_art_source }}/{{ kodi_roms_art_files[item | basename | lower] | urlencode }}"
@@ -1261,11 +1275,28 @@
         group: kodi
         mode: '0644'
         timeout: 30
+        checksum: "{{ ('sha256:' + ((lookup('file', kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') | trim).split() | first)) if (kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') is file else omit }}"
       loop: "{{ kodi_game_sources }}"
       loop_control:
         label: "{{ item | basename }}"
       register: kodi_roms_art_download
       failed_when: false
+      when:
+        - kodi_roms_configured
+        - kodi_game_sources is not string
+        - kodi_game_sources | length > 0
+        - (item | basename | lower) in kodi_roms_art_files
+
+    - name: Write system artwork checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ kodi_roms_art_dir }}/{{ item | basename }}.png" | awk '{print $1}' > "{{ kodi_roms_art_dir }}/{{ item | basename }}.png.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ kodi_roms_art_dir }}/{{ item | basename }}.png.sha256"
+      loop: "{{ kodi_game_sources }}"
+      loop_control:
+        label: "{{ item | basename }}"
       when:
         - kodi_roms_configured
         - kodi_game_sources is not string
@@ -2020,7 +2051,7 @@
       loop: "{{ kodi_jellyfin_media_mounts_retired }}"
       loop_control:
         label: "{{ item.name }}"
-      when: item.local in ansible_mounts | map(attribute='mount') | list
+      when: item.local in ansible_facts.mounts | map(attribute='mount') | list
 
     - name: Remove retired Jellyfin media mount units
       ansible.builtin.file:
@@ -2380,7 +2411,7 @@
     # Kodi Remote (JSON-RPC web server) on 8081: direct access LAN-only, the
     # global route runs through Authelia/Traefik below.
     - name: Allow Kodi remote port 8081 from all IPv4/IPv6 private networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '8081'
         ufw_src: "{{ item }}"
@@ -2393,7 +2424,7 @@
     # JSON-RPC WebSocket on 9090 (the TCP API port): Home Assistant subscribes
     # to player events over it; without it, media state changes never reach HA.
     - name: Allow Kodi websocket port 9090 from all IPv4/IPv6 private networks
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '9090'
         ufw_src: "{{ item }}"
@@ -2408,18 +2439,18 @@
     # this host cannot resolve host.containers.internal). Traefik watches the
     # providers directory, so no reload is required.
     - name: /symbios/base-services/traefik/providers/kodi.yml Routing Configuration
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://{{ traefik_network_gateway }}:8081"
 
     # Create LDAP group for kodi access control (forward-auth)
     - name: Create LDAP group for kodi access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     # Write Authelia access_control for the kodi group restriction
     - name: Write Authelia access_control for kodi group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:kodi"
@@ -2478,10 +2509,10 @@
 
     # Register playbook as installed in the state file
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     # Restart Authelia when the access_control block changes
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

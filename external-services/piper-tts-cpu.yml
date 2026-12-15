@@ -12,12 +12,15 @@
 ---
 - name: TTS OpenAI Proxy – Piper Ramona (CPU)
   hosts: all
+  gather_facts: false
   become: yes
   vars:
     tts_home: /opt/tts
     tts_venv: "{{ tts_home }}/venv"
     tts_port: 8083
     ansible_remote_tmp: /opt/tmp/ansible_$$
+    tts_ramona_onnx_sha256: "sha256:a1068592532aad8c49bf3d1a01b8749c11d7dba726689ee28ad64e7b627ae4c5"
+    tts_ramona_json_sha256: "sha256:64906ab7a050ac685fa3dcea044baa798f67ed77be164f9c668a69298c6487d2"
 
   environment:
     TMPDIR: /opt/tmp 
@@ -25,7 +28,7 @@
 
   tasks:
     - name: System packages
-      apt:
+      ansible.builtin.apt:
         name:
           - python3
           - python3-venv
@@ -34,7 +37,7 @@
         state: present
 
     - name: TTS directories
-      file:
+      ansible.builtin.file:
         path: "{{ item }}"
         state: directory
         owner: root
@@ -44,12 +47,12 @@
         - "{{ tts_home }}/voices"
 
     - name: Virtual env
-      command:
+      ansible.builtin.command:
         cmd: "python3 -m venv {{ tts_venv }}"
         creates: "{{ tts_venv }}/bin/python"
 
     - name: Piper-TTS installieren
-      pip:
+      ansible.builtin.pip:
         name:
           - piper-tts
           - scipy
@@ -59,21 +62,23 @@
       notify: restart tts-proxy
 
     - name: Ramona voice (ONNX)
-      get_url:
+      ansible.builtin.get_url:
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx"
+        checksum: "{{ tts_ramona_onnx_sha256 }}"
         force: no
       notify: restart tts-proxy
 
     - name: Ramona voice (Config)
-      get_url:
+      ansible.builtin.get_url:
         url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/ramona/low/de_DE-ramona-low.onnx.json?download=true"
         dest: "{{ tts_home }}/voices/de_DE-ramona-low.onnx.json"
+        checksum: "{{ tts_ramona_json_sha256 }}"
         force: no
       notify: restart tts-proxy
 
     - name: Proxy script
-      copy:
+      ansible.builtin.copy:
         dest: "{{ tts_home }}/tts_openai_proxy.py"
         owner: root
         group: root
@@ -165,7 +170,7 @@
       notify: restart tts-proxy
 
     - name: systemd service
-      copy:
+      ansible.builtin.copy:
         dest: /etc/systemd/system/tts-proxy.service
         content: |
           [Unit]
@@ -190,21 +195,21 @@
 
 
     - name: Enable & start service
-      systemd:
+      ansible.builtin.systemd:
         name: tts-proxy
         enabled: yes
         state: started
         daemon_reload: yes
 
     - name: UFW allow TTS port
-      ufw:
+      community.general.ufw:
         rule: allow
         port: "{{ tts_port }}"
         proto: tcp
 
   handlers:
     - name: restart tts-proxy
-      systemd:
+      ansible.builtin.systemd:
         name: tts-proxy
         state: restarted
         daemon_reload: yes

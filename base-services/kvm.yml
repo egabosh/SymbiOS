@@ -45,6 +45,7 @@
 
 - name: KVM/libvirt Virtualization Setup
   hosts: all
+  gather_facts: false
   tasks:
 
     # Only run on hosts with systemd (not in containers)
@@ -336,7 +337,7 @@
 
     # Register playbook as installed
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "kvm"
         state_playbook: "base-services/kvm.yml"

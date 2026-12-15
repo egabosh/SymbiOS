@@ -108,26 +108,26 @@
   tasks:
 
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: stop asterisk
-      raw: |
+      ansible.builtin.raw: |
         /etc/init.d/asterisk stop
       changed_when: false
 
     - name: write /etc/asterisk/asterisk.conf
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /srv/asterisk
         if ! [ -e /srv/asterisk/cache ]
         then
@@ -180,7 +180,7 @@
       changed_when: false
 
     - name: write /etc/asterisk/extensions.conf
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/asterisk/extensions.conf
         [general]
         static=yes
@@ -271,7 +271,7 @@
       changed_when: false
 
     - name: get IPs of sip server
-      raw: |
+      ansible.builtin.raw: |
         if host "{{ sip_server_hostname }}" >/etc/sip_server_ips.tmp
         then
           cat /etc/sip_server_ips.tmp | awk '/has address/ {print $4} /has IPv6 address/ {print $5}' >/etc/sip_server_ips
@@ -282,7 +282,7 @@
       changed_when: false
 
     - name: write /etc/asterisk/pjsip.conf
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/asterisk
 
         #cat << 'EOF' > /etc/asterisk/pjsip.conf
@@ -426,7 +426,7 @@
       no_log: true
 
     - name: write /etc/asterisk/voicemail.conf
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/asterisk
         cat << 'EOF' > /etc/asterisk/voicemail.conf
         [general]
@@ -464,7 +464,7 @@
     - name: Set UCI values (shell-safe)
       ansible.builtin.include_tasks: uci-set.yml
     - name: add sip server IPs
-      raw: |
+      ansible.builtin.raw: |
         for ip in $(cat /etc/sip_server_ips)
         do
           if uci show "firewall.rule_{{ sip_provider_name }}_sip_incoming.src_ip" | grep -q "$ip"
@@ -479,7 +479,7 @@
       changed_when: "not 'unchanged' in uci_set_result_ips.stdout"
 
     - name: restart asterisk on new ip
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/hotplug.d/iface/99-asterisk
         [ "$INTERFACE" = "wan" ] && [ "$ACTION" = "ifup" ] && /etc/init.d/asterisk restart
         EOF
@@ -487,7 +487,7 @@
       changed_when: false
 
     - name: start and enable asterisk
-      raw: |
+      ansible.builtin.raw: |
         /etc/init.d/asterisk start
         /etc/init.d/asterisk enable
       changed_when: false
@@ -495,7 +495,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/firewall reload"

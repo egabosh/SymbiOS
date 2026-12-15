@@ -68,7 +68,7 @@
     - name: apply changes
       block:
         - name: commit and reload network
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
@@ -81,7 +81,7 @@
         # asynchronously after a network reload. Give procd time to settle,
         # then stop again so the first pass already leaves no resolver behind.
         - name: stop and disable dnsmasq and odhcpd
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq stop"
             - "/etc/init.d/dnsmasq disable"

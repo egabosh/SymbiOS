@@ -86,6 +86,7 @@
 ---
 - name: crowdsec
   hosts: all
+  gather_facts: false
 
   vars:
     service_name: crowdsec

@@ -52,9 +52,10 @@
 ---
 - name: Checks
   hosts: all
+  gather_facts: false
   tasks:
     - name: Install Packages
-      apt:
+      ansible.builtin.apt:
         name:
           - smartmontools
           - mdadm
@@ -78,7 +79,7 @@
         mode: '0700'
 
     - name: "{{ data_root }}/runchecks.d/services"
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: "{{ data_root }}/runchecks.d/services"
         create: yes
         insertbefore: EOF
@@ -174,7 +175,7 @@
         enabled: false
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "runchecks"
         state_playbook: "base-services/runchecks.yml"
@@ -185,6 +186,6 @@
       notify: Restart runchecks
 
     - name: Restart runchecks
-      service:
+      ansible.builtin.service:
         name: runchecks
         state: restarted

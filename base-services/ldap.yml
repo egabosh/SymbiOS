@@ -46,6 +46,7 @@
 ---
 - name: ldap
   hosts: all
+  gather_facts: false
 
   vars:
     service_name: "ldap"
@@ -54,7 +55,7 @@
   tasks:
 
     - name: Install ldap tools
-      apt:
+      ansible.builtin.apt:
         name:
           - ldap-utils
           - ldapscripts
@@ -90,12 +91,12 @@
 
 
     - name: Check if slapd.conf.ldif exists
-      stat:
+      ansible.builtin.stat:
         path: "{{ docker_path }}/ldap-config/slapd.conf.ldif.done"
       register: slapd_conf_status
 
     - name: Check if env.openldap exists
-      stat:
+      ansible.builtin.stat:
         path: "{{ docker_path }}/env.openldap"
       register: env_openldap_status
 
@@ -121,18 +122,18 @@
 
         # Generate random password for LDAP admin user
         - name: Generate a secure password using pwgen
-          command: pwgen -s 32 1
+          ansible.builtin.command: pwgen -s 32 1
           register: ldap_password
           no_log: true
 
         # Generate random password for LDAP read-only user
         - name: Generate a secure password using pwgen readuser
-          command: pwgen -s 32 1
+          ansible.builtin.command: pwgen -s 32 1
           register: readuser_password
           no_log: true
 
         - name: Save plaintext password to env.ldap file
-          copy:
+          ansible.builtin.copy:
             content: |
               LDAP_ADMIN_PASSWORD={{ ldap_password.stdout }}
               LDAP_READUSER_PASSWORD={{ readuser_password.stdout }}
@@ -144,28 +145,28 @@
 
         # Generate SSHA hash of admin password for LDIF
         - name: Generate SSHA password hash using Python
-          shell: echo "{{ ldap_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
+          ansible.builtin.shell: echo "{{ ldap_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
           register: ssha_hash
           no_log: true
 
         - name: Set ldap_password_hash variable
-          set_fact:
+          ansible.builtin.set_fact:
             ldap_password_hash: "{{ ssha_hash.stdout }}"
           no_log: true
  
         # Generate SSHA hash of readuser password for LDIF
         - name: Generate SSHA password hash using Python readuser
-          shell: echo "{{ readuser_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
+          ansible.builtin.shell: echo "{{ readuser_password.stdout }}" | python3 -c "import hashlib,base64,os,sys; salt=os.urandom(8); pw=sys.stdin.read().strip(); print('{SSHA}'+base64.b64encode(hashlib.sha1(pw.encode()+salt).digest()+salt).decode())"
           register: ssha_hash_readuser
           no_log: true
 
         - name: Set ldap_password_hash variable readuser
-          set_fact:
+          ansible.builtin.set_fact:
             ldap_password_readuser_hash: "{{ ssha_hash_readuser.stdout }}"
           no_log: true
 
         - name: "{{ docker_path }}/ldap-config/base.ldif"
-          blockinfile:
+          ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/base.ldif"
             mode: "0440"
             owner: 10001
@@ -239,7 +240,7 @@
         # hanging fresh installs in "Wait for LDAP to be ready" until the
         # retry budget ran out.)
         - name: "{{ docker_path }}/ldap-config/slapd.conf"
-          blockinfile:
+          ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/slapd.conf"
             mode: "0440"
             owner: 10001
@@ -299,7 +300,7 @@
         # bootstrap above (the LDIF twin openssh-lpk.ldif stays for live
         # schema adds on existing installs).
         - name: "{{ docker_path }}/ldap-config/openssh-lpk.schema"
-          blockinfile:
+          ansible.builtin.blockinfile:
             path: "{{ docker_path }}/ldap-config/openssh-lpk.schema"
             mode: "0440"
             owner: 10001
@@ -324,7 +325,7 @@
           failed_when: false
 
     - name: "{{ docker_path }}/ldap-config/openssh-lpk.ldif"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/ldap-config/openssh-lpk.ldif"
         mode: "0440"
         owner: 10001
@@ -344,7 +345,7 @@
         backup: yes
 
     - name: "{{ docker_path }}/docker-entrypoint.sh"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/Dockerfile"
         mode: "0440"
         owner: root
@@ -376,7 +377,7 @@
       - Restart ldap
 
     - name: "{{ docker_path }}/docker-entrypoint.sh"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-entrypoint.sh"
         mode: "0555"
         owner: root
@@ -427,7 +428,7 @@
       - Restart ldap
 
     - name: "{{ docker_path }}/docker-entrypoint.sh shebang"
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: "{{ docker_path }}/docker-entrypoint.sh"
         insertbefore: BOF
         line: "#!/bin/bash"
@@ -435,7 +436,7 @@
       - Restart ldap
 
     - name: "{{ docker_path }}/docker-compose.yml Container Configuration"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
         create: yes
         mode: 0440
@@ -476,7 +477,7 @@
 
     # Extract LDAP readuser password from env.openldap for nslcd config
     - name: Get LDAP readuser password from file
-      shell: "grep ^LDAP_READUSER_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^LDAP_READUSER_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
       register: ldap_readuser_password
       changed_when: false
       no_log: true
@@ -512,7 +513,7 @@
       no_log: true
 
     - name: /etc/ldapscripts/ldapscripts.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/ldapscripts/ldapscripts.conf
         create: yes
         mode: 0644
@@ -525,7 +526,7 @@
 
     # Extract LDAP admin password from env.openldap for ldapscripts
     - name: Get LDAP admin password from file
-      shell: "grep ^LDAP_ADMIN_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
+      ansible.builtin.shell: "grep ^LDAP_ADMIN_PASSWORD= {{ docker_path }}/env.openldap | cut -d= -f2-"
       register: ldap_admin_password
       changed_when: false
       no_log: true
@@ -543,7 +544,7 @@
       no_log: true
 
     - name: Create LDAP configuration file
-      copy:
+      ansible.builtin.copy:
         dest: /etc/ldap/ldap.conf
         owner: root
         group: root
@@ -831,7 +832,7 @@
         validate: /bin/bash -n %s
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "ldap"
         state_playbook: "base-services/ldap.yml"

@@ -120,6 +120,7 @@
 
 - name: Deploy OpenWrt KVM virtual machine
   hosts: all
+  gather_facts: false
 
   vars:
     service_name: openwrt-vm
@@ -316,6 +317,31 @@
       register: qcow2_image
       when: kvm_capable | bool
 
+    - name: Download OpenWrt image checksum
+      ansible.builtin.get_url:
+        url: "{{ openwrt_image_url | regex_replace('/[^/]+$', '/sha256sums') }}"
+        dest: "{{ service_root }}/iso/openwrt-sha256sums"
+        mode: "0640"
+        owner: root
+        group: kvm
+        force: true
+      when:
+        - kvm_capable | bool
+        - not qcow2_image.stat.exists | default(false) | bool
+      changed_when: false
+
+    - name: Read OpenWrt image checksum
+      ansible.builtin.shell: |
+        set -euo pipefail
+        awk -v name="{{ openwrt_image_filename }}" '$2 == "*"name || $2 == name {print $1; exit}' "{{ service_root }}/iso/openwrt-sha256sums"
+      args:
+        executable: /bin/bash
+      register: openwrt_image_checksum
+      changed_when: false
+      when:
+        - kvm_capable | bool
+        - not qcow2_image.stat.exists | default(false) | bool
+
     - name: Download OpenWrt firmware image
       ansible.builtin.get_url:
         url: "{{ openwrt_image_url }}"
@@ -323,6 +349,7 @@
         mode: "0640"
         owner: root
         group: kvm
+        checksum: "sha256:{{ openwrt_image_checksum.stdout | trim }}"
       when:
         - kvm_capable | bool
         - not qcow2_image.stat.exists | default(false) | bool
@@ -1016,10 +1043,10 @@
     # ── Traefik integration ──────────────────────────────────────────────
     # Traefik file-provider route for LuCI (Authelia-protected)
     - name: Create LDAP group for openwrt-vm access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     - name: Write Authelia access_control for openwrt-vm group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:openwrt-vm"
@@ -1220,9 +1247,9 @@
 
     # ── Register playbook ────────────────────────────────────────────────
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       when: kvm_capable | bool
 
   handlers:
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

@@ -18,7 +18,7 @@
 
   tasks:
     - name: install watchdog script and cronjob on the Tor VPN server
-      raw: |
+      ansible.builtin.raw: |
         if ! uci get openvpn.torvpn.port 2>/dev/null | grep -qx '1194'
         then
           echo "skip: no local OpenVPN Tor server on port 1194"

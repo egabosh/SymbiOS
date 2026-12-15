@@ -304,7 +304,7 @@
     # the "static-web" LDAP group is the access list and Authelia checks it while
     # handling the forward-auth request.
     - name: Create LDAP group for static-web access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
 
     - name: Write Authelia access_control for static-web group restriction
       ansible.builtin.blockinfile:
@@ -347,19 +347,19 @@
         _static_web_hc_stale: "{{ static_web_hc_existing.files | map(attribute='path') | difference(_static_web_hc_current) | list }}"
 
     - name: Ensure static-web is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart static-web
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
       vars:
         # --remove-orphans: the container of a removed instance would
         # otherwise keep running.
         compose_args: up -d --force-recreate --remove-orphans
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml

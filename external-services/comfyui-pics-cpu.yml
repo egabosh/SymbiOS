@@ -12,6 +12,7 @@
 ---
 - name: Install ComfyUI (CPU) on ai.lan
   hosts: all
+  gather_facts: false
 
   vars:
     comfyui_user: llama
@@ -113,11 +114,25 @@
         state: directory
         mode: "0755"
 
+    - name: Check for SD 1.5 model checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
+      register: comfyui_sd15_checksum_stat
+
     - name: downlaod SD 1.5 model
       ansible.builtin.get_url:
         url: https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned.safetensors
         dest: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors"
         timeout: 120
+        checksum: "{{ ('sha256:' + ((lookup('file', comfyui_dir + '/models/checkpoints/sd15.safetensors.sha256') | trim).split() | first)) if comfyui_sd15_checksum_stat.stat.exists else omit }}"
+
+    - name: Write SD 1.5 model checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors" | awk '{print $1}' > "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
 
     - name: Deploy ComfyUI systemd service
       ansible.builtin.copy:

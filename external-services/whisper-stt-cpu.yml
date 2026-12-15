@@ -12,6 +12,7 @@
 ---
 - name: Whisper TTS
   hosts: all
+  gather_facts: false
 
   vars:
     whisper_user: "llama"
@@ -63,6 +64,11 @@
         path: "{{ whisper_dir }}/models/{{ whisper_model }}"
       register: whisper_model_stat
 
+    - name: Check for Whisper model checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
+      register: whisper_model_checksum_stat
+
     - name: Download Whisper model (if not present)
       ansible.builtin.get_url:
         url: "{{ whisper_model_url }}"
@@ -70,7 +76,17 @@
         mode: "0644"
         timeout: 3600
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', whisper_dir + '/models/' + whisper_model + '.sha256') | trim).split() | first)) if whisper_model_checksum_stat.stat.exists else omit }}"
       when: not whisper_model_stat.stat.exists
+
+    - name: Write Whisper model checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ whisper_dir }}/models/{{ whisper_model }}" | awk '{print $1}' > "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
+      when: whisper_model_stat.stat.exists or (not whisper_model_checksum_stat.stat.exists)
 
     - name: Deploy systemd service file
       ansible.builtin.copy:

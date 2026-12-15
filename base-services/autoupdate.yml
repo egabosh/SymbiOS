@@ -37,6 +37,7 @@
 ---
 - name: Autoupdate
   hosts: all
+  gather_facts: false
   tasks:
 
     - name: Create updates dir /usr/local/sbin/autoupdate.d
@@ -59,7 +60,7 @@
     # calls symbios-maintenance.sh, which runs backup.sh before this dispatcher.
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "autoupdate"
         state_playbook: "base-services/autoupdate.yml"

@@ -84,6 +84,7 @@
 ---
 - name: samba
   hosts: all
+  gather_facts: false
   vars:
     service_name: samba
     # Shared media root exported read-write to every media group member.
@@ -157,7 +158,7 @@
     # re-asserts it idempotently so the playbook also works on hosts where
     # the media layout was created manually.
     - name: Create LDAP group {{ samba_share_ldap_group }} for Samba access control
-      include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
       vars:
         service_name: samba
         ldap_group_name: "{{ samba_share_ldap_group }}"
@@ -167,7 +168,7 @@
     # (UFW rules are single-source); fc00::/7 covers IPv6 ULA clients, so
     # both stacks stay covered by the same list as smb.conf hosts allow.
     - name: Allow Samba port 445 from local networks only
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '445'
         ufw_src: "{{ item }}"
@@ -187,7 +188,7 @@
         state: directory
 
     - name: /symbios/services/samba/Dockerfile
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/samba/Dockerfile
         mode: "0440"
         owner: root
@@ -221,7 +222,7 @@
     # nslcd.conf stays plaintext because nslcd cannot read the age identity.
     # It is a root-only derived artifact of the store value resolved above.
     - name: /symbios/services/samba/nslcd.conf (LDAP user/group resolution)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/samba/nslcd.conf
         mode: "0600"
         owner: root
@@ -250,7 +251,7 @@
     # LDAP first (real uidNumber for file ownership), winbind as fallback so
     # smbd can resolve accounts it authenticates through.
     - name: /symbios/services/samba/nsswitch.conf (files + LDAP + winbind)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/samba/nsswitch.conf
         mode: "0444"
         owner: root
@@ -270,7 +271,7 @@
     # no separate validation step is needed. hosts allow/deny mirrors the
     # UFW rules: only private (local) networks may connect, both stacks.
     - name: /symbios/services/samba/smb.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/samba/smb.conf
         mode: "0500"
         owner: root
@@ -313,7 +314,7 @@
       - Restart samba
 
     - name: /symbios/services/samba/docker-entrypoint.sh
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/samba/docker-entrypoint.sh
         mode: "0555"
         owner: root
@@ -352,7 +353,7 @@
       - Restart samba
 
     - name: /symbios/services/samba/docker-entrypoint.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/samba/docker-entrypoint.sh
         insertbefore: BOF
         line: "#!/bin/bash"
@@ -369,7 +370,7 @@
       - Restart samba
 
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         service_name: samba
 
@@ -380,7 +381,7 @@
       changed_when: false
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 

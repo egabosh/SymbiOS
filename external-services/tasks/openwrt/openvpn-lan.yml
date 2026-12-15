@@ -95,21 +95,21 @@
 
   tasks:
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: hotplug skript if br-lan is restarted
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' >/etc/hotplug.d/iface/99-openvpn-br-lan
         [ "$ACTION" = "ifup" -a "$INTERFACE" = "br-lan" ] && {
           #echo 1 >/proc/sys/net/ipv6/conf/br-lan/disable_ipv6
@@ -120,7 +120,7 @@
       changed_when: false
 
     - name: /etc/openvpn/lan-dev2bridge.sh
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/openvpn/lan-dev2bridge.sh
         #!/bin/bash
         
@@ -145,7 +145,7 @@
       changed_when: false
 
     - name: create script for easy-rsa pki and cronjob
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/openvpn-lan-easyrsa.sh
         #!/bin/bash
@@ -353,7 +353,7 @@
       changed_when: false
 
     - name: create script for add tap in bridge if not in
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/openvpn-lan-tap-in-bridge.sh
         #!/bin/bash
 
@@ -399,7 +399,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             # restart only the managed instance, a full restart drops the

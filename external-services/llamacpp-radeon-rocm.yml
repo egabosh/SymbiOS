@@ -17,6 +17,7 @@
 ---
 - name: Setup & Update llama.cpp ROCm Server with model
   hosts: all
+  gather_facts: false
 
   environment:
     TMPDIR: /opt/tmp
@@ -183,7 +184,7 @@
         chdir: "{{ llama_dir }}"
       environment:
         HIP_PATH: "{{ rocm_path }}"
-        PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:{{ ansible_env.PATH | default('/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', true) }}"
+        PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
       register: build_result
       changed_when: build_result.rc == 0
       when: (not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)
@@ -194,6 +195,11 @@
         path: "{{ models_dir }}/{{ model_file }}"
       register: model_stat
 
+    - name: Check for GGUF model shard 1 checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file }}.sha256"
+      register: model_stat_checksum
+
     - name: Download GGUF model shard 1 (if not present)
       ansible.builtin.get_url:
         url: "{{ model_url }}"
@@ -201,12 +207,27 @@
         mode: "0644"
         timeout: 7200
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_stat_checksum.stat.exists else omit }}"
       when: not model_stat.stat.exists
+
+    - name: Write GGUF model shard 1 checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ models_dir }}/{{ model_file }}.sha256"
 
     - name: Check for existing GGUF model (shard 2, PLE)
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file_2 }}"
       register: model_stat_2
+      when: model_file_2 | default('') | length > 0
+
+    - name: Check for GGUF model shard 2 checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+      register: model_stat_2_checksum
       when: model_file_2 | default('') | length > 0
 
     - name: Download GGUF model shard 2 (if not present)
@@ -216,14 +237,29 @@
         mode: "0644"
         timeout: 7200
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file_2 + '.sha256') | trim).split() | first)) if (model_stat_2_checksum.stat.exists | default(false)) else omit }}"
       when:
         - model_file_2 | default('') | length > 0
         - not (model_stat_2.stat.exists | default(false))
+
+    - name: Write GGUF model shard 2 checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ model_file_2 }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file_2 }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+      when: model_file_2 | default('') | length > 0
 
     - name: Check for existing Vision Projector
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ mmproj_file }}"
       register: mmproj_stat
+
+    - name: Check for Vision Projector checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      register: mmproj_stat_checksum
 
     - name: Download Vision Projector (if not present)
       ansible.builtin.get_url:
@@ -232,7 +268,17 @@
         mode: "0644"
         timeout: 7200
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + mmproj_file + '.sha256') | trim).split() | first)) if mmproj_stat_checksum.stat.exists else omit }}"
       when: not mmproj_stat.stat.exists and mmproj_file | length > 0
+
+    - name: Write Vision Projector checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ mmproj_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      when: mmproj_file | length > 0
 
     # API key auth: generated once on the server, referenced by clients.
     - name: Create llama API key directory

@@ -57,18 +57,19 @@
 ---
 - name: rustdesk-client setup
   hosts: all
+  gather_facts: true
 
   vars:
     service_name: rustdesk-client
     service_domain: "rustdesk.{{ base_domain }}"
     rustdesk_client_version: "latest"
-    rustdesk_client_deb_arch: "{{ 'aarch64' if ansible_architecture == 'aarch64' else ('x86_64' if ansible_architecture == 'x86_64' else 'unsupported') }}"
+    rustdesk_client_deb_arch: "{{ 'aarch64' if ansible_facts['architecture'] == 'aarch64' else ('x86_64' if ansible_facts['architecture'] == 'x86_64' else 'unsupported') }}"
 
   tasks:
 
     - name: Fail on unsupported architecture
       ansible.builtin.fail:
-        msg: "rustdesk-client supports x86_64 and aarch64 only, got {{ ansible_architecture }}"
+        msg: "rustdesk-client supports x86_64 and aarch64 only, got {{ ansible_facts['architecture'] }}"
       when: rustdesk_client_deb_arch == 'unsupported'
 
     - name: Resolve latest client version via GitHub API
@@ -115,12 +116,30 @@
         owner: root
         group: root
 
-    - name: Download client .deb
+    - name: Check for existing client .deb checksum sidecar
+      ansible.builtin.stat:
+        path: "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb.sha256"
+      register: rustdesk_client_checksum_stat
+      when: rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target
+
+    - name: Download client .deb (checksum from sidecar when present)
       ansible.builtin.get_url:
         url: "https://github.com/rustdesk/rustdesk/releases/download/{{ rustdesk_client_target }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb"
         dest: "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb"
         mode: "0644"
+        checksum: "{{ ('sha256:' + ((lookup('file', '/symbios/services/' ~ service_name ~ '/rustdesk-' ~ rustdesk_client_target ~ '-' ~ rustdesk_client_deb_arch ~ '.deb.sha256') | trim).split() | first)) if (rustdesk_client_checksum_stat.stat.exists | default(false)) else omit }}"
       when: rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target
+
+    - name: Compute client .deb checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb" > "/symbios/services/{{ service_name }}/rustdesk-{{ rustdesk_client_target }}-{{ rustdesk_client_deb_arch }}.deb.sha256"
+      args:
+        executable: /bin/bash
+      when:
+        - rustdesk_client_installed.rc != 0 or rustdesk_client_installed.stdout != rustdesk_client_target
+        - not (rustdesk_client_checksum_stat.stat.exists | default(false))
+      changed_when: false
 
     - name: Install client .deb
       ansible.builtin.apt:
@@ -200,7 +219,7 @@
         validate: /bin/bash -n %s
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 

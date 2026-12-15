@@ -19,7 +19,7 @@
   tasks:
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         desired=$(echo "{{ item.value }}")
         echo "{{ item.key }}" | grep name && desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
         #desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
@@ -40,7 +40,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit dhcp"
             - "/etc/init.d/dnsmasq reload"

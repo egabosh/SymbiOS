@@ -83,7 +83,7 @@
       vars:
         uci_secret: true
     - name: /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/ddns_get_ipv6_{{ localhostname }}.sh
         #!/bin/sh
         # odhcpd lease file columns: # <iface> <duid> <iaid> <name> <expiry> <hostid> <plen> <addr1> <addr2>
@@ -95,7 +95,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/ddns restart"

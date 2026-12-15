@@ -45,6 +45,7 @@
 ---
 - name: symbios-ui
   hosts: all
+  gather_facts: false
 
   vars:
     service_name: "symbios-ui"
@@ -57,11 +58,11 @@
     # (from the rootfs), so no page needs jsDelivr at request time. The icon
     # CSS resolves its fonts relative to itself, hence the fonts/ entries.
     webui_vendor_assets:
-      - { path: bootstrap/bootstrap.min.css, url: https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css }
-      - { path: bootstrap/bootstrap.bundle.min.js, url: https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js }
-      - { path: bootstrap-icons/bootstrap-icons.css, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css }
-      - { path: bootstrap-icons/fonts/bootstrap-icons.woff2, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/fonts/bootstrap-icons.woff2 }
-      - { path: bootstrap-icons/fonts/bootstrap-icons.woff, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/fonts/bootstrap-icons.woff }
+      - { path: bootstrap/bootstrap.min.css, url: https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css, checksum: "sha256:7f1d37f0d90b6385354c2ac10e2bb91563c46bd7a266ed351222ebcac8496c2a" }
+      - { path: bootstrap/bootstrap.bundle.min.js, url: https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js, checksum: "sha256:aa53d582f97eb594c2a5cc5824574707f9ba9837bce3046bfa5f3556860f4e04" }
+      - { path: bootstrap-icons/bootstrap-icons.css, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css, checksum: "sha256:0695565c51d65e053ff5181928e607604feac73004726c67d27e8cca6bb120ec" }
+      - { path: bootstrap-icons/fonts/bootstrap-icons.woff2, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/fonts/bootstrap-icons.woff2, checksum: "sha256:eba8243051339456fed8f7767ae87a2b37199b83c21a6ea76c18254fa4959f66" }
+      - { path: bootstrap-icons/fonts/bootstrap-icons.woff, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/fonts/bootstrap-icons.woff, checksum: "sha256:d46de794b5eed876ff845af91350c33127f7519e10c3011e73ff65dce92ca979" }
 
   tasks:
 
@@ -190,6 +191,7 @@
         owner: "10000"
         group: "10000"
         mode: "0644"
+        checksum: "{{ item.checksum }}"
         # Pinning is in the URL; an existing file stays untouched so reinstalls
         # do not depend on jsDelivr being reachable.
         force: false
@@ -292,6 +294,7 @@
         owner: root
         group: root
         mode: "0644"
+        checksum: "{{ item.checksum }}"
         force: false
       loop: "{{ webui_vendor_assets }}"
 
@@ -620,7 +623,7 @@
         state: link
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "symbios-ui"
         state_playbook: "base-services/symbios-ui.yml"

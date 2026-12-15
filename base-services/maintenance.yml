@@ -47,6 +47,7 @@
 ---
 - name: Maintenance window
   hosts: all
+  gather_facts: false
   vars:
     # The inventory key is always present on managed hosts; the default only
     # keeps older checkouts (and --check runs against them) renderable.

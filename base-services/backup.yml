@@ -38,9 +38,10 @@
 ---
 - name: Backups
   hosts: all
+  gather_facts: false
   tasks:
     - name: Install Packages
-      apt:
+      ansible.builtin.apt:
         name:
           - restic
           - openssl
@@ -109,7 +110,7 @@
     # up automatically (runchecks.sh scans the git tree).
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "backup"
         state_playbook: "base-services/backup.yml"

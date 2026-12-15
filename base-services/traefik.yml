@@ -51,6 +51,7 @@
 ---
 - name: traefik
   hosts: all
+  gather_facts: false
 
   vars:
     docker_path: "{{ base_services_root }}/traefik"
@@ -59,12 +60,12 @@
 
   pre_tasks:
     - name: Fail if base_domain is not configured
-      include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
 
     - name: "{{ docker_path }}/default-basic-auth-genpw.sh (generate Random PW for default-basic-auth)"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
         create: yes
         mode: 0550
@@ -103,7 +104,7 @@
         validate: /bin/bash -n %s
 
     - name: "{{ docker_path }}/default-basic-auth-genpw.sh shebang"
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
         insertbefore: BOF
         line: "#!/bin/bash -e"
@@ -205,7 +206,7 @@
         mode: '0755'
 
     - name: Defaults for TLS,...
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ docker_path }}/providers/_default.yml"
         create: yes
         mode: 0444
@@ -320,7 +321,7 @@
         state: absent
 
     - name: /etc/cron.d/traefik-qualys-ssl-labs-check
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/cron.d/traefik-qualys-ssl-labs-check
         create: yes
         mode: 0644
@@ -333,12 +334,12 @@
         backup: yes
 
     - name: Allow http from all clients
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '80'
 
     - name: Allow https from all clients
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '443'
 
@@ -437,7 +438,7 @@
         creates: "{{ base_services_root }}/symbios-ui/log/traefik-stats/index.json"
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "traefik"
         state_playbook: "base-services/traefik.yml"

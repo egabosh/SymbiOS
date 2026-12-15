@@ -59,21 +59,21 @@
   tasks:
 
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: write /etc/msmtprc
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/msmtprc
         defaults
         tls on

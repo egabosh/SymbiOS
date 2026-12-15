@@ -12,6 +12,7 @@
 ---
 - name: Install and configure Ollama with AMD ROCm
   hosts: all
+  gather_facts: false
   become: true
 
   vars:
@@ -71,18 +72,46 @@
         - "/home/ollama"
         - "{{ ollama_models_path }}"
 
+    - name: Check Ollama base archive checksum sidecar
+      ansible.builtin.stat:
+        path: /opt/ollama-linux-amd64.tar.zst.sha256
+      register: ollama_base_checksum_stat
+
     - name: Download base Ollama archive (for binary)
       ansible.builtin.get_url:
         url: "https://ollama.com/download/ollama-linux-amd64.tar.zst"
         dest: "/tmp/ollama-linux-amd64.tar.zst"
         mode: "0644"
+        checksum: "{{ ('sha256:' + ((lookup('file', '/opt/ollama-linux-amd64.tar.zst.sha256') | trim).split() | first)) if ollama_base_checksum_stat.stat.exists else omit }}"
+
+    - name: Write Ollama base archive checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum /tmp/ollama-linux-amd64.tar.zst | awk '{print $1}' > /opt/ollama-linux-amd64.tar.zst.sha256
+      args:
+        executable: /bin/bash
+        creates: /opt/ollama-linux-amd64.tar.zst.sha256
+
+    - name: Check Ollama ROCm archive checksum sidecar
+      ansible.builtin.stat:
+        path: /opt/ollama-linux-amd64-rocm.tar.zst.sha256
+      register: ollama_rocm_checksum_stat
 
     - name: Download Ollama ROCm archive
       ansible.builtin.get_url:
         url: "https://ollama.com/download/ollama-linux-amd64-rocm.tar.zst"
         dest: "/tmp/ollama-linux-amd64-rocm.tar.zst"
         mode: "0644"
+        checksum: "{{ ('sha256:' + ((lookup('file', '/opt/ollama-linux-amd64-rocm.tar.zst.sha256') | trim).split() | first)) if ollama_rocm_checksum_stat.stat.exists else omit }}"
       register: ollama_download
+
+    - name: Write Ollama ROCm archive checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum /tmp/ollama-linux-amd64-rocm.tar.zst | awk '{print $1}' > /opt/ollama-linux-amd64-rocm.tar.zst.sha256
+      args:
+        executable: /bin/bash
+        creates: /opt/ollama-linux-amd64-rocm.tar.zst.sha256
 
     - name: Ensure install prefix directory exists
       ansible.builtin.file:

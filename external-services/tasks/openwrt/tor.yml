@@ -20,7 +20,7 @@
   # (the master) may advertise a v6 default route, slaves must not.
   pre_tasks:
     - name: detect the resolver role
-      raw: |
+      ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
           echo resolver
@@ -314,7 +314,7 @@
     # A preceding play may have just reloaded the firewall or resolver, so
     # the first mirror refresh can still see stale indexes; retry briefly.
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       register: apk_update_result
       until: apk_update_result.rc == 0
       retries: 3
@@ -322,24 +322,24 @@
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: use local upstream dns
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.tor
         nameserver {{ tor_upstream_dns }}
         EOF
       changed_when: false
 
     - name: create tor config and run tor
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/tor/torrc
         # individual Tor-Config
@@ -376,7 +376,7 @@
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
         desired={{ item.value | quote }}
@@ -400,7 +400,7 @@
 
 
     - name: write, run and create cronjob /etc/scripts/tor-nodes-blocklist-update.sh
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor-nodes-blocklist-update.sh
         #!/bin/bash
@@ -460,7 +460,7 @@
       changed_when: false
 
     - name: write, run and create cronjob /etc/scripts/tor_whitelist.sh
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor_whitelist.sh
         #!/bin/bash
@@ -492,14 +492,14 @@
       changed_when: false
 
     - name: write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh
-      raw: |
+      ansible.builtin.raw: |
         /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor
         cronjob="1 5 * * *   /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor"
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false        
 
     - name: write /etc/nftables.d/10-tor_routing.sh
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/nftables.d/10-tor_routing.sh
         #!/bin/sh
 
@@ -581,7 +581,7 @@
     - name: apply changes
       block:
         - name: commit and reload network, tor and firewall
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
@@ -594,7 +594,7 @@
         # point restarting it is what answered DHCP for the whole shared L2
         # bridge (own IP handed out as gateway/DNS).
         - name: restart the local resolver on change
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq restart"
             - "/etc/init.d/odhcpd restart"

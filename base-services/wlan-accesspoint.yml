@@ -53,6 +53,7 @@
 ---
 - name: Configure WLAN Access Point (hostapd)
   hosts: localhost
+  gather_facts: false
   become: true
   vars:
     # Config paths (derived from inventory layout vars). The actual AP settings
@@ -284,7 +285,7 @@
         mode: '0400'
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "wlan-accesspoint"
         state_playbook: "base-services/wlan-accesspoint.yml"

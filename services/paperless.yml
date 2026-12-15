@@ -72,6 +72,7 @@
 ---
 - name: paperless
   hosts: all
+  gather_facts: false
   vars:
     service_name: paperless
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -100,7 +101,7 @@
         mode: '0550'
 
     - name: /symbios/services/paperless/genpw.sh (generate Random PW for Nextcloud and DB)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/paperless/genpw.sh
         create: yes
         mode: 0550
@@ -122,13 +123,13 @@
       notify: run genpw.sh
 
     - name: /symbios/services/paperless/genpw.sh shebang
-      lineinfile:
+      ansible.builtin.lineinfile:
         path: /symbios/services/paperless/genpw.sh
         insertbefore: BOF
         line: "#!/bin/bash -e"
 
     - name: Gen initial passwords if not exists
-      include_tasks: ../shared-tasks/genpw-run.yml
+      ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
       vars:
         service_name: paperless
         genpw_creates: /symbios/services/paperless/docker-compose.env
@@ -141,7 +142,7 @@
       failed_when: false
 
     - name: /symbios/services/paperless/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/paperless/docker-compose.yml
         create: yes
         mode: 0440
@@ -283,13 +284,13 @@
         mode: '2770'
 
     - name: Traefik provider snippet for paperless
-      include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
       tags: [traefik-route]
       vars:
         traefik_backend_url: "http://paperless:8000"
 
     - name: Ensure LDAP groups for OIDC login (paperless-users / paperless-admins)
-      include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
 
     # Redirect URI must match the django-allauth callback path; the old
     # /oidc/callback/ value was never used by paperless and would fail
@@ -299,7 +300,7 @@
     # allauth reads the user from it, so the id_token policy restores
     # email/preferred_username/name (same as matrix/forgejo).
     - name: Write OIDC config in authelias configuration.yml for paperless
-      include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
       vars:
         oidc_client_name: "Paperless"
         oidc_claims_policy: id_token
@@ -308,7 +309,7 @@
         oidc_token_endpoint_auth_method: "client_secret_basic"
 
     - name: Write Authelia access_control for paperless group restriction
-      include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
       vars:
         authelia_subjects:
           - "group:paperless-users"
@@ -339,10 +340,10 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
     - name: run genpw.sh
@@ -352,9 +353,9 @@
       notify: Restart paperless
 
     - name: Restart paperless
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart authelia
-      include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
 
 

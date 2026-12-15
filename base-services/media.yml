@@ -60,6 +60,7 @@
 ---
 - name: media
   hosts: all
+  gather_facts: false
   vars:
     service_name: media
     media_gid_number: "{{ media_gid | default(31000) }}"
@@ -187,7 +188,7 @@
       changed_when: false
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "media"
         state_playbook: "base-services/media.yml"

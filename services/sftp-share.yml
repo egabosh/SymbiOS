@@ -94,6 +94,7 @@
 ---
 - name: sftp-share
   hosts: all
+  gather_facts: false
   vars:
     service_name: sftp-share
     service_domain: "{{ service_name }}.{{ base_domain }}"
@@ -192,7 +193,7 @@
     when: sftp_static_web_instances_slurp.content | default('') | length > 0
 
   - name: Create LDAP group {{ sftp_share_ldap_group }} for SFTP access control
-    include_tasks: ../shared-tasks/ldap-single-group.yml
+    ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
     vars:
       service_name: sftp-share
       ldap_group_name: "{{ sftp_share_ldap_group }}"
@@ -219,7 +220,7 @@
       group: root
 
   - name: Allow all access to tcp port 28
-    include_tasks: ../shared-tasks/ufw-allow.yml
+    ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
     vars:
       ufw_port: '28'
 
@@ -335,7 +336,7 @@
     - Restart sftp-share
 
   - name: /symbios/services/sftp-share/Dockerfile
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/Dockerfile
       mode: "0440"
       owner: root
@@ -371,7 +372,7 @@
   # nslcd.conf stays plaintext because nslcd cannot read the age identity.
   # It is a root-only derived artifact of the store value resolved above.
   - name: /symbios/services/sftp-share/nslcd.conf (LDAP user/group resolution)
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/nslcd.conf
       mode: "0600"
       owner: root
@@ -398,7 +399,7 @@
     - Restart sftp-share
 
   - name: /symbios/services/sftp-share/nsswitch.conf (files + LDAP)
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/nsswitch.conf
       mode: "0444"
       owner: root
@@ -414,7 +415,7 @@
     - Restart sftp-share
 
   - name: /symbios/services/sftp-share/sftp-ldap-keys (pubkeys from LDAP for sshd)
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/sftp-ldap-keys
       mode: "0555"
       owner: root
@@ -441,13 +442,13 @@
     - Restart sftp-share
 
   - name: /symbios/services/sftp-share/sftp-ldap-keys shebang
-    lineinfile:
+    ansible.builtin.lineinfile:
       path: /symbios/services/sftp-share/sftp-ldap-keys
       insertbefore: BOF
       line: "#!/bin/bash"
 
   - name: Create additional Config sftp-share-user.conf
-    copy:
+    ansible.builtin.copy:
       content: ""
       dest: /symbios/services/sftp-share/sftp-share-user.conf
       force: no
@@ -456,7 +457,7 @@
       mode: 0600
 
   - name: /symbios/services/sftp-share/docker-entrypoint.sh
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/docker-entrypoint.sh
       mode: "0555"
       owner: root
@@ -540,7 +541,7 @@
     - Restart sftp-share
 
   - name: /symbios/services/sftp-share/docker-entrypoint.sh shebang
-    lineinfile:
+    ansible.builtin.lineinfile:
       path: /symbios/services/sftp-share/docker-entrypoint.sh
       insertbefore: BOF
       line: "#!/bin/bash"
@@ -557,7 +558,7 @@
       sftp_hybrid_kex: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512@openssh.com'] | select('in', sftp_ssh_kex_support.stdout_lines) | list }}"
 
   - name: /symbios/services/sftp-share/sftp-share.conf
-    blockinfile:
+    ansible.builtin.blockinfile:
       path: /symbios/services/sftp-share/sftp-share.conf
       mode: "0500"
       owner: root
@@ -626,7 +627,7 @@
     - Restart sftp-share
 
   - name: Deploy healthcheck
-    include_tasks: ../shared-tasks/runcheck-docker.yml
+    ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
     vars:
       service_name: sftp-share
 
@@ -652,7 +653,7 @@
     changed_when: "'created' in f_sftp_backup_users.stdout"
 
   - name: Register playbook as installed
-    include_tasks: ../shared-tasks/state-register.yml
+    ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
@@ -669,5 +670,5 @@
   # mount block actually changed (the engine reads acquis.yaml at start
   # only). Skipped silently on hosts without the CrowdSec stack.
   - name: Restart CrowdSec stack
-    include_tasks: ../shared-tasks/crowdsec-restart.yml
+    ansible.builtin.include_tasks: ../shared-tasks/crowdsec-restart.yml
 

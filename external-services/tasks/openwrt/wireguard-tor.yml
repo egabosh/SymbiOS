@@ -167,16 +167,16 @@
 
   tasks:
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
@@ -312,7 +312,7 @@
       ansible.builtin.include_tasks: uci-validate.yml
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
         desired={{ item.value | quote }}
@@ -395,7 +395,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"

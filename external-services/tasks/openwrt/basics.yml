@@ -387,7 +387,7 @@
     # A router with an enabled dnsmasq is the resolver of its segment (the
     # master); a slave access point runs neither dnsmasq nor odhcpd.
     - name: detect the resolver role
-      raw: |
+      ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
           echo resolver
@@ -404,7 +404,7 @@
     # loopback socket, which is intentionally unbound when several dnsmasq
     # instances run, so package repository lookups would fail with EPERM.
     - name: write a static /etc/resolv.conf
-      raw: |
+      ansible.builtin.raw: |
         # A resolver points at its own LAN address: dnsmasq listens there on
         # every target, while 127.0.0.1 is not bound on targets with several
         # dnsmasq instances (the loopback socket can only be owned once).
@@ -433,7 +433,7 @@
     # The repository mirrors can briefly return stale indexes after the
     # resolver was rewritten; retry before failing the run.
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       register: apk_update_result
       until: apk_update_result.rc == 0
       retries: 3
@@ -441,22 +441,22 @@
       changed_when: false
 
     - name: upgrade packages
-      raw: apk upgrade
+      ansible.builtin.raw: apk upgrade
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     # --- static files and keys ---------------------------------------------
     - name: generate ssh-keys if not exist
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /root/.ssh
         chmod 700 /root/.ssh
         [ -s /root/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -f /root/.ssh/id_ed25519 -N '' -q -C "root@$(uci get system.@system[0].hostname)"
@@ -494,7 +494,7 @@
       when: ssh_trust_master | length > 0
 
     - name: trust the master ssh key
-      raw: |
+      ansible.builtin.raw: |
         keyline="{{ master_ssh_pubkey.stdout | trim }}"
         mkdir -p /etc/dropbear
         touch /etc/dropbear/authorized_keys
@@ -511,7 +511,7 @@
       when: ssh_trust_master | length > 0
 
     - name: verify the master ssh key
-      raw: |
+      ansible.builtin.raw: |
         blob=$(printf '%s\n' "{{ master_ssh_pubkey.stdout | trim }}" | cut -d' ' -f2)
         if ! grep -qF "$blob" /etc/dropbear/authorized_keys
         then
@@ -523,7 +523,7 @@
       when: ssh_trust_master | length > 0
 
     - name: write /root/.vimrc
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /root/.vimrc
         set mouse=
         set paste
@@ -531,7 +531,7 @@
       changed_when: false
 
     - name: use local upstream dns
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.lan
         nameserver {{ upstream_dns }}
         EOF
@@ -544,7 +544,7 @@
     # when it actually differs, because a running dbus-daemon must be
     # restarted afterwards for the new policy to take effect.
     - name: write /etc/dbus-1/system.d/avahi-dbus.conf
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/dbus-1/system.d
         cat << 'EOF' > /tmp/avahi-dbus.conf.new
         <!DOCTYPE busconfig PUBLIC
@@ -595,7 +595,7 @@
       changed_when: "avahi_dbus_policy_result.stdout | default('') | trim == 'changed'"
 
     - name: restart dbus and avahi-daemon when the policy file changed
-      raw: |
+      ansible.builtin.raw: |
         # dbus only reads its policy files at startup, so a running instance
         # must be restarted for the new avahi policy to take effect
         /etc/init.d/dbus restart
@@ -625,7 +625,7 @@
     # what keeps the reflected answers resolvable. disable-publishing stops
     # the routers from announcing their own names; DNS resolves those.
     - name: write /etc/avahi/avahi-daemon.conf
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/avahi
         cat << 'EOF' > /tmp/avahi-daemon.conf.new
         [server]
@@ -649,13 +649,13 @@
       changed_when: "avahi_conf_result.stdout | default('') | trim == 'changed'"
 
     - name: restart avahi-daemon when the config changed
-      raw: |
+      ansible.builtin.raw: |
         /etc/init.d/avahi-daemon enable
         /etc/init.d/avahi-daemon restart
       when: avahi_conf_result.changed
 
     - name: write /etc/sysupgrade.conf
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/sysupgrade.conf
         ## This file contains files and directories that should
         ## be preserved during an upgrade.
@@ -678,7 +678,7 @@
       changed_when: false
 
     - name: write firewall port-forward helper script
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh
         #!/bin/sh
@@ -737,14 +737,14 @@
     # Only ipq40xx exposes the threaded sysfs knob. The VM and other targets
     # must not receive a hardware-specific init script.
     - name: detect ipqess napi support
-      raw: |
+      ansible.builtin.raw: |
         [ -w /sys/class/net/eth0/threaded ] && echo yes || echo no
       register: ipqess_supported
       changed_when: false
 
     - name: write ipqess napi init script
       when: ipqess_supported.stdout | trim == 'yes'
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/init.d/ipqess-napi
         #!/bin/sh /etc/rc.common
         # The ipqess driver on ipq40xx keeps a TX queue dead forever once the
@@ -774,14 +774,14 @@
 
     - name: enable ipqess napi init script
       when: ipqess_supported.stdout | trim == 'yes'
-      raw: |
+      ansible.builtin.raw: |
         [ -e /etc/rc.d/S99ipqess-napi ] || { /etc/init.d/ipqess-napi enable && echo changed; }
       register: ipqess_napi_enable_result
       changed_when: "'changed' in ipqess_napi_enable_result.stdout"
 
     - name: disable threaded napi on the ethernet cpu port
       when: ipqess_supported.stdout | trim == 'yes'
-      raw: /etc/init.d/ipqess-napi start
+      ansible.builtin.raw: /etc/init.d/ipqess-napi start
       changed_when: false
 
     # --- UCI ---------------------------------------------------------------
@@ -794,7 +794,7 @@
     # an extra <prefix>::1/64 per interface and collides across routers.
     # Explicit ip6addr lists are used instead; drop the option idempotently.
     - name: drop legacy ula_prefix options
-      raw: |
+      ansible.builtin.raw: |
         if uci show network 2>/dev/null | grep -q "ula_prefix"
         then
           uci delete network.lan.ula_prefix 2>/dev/null
@@ -828,7 +828,7 @@
       changed_when: "listen_cleanup_result.stdout | trim == 'changed'"
 
     - name: set uci values if needed
-      raw: |
+      ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
         desired={{ item.value | quote }}
@@ -858,7 +858,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             # busybox ntpd reads its peers only at startup, so a changed
@@ -881,7 +881,7 @@
     # background process is needed. Verify afterwards that both addresses
     # are actually up, otherwise fail loudly instead of reporting success.
     - name: re-apply the LAN interface when its addressing changed
-      raw: |
+      ansible.builtin.raw: |
         v4_ok=1
         v6_ok=1
         ip -4 addr show {{ lan_device }} 2>/dev/null | grep -q "inet {{ effective_ip }}/" || v4_ok=0
@@ -909,7 +909,7 @@
     # Only a router that already ran a resolver keeps one: a slave access
     # point must not start a second DHCP/DNS server on the same segment.
     - name: enable and restart the local resolver
-      raw: "{{ item }}"
+      ansible.builtin.raw: "{{ item }}"
       loop:
         - "/etc/init.d/dnsmasq enable"
         - "/etc/init.d/dnsmasq restart"

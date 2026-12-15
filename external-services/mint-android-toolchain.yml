@@ -15,14 +15,17 @@
 ---
 - name: Android build toolchain (Go, JDK, Android SDK/NDK, gomobile)
   hosts: all
+  gather_facts: false
 
   vars:
     # Go toolchain; firestack requires >= 1.27.3
     android_go_version: "1.27.5"
+    android_go_sha256: "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
     android_go_dir: /opt/go
     # Android SDK root and pinned package versions (sdkmanager paths)
     android_sdk_dir: /opt/android-sdk
     android_cmdline_tools_url: https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+    android_cmdline_tools_sha256: "sha256:c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3"
     android_ndk_version: "30.0.16248370"
     android_packages:
       - platform-tools
@@ -87,6 +90,7 @@
         dest: "/opt/tmp/go{{ android_go_version }}.linux-amd64.tar.gz"
         mode: "0644"
         timeout: 3600
+        checksum: "sha256:{{ android_go_sha256 }}"
       when: android_go_version not in (android_go_installed.stdout | default(''))
 
     - name: Remove existing Go directory (version mismatch)
@@ -116,6 +120,7 @@
         dest: /opt/tmp/commandlinetools-linux.zip
         mode: "0644"
         timeout: 3600
+        checksum: "{{ android_cmdline_tools_sha256 }}"
       when: not android_sdkmanager_stat.stat.exists
 
     # The zip contains a top-level cmdline-tools/ directory; it must end up as

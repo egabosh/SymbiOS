@@ -34,11 +34,12 @@
 
 - name: Basic Debian Linux localization
   hosts: all
+  gather_facts: false
 
   tasks:
 
     - name: check if we are in an container env by existing systemd
-      stat:
+      ansible.builtin.stat:
         path: /lib/systemd/systemd
       register: nocontainer
 
@@ -162,7 +163,7 @@
       when: nocontainer.stat.exists == true and dconf_bin.rc == 0
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "localization"
         state_playbook: "base-services/localization.yml"

@@ -69,10 +69,11 @@
 ---
 - name: Basic SymbiOS Setup
   hosts: all
+  gather_facts: true
   tasks:
 
     - name: check if we are in an container env by existing systemd
-      stat: 
+      ansible.builtin.stat:
         path: /lib/systemd/systemd
       register: nocontainer
       tags: [hardware-resilience]
@@ -141,7 +142,7 @@
       when: nocontainer.stat.exists
 
     - name: apt update
-      apt:
+      ansible.builtin.apt:
         update_cache: yes
         cache_valid_time: 3600
       changed_when: false
@@ -155,7 +156,7 @@
         mode: "0644"
 
     - name: apt dist-upgrade (does not abort playbook on failure)
-      apt:
+      ansible.builtin.apt:
         upgrade: dist
         autoremove: yes
         clean: yes
@@ -163,12 +164,12 @@
       failed_when: false
 
     - name: Report apt dist-upgrade failure if any
-      debug:
+      ansible.builtin.debug:
         msg: "apt dist-upgrade failed but continuing: {{ apt_dist_upgrade.msg }}"
       when: apt_dist_upgrade is failed
 
     - name: Install Basic Packages
-      apt:
+      ansible.builtin.apt:
         name:
           - file
           - bc
@@ -261,7 +262,7 @@
       when: nocontainer.stat.exists
 
     - name: Install Basic Packages if not running in container
-      apt:
+      ansible.builtin.apt:
         name:
           - man-db 
           - cryptsetup
@@ -313,7 +314,7 @@
       when: nocontainer.stat.exists == true
 
     - name: Start/enable systemd-resolved
-      service:
+      ansible.builtin.service:
         name: systemd-resolved
         state: started
         enabled: yes
@@ -321,7 +322,7 @@
       when: nocontainer.stat.exists == true
 
     - name: Restart systemd-resolved to pick up DNS config
-      service:
+      ansible.builtin.service:
         name: systemd-resolved
         state: restarted
       when: nocontainer.stat.exists == true
@@ -346,14 +347,14 @@
         is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
 
     - name: Install kvm guest components only if this is a KVM guest
-      apt:
+      ansible.builtin.apt:
         name:
           - qemu-guest-agent
           - qemu-system-common
       when: is_kvm_guest
 
     - name: start qemu-guest-agent
-      service:
+      ansible.builtin.service:
         name: qemu-guest-agent
         state: started
         enabled: yes
@@ -398,7 +399,7 @@
         state: present
 
     - name: SSH client settings
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/ssh/ssh_config.d/settings.conf
         mode: "0444"
         owner: root
@@ -553,7 +554,7 @@
       tags: [hardware-resilience]
 
     - name: shell profile
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/profile.d/settings-from-ansible.sh
         create: yes
         mode: "0444"
@@ -599,7 +600,7 @@
         validate: /bin/bash -n %s
 
     - name: vim settings
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/vim/vimrc.local
         mode: "0444"
         owner: root
@@ -622,7 +623,7 @@
         force: yes
 
     - name: systemd-journald settings
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/systemd/journald.conf.d/journald.local.conf
         create: yes
         mode: "0444"
@@ -640,7 +641,7 @@
       when: nocontainer.stat.exists == true
 
     - name: /etc/rsyslog.d/00-services-remote.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/rsyslog.d/00-services-remote.conf
         create: yes
         mode: "0444"
@@ -668,7 +669,7 @@
       - Restart rsyslog
     
     - name: /etc/rsyslog.d/01-services-local.conf
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/rsyslog.d/01-services-local.conf
         create: yes
         mode: "0444"
@@ -761,7 +762,7 @@
     # exits instantly and hits the systemd start limit at every boot. Its
     # default options never spin down a disk, even if started by hand.
     - name: hd-idle safe defaults (disk rules come from the boot helper)
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/default/hd-idle
         create: yes
         mode: "0444"
@@ -790,7 +791,7 @@
       when: nocontainer.stat.exists == true
 
     - name: /etc/default/btrfsmaintenance
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/default/btrfsmaintenance
         mode: "0444"
         owner: root
@@ -823,7 +824,7 @@
       when: nocontainer.stat.exists == true
 
     - name: /etc/logrotate.d/00-local
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /etc/logrotate.d/00-local
         mode: "0444"
         owner: root
@@ -894,7 +895,7 @@
       when: nocontainer.stat.exists == true
 
     - name: check if this is grub system
-      stat:
+      ansible.builtin.stat:
         path: /etc/default/grub
       register: isgrub
 
@@ -944,8 +945,8 @@
     - name: check and add hostname und FQDN in /etc/hosts with system IP
       ansible.builtin.lineinfile:
         path: /etc/hosts
-        regexp: '^{{ ansible_default_ipv4.address }}[[:space:]]+.*\b{{ ansible_hostname }}\b.*\b{{ inventory_hostname }}\b'
-        line: '{{ ansible_default_ipv4.address }} {{ ansible_hostname }} {{ inventory_hostname }}'
+        regexp: "^{{ ansible_facts['default_ipv4']['address'] }}[[:space:]]+.*\\b{{ ansible_facts['hostname'] }}\\b.*\\b{{ inventory_hostname }}\\b"
+        line: "{{ ansible_facts['default_ipv4']['address'] }} {{ ansible_facts['hostname'] }} {{ inventory_hostname }}"
         state: present
         backup: yes
 
@@ -959,7 +960,7 @@
       when: nocontainer.stat.exists == true
 
     - name: no systemd Core Dumps
-      copy:
+      ansible.builtin.copy:
         dest: /etc/systemd/coredump.conf.d/disable.conf
         content: |
           [Coredump]
@@ -1053,14 +1054,43 @@
               aarch64: arm64
               armv7l: arm
 
+        - name: Set yq architecture value
+          ansible.builtin.set_fact:
+            yq_arch: "{{ yq_arch_map[yq_arch_result.stdout] | default(yq_arch_result.stdout) }}"
+
+        - name: Download yq checksums
+          ansible.builtin.get_url:
+            url: "https://github.com/mikefarah/yq/releases/latest/download/checksums"
+            dest: /tmp/yq-checksums
+            mode: '0644'
+            owner: root
+            group: root
+          when: not yq_binary.stat.exists
+          changed_when: false
+
+        - name: Read yq checksum
+          ansible.builtin.shell: |
+            set -euo pipefail
+            awk -v name="yq_linux_{{ yq_arch }}" '$0 ~ ("(^|[[:space:]])" name "([[:space:]]|$)") { for (i=1; i<=NF; i++) if ($i ~ /^[0-9a-f]{64}$/) { print $i; exit } }' /tmp/yq-checksums
+          register: yq_checksum
+          changed_when: false
+          when: not yq_binary.stat.exists
+
         - name: Download yq binary
           ansible.builtin.get_url:
-            url: "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_{{ yq_arch_map[yq_arch_result.stdout] | default(yq_arch_result.stdout) }}"
+            url: "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_{{ yq_arch }}"
             dest: /usr/local/bin/yq
             mode: '0755'
             owner: root
             group: root
+            checksum: "sha256:{{ yq_checksum.stdout | trim }}"
           when: not yq_binary.stat.exists
+
+        - name: Remove yq checksums
+          ansible.builtin.file:
+            path: /tmp/yq-checksums
+            state: absent
+          changed_when: false
       when: nocontainer.stat.exists == true
 
     # The distro age (trixie: 1.2.1) only knows X25519. The central secret
@@ -1079,7 +1109,7 @@
 
         - name: Map the host architecture to the age release name
           ansible.builtin.set_fact:
-            age_pq_arch: "{{ age_pq_arch_map[ansible_architecture] | default('') }}"
+            age_pq_arch: "{{ age_pq_arch_map[ansible_facts['architecture']] | default('') }}"
 
         - name: Decide whether the distro age needs replacing
           ansible.builtin.set_fact:
@@ -1234,7 +1264,7 @@
       changed_when: "'migrated:' in f_secret_migration.stdout"
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "basics"
         state_playbook: "base-services/basics.yml"
@@ -1244,12 +1274,12 @@
       ansible.builtin.shell: update-grub
 
     - name: Restart journald
-      service:
+      ansible.builtin.service:
         name: systemd-journald
         state: restarted
 
     - name: Restart rsyslog
-      service:
+      ansible.builtin.service:
         name: rsyslog
         state: restarted
 
@@ -1259,10 +1289,10 @@
         state: restarted
 
     - name: Restart ssh
-      service:
+      ansible.builtin.service:
         name: ssh
         state: restarted
 
     - name: reload systemd
-      systemd:
+      ansible.builtin.systemd:
         daemon_reload: yes

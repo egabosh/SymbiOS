@@ -83,11 +83,12 @@
 ---
 - name: rustdesk setup
   hosts: all
+  gather_facts: true
 
   vars:
     service_name: rustdesk
     service_domain: "{{ service_name }}.{{ base_domain }}"
-    this_arch: "{{ '-arm64v8' if ansible_architecture == 'aarch64' }}"
+    this_arch: "{{ '-arm64v8' if ansible_facts['architecture'] == 'aarch64' }}"
     router_forwards:
       - ports: [21115, 21116, 21117, 21118, 21119]
         proto: TCP
@@ -97,21 +98,21 @@
   tasks:
 
     - name: Allow port 21115:21119/tcp
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '21115:21119'
 
     - name: Allow port 21116/udp
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '21116'
         ufw_proto: udp
 
     - name: Router port forwarding (UPnP/FRITZ!Box)
-      include_tasks: ../shared-tasks/router-forward.yml
+      ansible.builtin.include_tasks: ../shared-tasks/router-forward.yml
 
     - name: /symbios/services/{{ service_name }}/docker-compose.yml Container Configuration
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/services/{{ service_name }}/docker-compose.yml
         create: yes
         mode: 0440
@@ -160,17 +161,17 @@
       notify: Restart rustdesk
 
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
 
 
     - name: Ensure rustdesk is running
-      include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart rustdesk
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 

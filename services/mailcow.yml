@@ -87,6 +87,7 @@
 ---
 - name: mailcow
   hosts: all
+  gather_facts: false
   vars:
     service_name: mailcow
     service_domain: "mail.{{ base_domain }}"
@@ -162,7 +163,7 @@
   pre_tasks:
     # Fail early if no public domain is configured yet.
     - name: Fail if base_domain is not configured
-      include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
 
@@ -191,7 +192,7 @@
     # (re)creates the 'admin' user in the mailcow database. Only executed on
     # first setup (guarded by the .adminpw marker file).
     - name: "{{ mailcow_root }}/adminpw.sh"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/adminpw.sh"
         create: yes
         mode: '0550'
@@ -249,7 +250,7 @@
     # and talks plain HTTP to port 9080.
     # SKIP_LETS_ENCRYPT=y because Traefik (ACME) provides the certificates.
     - name: "{{ mailcow_root }}/mailcow.conf Mailcow Configuration"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ mailcow_root }}/mailcow.conf"
         create: yes
         mode: '0440'
@@ -491,7 +492,7 @@
 
     - name: "/symbios/base-services/traefik/providers/mailcow.yml Routing Configuration"
       tags: [traefik-route]
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/mailcow.yml
         create: yes
         mode: '0444'
@@ -664,27 +665,27 @@
     # Firewall rules for inbound mail. Ports 143/995/110 (plain IMAP/POP) are
     # kept closed by default; modern clients use 993/465/587 with TLS.
     - name: Allow SMTP (tcp 25)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '25'
 
     - name: Allow SMTPS (tcp 465)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '465'
 
     - name: Allow Submission (tcp 587)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '587'
 
     - name: Allow IMAPS (tcp 993)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '993'
 
     - name: Allow Sieve (tcp 4190)
-      include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
       vars:
         ufw_port: '4190'
 
@@ -772,7 +773,7 @@
     # dumps the MySQL database, redis and crypto keys into g_backupdir
     # (set by scripts/backup.sh to ${backup_root}/db).
     - name: "{{ data_root }}/backup.d/mailcow.backup"
-      blockinfile:
+      ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/mailcow.backup"
         create: yes
         mode: '0550'
@@ -790,7 +791,7 @@
     # Autoupdate module: run mailcow's update.sh, then sync the Traefik
     # certificates into mailcow and restart the mail services that read them.
     - name: Deploy autoupdate script
-      include_tasks: ../shared-tasks/autoupdate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
       vars:
         autoupdate_mode: '0550'
         autoupdate_content: |
@@ -888,7 +889,7 @@
     # getent hosts returns only the AAAA record when IPv6 is enabled; ahosts
     # lists both families so the static IPv4 alias stays verifiable.
     - name: Deploy healthcheck
-      include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
       vars:
         check_desc: "Verifies unbound's static IP, nginx's name resolution and TLS (certificate + version) on IMAPS, SMTPS and submission."
         check_command: 'docker exec mailcowdockerized-nginx-mailcow-1 getent ahosts unbound-mailcow | grep -q "172.22.1.254" && docker exec mailcowdockerized-nginx-mailcow-1 getent hosts php-fpm-mailcow && timeout 8 openssl s_client -connect 127.0.0.1:993 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}" && timeout 8 openssl s_client -connect 127.0.0.1:465 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}" && timeout 8 openssl s_client -starttls smtp -connect 127.0.0.1:587 -servername {{ service_domain }} -verify_hostname {{ service_domain }} -brief </dev/null 2>&1 | awk "/Protocol version: TLSv1.3/{v=1} /Verification: OK/{k=1} END{exit !(v&&k)}"'
@@ -896,12 +897,12 @@
 
     # Register playbook as installed in the state file
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
 
   handlers:
 
     - name: Restart mailcow
-      include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
 
     - name: Restart unbound
       ansible.builtin.shell: docker restart $(docker ps -qaf name=unbound-mailcow)
@@ -933,4 +934,4 @@
     # mount block actually changed (the engine reads acquis.yaml at start
     # only). Skipped silently on hosts without the CrowdSec stack.
     - name: Restart CrowdSec stack
-      include_tasks: ../shared-tasks/crowdsec-restart.yml
+      ansible.builtin.include_tasks: ../shared-tasks/crowdsec-restart.yml

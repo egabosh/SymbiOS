@@ -37,6 +37,7 @@
 ---
 - name: traefik-proxy
   hosts: all
+  gather_facts: false
 
   vars:
     traefik_providers_dir: "{{ base_services_root }}/traefik/providers"
@@ -49,7 +50,7 @@
 
   pre_tasks:
     - name: Fail if base_domain is not configured
-      include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
 
   tasks:
 
@@ -182,7 +183,7 @@
       loop: "{{ traefik_proxy_files.files }}"
 
     - name: Register playbook as installed
-      include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
       vars:
         service_name: "traefik-proxy"
         state_playbook: "base-services/traefik-proxy.yml"

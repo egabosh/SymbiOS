@@ -17,6 +17,7 @@
 ---
 - name: Setup & Update llama.cpp CPU coder server with model
   hosts: all
+  gather_facts: false
 
   environment:
     TMPDIR: /opt/tmp
@@ -164,6 +165,11 @@
         path: "{{ models_dir }}/{{ model_file }}"
       register: model_stat
 
+    - name: Check for GGUF model checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file }}.sha256"
+      register: model_checksum_stat
+
     - name: Download GGUF model (if not present)
       ansible.builtin.get_url:
         url: "{{ model_url }}"
@@ -171,13 +177,28 @@
         mode: "0644"
         timeout: 7200
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_checksum_stat.stat.exists else omit }}"
       when: not model_stat.stat.exists
+
+    - name: Write GGUF model checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ models_dir }}/{{ model_file }}.sha256"
 
     # Optional draft model for speculative decoding (disabled by default).
     - name: Check for existing draft model
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ draft_model_file }}"
       register: draft_stat
+      when: draft_model_file | length > 0
+
+    - name: Check for draft model checksum sidecar
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ draft_model_file }}.sha256"
+      register: draft_model_checksum_stat
       when: draft_model_file | length > 0
 
     - name: Download draft model (if not present)
@@ -187,7 +208,17 @@
         mode: "0644"
         timeout: 1800
         force: no
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + draft_model_file + '.sha256') | trim).split() | first)) if (draft_model_checksum_stat.stat.exists | default(false)) else omit }}"
       when: (draft_model_file | length > 0) and (not (draft_stat.stat.exists | default(false)))
+
+    - name: Write draft model checksum sidecar
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ draft_model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ draft_model_file }}.sha256"
+      args:
+        executable: /bin/bash
+        creates: "{{ models_dir }}/{{ draft_model_file }}.sha256"
+      when: draft_model_file | length > 0
 
     # API key auth: generated once on the server, referenced by all clients.
     - name: Create llama API key directory

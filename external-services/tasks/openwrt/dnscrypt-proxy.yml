@@ -33,21 +33,21 @@
   tasks:
 
     - name: update apk db
-      raw: apk update
+      ansible.builtin.raw: apk update
       changed_when: false
 
     - name: check installed packages
-      raw: apk info
+      ansible.builtin.raw: apk info
       register: installed_packages
       changed_when: false
 
     - name: install packages if needed
-      raw: apk add {{ item }}
+      ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
       when: item not in installed_packages.stdout
 
     - name: write /etc/dnscrypt-proxy2/dnscrypt-proxy.toml
-      raw: |
+      ansible.builtin.raw: |
         cat << 'EOF' > /etc/dnscrypt-proxy2/dnscrypt-proxy.toml
         # Documentation https://github.com/DNSCrypt/dnscrypt-proxy/wiki
 
@@ -217,7 +217,7 @@
       changed_when: false
 
     - name: write, run and create cronjob /etc/scripts/dnscrypt-proxy-blocklist-update.sh
-      raw: |
+      ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/dnscrypt-proxy-blocklist-update.sh
         #!/bin/bash
@@ -350,7 +350,7 @@
       changed_when: false
 
     - name: commit enable and restart
-      raw: "{{ item }}"
+      ansible.builtin.raw: "{{ item }}"
       loop:
         - "/etc/init.d/dnscrypt-proxy restart"
         - "/etc/init.d/dnscrypt-proxy-max restart"
@@ -361,7 +361,7 @@
     - name: apply changes
       block:
         - name: commit enable and restart
-          raw: "{{ item }}"
+          ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
