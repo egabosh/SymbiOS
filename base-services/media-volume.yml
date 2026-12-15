@@ -42,46 +42,46 @@
 #
 ---
 - name: "{{ l_playbookname }} - Configure media volume"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "media-volume.yml"
-    service_name: media-volume
+    service_name: "media-volume"
     media_keys_dir: "{{ data_root | default('/symbios') }}/.keys"
   tasks:
 
-    - name: Create the keyfile directory (host only, never container-mounted)
+    - name: "Create the keyfile directory (host only, never container-mounted)"
       ansible.builtin.file:
         path: "{{ media_keys_dir }}"
-        owner: root
-        group: root
-        mode: '0700'
-        state: directory
+        owner: "root"
+        group: "root"
+        mode: 0700
+        state: "directory"
 
-    - name: Create the media mountpoint (covered by the volume once mounted)
+    - name: "Create the media mountpoint (covered by the volume once mounted)"
       ansible.builtin.file:
         path: "{{ media_root | default('/symbios/media') }}"
-        owner: root
-        group: root
-        mode: '0755'
-        state: directory
+        owner: "root"
+        group: "root"
+        mode: 0755
+        state: "directory"
 
-    - name: Create the legacy compat bind dir when configured
+    - name: "Create the legacy compat bind dir when configured"
       ansible.builtin.file:
         path: "{{ media_compat_bind }}"
-        owner: root
-        group: root
-        mode: '0755'
-        state: directory
-      when: media_compat_bind | default('') | length > 0
+        owner: "root"
+        group: "root"
+        mode: 0755
+        state: "directory"
+      when: "media_compat_bind | default('') | length > 0"
 
-    - name: Keep the keyfile dir out of backups (LUKS key material)
+    - name: "Keep the keyfile dir out of backups (LUKS key material)"
       ansible.builtin.shell: echo '"/.keys/"' | {{ git_root }}/scripts/symbios-inventory.py --inventory {{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/inventory.yml list-add backup_exclude
       changed_when: false
       failed_when: false
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "media-volume"
         state_playbook: "base-services/media-volume.yml"

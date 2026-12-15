@@ -13,13 +13,13 @@
 #
 ---
 - name: "{{ l_playbookname }} - tor infrastructure"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   # Same role check as in openwrt_basics.yml: only a router that runs dnsmasq
   # (the master) may advertise a v6 default route, slaves must not.
   pre_tasks:
-    - name: detect the resolver role
+    - name: "detect the resolver role"
       ansible.builtin.raw: |
         if [ -n "$(ls /etc/rc.d/S*dnsmasq 2>/dev/null)" ]
         then
@@ -27,20 +27,20 @@
         else
           echo plain
         fi
-      register: resolver_role
+      register: "resolver_role"
       changed_when: false
 
     # The segment (IPs, DHCP, firewall zones) is owned by the resolver. On a
     # plain access point br-tor is only an L2 bridge into the OpenVPN tunnel -
     # pushing the segment config there duplicates the master's addresses on
     # the shared L2 segment and starts a second DHCP server.
-    - name: this playbook runs on the segment owner only
+    - name: "this playbook runs on the segment owner only"
       ansible.builtin.assert:
-        that: resolver_role.stdout | trim == 'resolver'
+        that: "resolver_role.stdout | trim == 'resolver'"
         fail_msg: "{{ inventory_hostname }} is a plain access point; run openwrt_tor.yml on the master (resolver) only."
 
     - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for dnsmasq forwarding"
-      ansible.builtin.include_tasks: resolve-lan-ip.yml
+      ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   vars:
     l_playbookname: "tor.yml"
@@ -65,11 +65,11 @@
     tor_printer_ip: "192.168.143.10"
     ipv6_uplink: true
     openwrt_packages:
-      - luci-app-tor
-      - luci-app-privoxy
-      - tor
-      - tor-geoip
-      - privoxy
+      - "luci-app-tor"
+      - "luci-app-privoxy"
+      - "tor"
+      - "tor-geoip"
+      - "privoxy"
 
     uci_vars:
       ## privoxy
@@ -314,32 +314,32 @@
   tasks:
     # A preceding play may have just reloaded the firewall or resolver, so
     # the first mirror refresh can still see stale indexes; retry briefly.
-    - name: update apk db
-      ansible.builtin.raw: apk update
-      register: apk_update_result
-      until: apk_update_result.rc == 0
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
+      register: "apk_update_result"
+      until: "apk_update_result.rc == 0"
       retries: 3
       delay: 5
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
-    - name: use local upstream dns
+    - name: "use local upstream dns"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/resolv.dnsmasq.tor
         nameserver {{ tor_upstream_dns }}
         EOF
       changed_when: false
 
-    - name: create tor config and run tor
+    - name: "create tor config and run tor"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/tor/torrc
@@ -374,9 +374,9 @@
 
 
     - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
-      ansible.builtin.include_tasks: uci-validate.yml
+      ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -396,11 +396,11 @@
           echo "unchanged"
         fi
       loop: "{{ uci_vars }}"
-      register: uci_set_result
+      register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
 
-    - name: write, run and create cronjob /etc/scripts/tor-nodes-blocklist-update.sh
+    - name: "write, run and create cronjob /etc/scripts/tor-nodes-blocklist-update.sh"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor-nodes-blocklist-update.sh
@@ -460,7 +460,7 @@
 
       changed_when: false
 
-    - name: write, run and create cronjob /etc/scripts/tor_whitelist.sh
+    - name: "write, run and create cronjob /etc/scripts/tor_whitelist.sh"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/tor_whitelist.sh
@@ -492,14 +492,14 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh
+    - name: "write, run and create cronjob /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh"
       ansible.builtin.raw: |
         /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor
         cronjob="1 5 * * *   /etc/scripts/firewall_port_forwards_from_wan_to_newzone.sh tor"
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false        
 
-    - name: write /etc/nftables.d/10-tor_routing.sh
+    - name: "write /etc/nftables.d/10-tor_routing.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/nftables.d/10-tor_routing.sh
         #!/bin/sh
@@ -535,7 +535,7 @@
         tor_ifaces="$tor_ifaces }"
 
         # log
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces log prefix \"TOR_ROUTING_DROP: \"
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces log prefix \"TOR_ROUTING_DROP: '\"'
 
         # allow DHCP
         nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol udp udp sport 68 udp dport 67 accept
@@ -560,8 +560,8 @@
         nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr icmpv6 icmpv6 type echo-request dnat to "[::1]"
 
         # do not allow tor in tor
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_ipv4 log prefix \"TOR_ROUTING_IPV4_DROP: \" drop
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr tcp ip6 daddr @tor_ipv6 log prefix \"TOR_ROUTING_IPV6_DROP: \" drop
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_ipv4 log prefix \"TOR_ROUTING_IPV4_DROP: '\" drop'
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr tcp ip6 daddr @tor_ipv6 log prefix \"TOR_ROUTING_IPV6_DROP: '\" drop'
 
         # exceptions
         nft list set inet fw4 tor_whitelist >/dev/null 2>&1 && nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_whitelist tcp dport 443 accept
@@ -579,9 +579,9 @@
 
 
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit and reload network, tor and firewall
+        - name: "commit and reload network, tor and firewall"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -589,20 +589,20 @@
             - "/etc/init.d/tor restart"
             - "/etc/init.d/privoxy restart"
             - "/etc/init.d/firewall reload"
-          when: uci_set_result.changed
+          when: "uci_set_result.changed"
 
         # The resolver owns the segment's DHCP/RA service; on a plain access
         # point restarting it is what answered DHCP for the whole shared L2
         # bridge (own IP handed out as gateway/DNS).
-        - name: restart the local resolver on change
+        - name: "restart the local resolver on change"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq restart"
             - "/etc/init.d/odhcpd restart"
           when:
-            - uci_set_result.changed
-            - resolver_role.stdout | trim == 'resolver'
+            - "uci_set_result.changed"
+            - "resolver_role.stdout | trim == 'resolver'"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

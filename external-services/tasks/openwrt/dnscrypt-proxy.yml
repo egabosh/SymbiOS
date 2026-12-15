@@ -13,7 +13,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - dnscrypt-proxy2"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -26,28 +26,28 @@
     managed_ref: ""
     managed_resource_type: "dnscrypt_proxy"
     openwrt_packages:
-      - dnscrypt-proxy2
+      - "dnscrypt-proxy2"
    
     uci_vars:
       - { key: "network.lan.dns", value: "127.0.0.55" }
   
   tasks:
 
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
-    - name: write /etc/dnscrypt-proxy2/dnscrypt-proxy.toml
+    - name: "write /etc/dnscrypt-proxy2/dnscrypt-proxy.toml"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/dnscrypt-proxy2/dnscrypt-proxy.toml
         # Documentation https://github.com/DNSCrypt/dnscrypt-proxy/wiki
@@ -217,7 +217,7 @@
         
       changed_when: false
 
-    - name: write, run and create cronjob /etc/scripts/dnscrypt-proxy-blocklist-update.sh
+    - name: "write, run and create cronjob /etc/scripts/dnscrypt-proxy-blocklist-update.sh"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/dnscrypt-proxy-blocklist-update.sh
@@ -228,7 +228,7 @@
 
         touch blocked-names-local-whitelist.txt
         chmod 660 blocked-names-local-whitelist.txt
-        chown root: blocked-names-local-whitelist.txt
+        chown root: "blocked-names-local-whitelist.txt"
         # get hosts blocklist from https://github.com/StevenBlack/hosts
         for list in \
          https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts \
@@ -252,7 +252,7 @@
         rm -f ${g_tmp}/blocked-names.txt
         touch blocked-names-local-additions.txt
         chmod 660 blocked-names-local-additions.txt
-        chown root: blocked-names-local-additions.txt
+        chown root: "blocked-names-local-additions.txt"
        
         # additional hosts
         [ -s blocked-names-doh.txt ] && cat blocked-names-doh.txt >>blocked-names-fakenews-gambling.txt
@@ -350,7 +350,7 @@
 
       changed_when: false
 
-    - name: commit enable and restart
+    - name: "commit enable and restart"
       ansible.builtin.raw: "{{ item }}"
       loop:
         - "/etc/init.d/dnscrypt-proxy restart"
@@ -358,16 +358,16 @@
       changed_when: false
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: apply changes
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
-          when: uci_changed
+          when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

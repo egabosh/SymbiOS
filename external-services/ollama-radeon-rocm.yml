@@ -11,7 +11,7 @@
 #     command: systemctl is-active ollama
 ---
 - name: "{{ l_playbookname }} - Install and configure Ollama with AMD ROCm"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   become: true
 
@@ -24,141 +24,141 @@
     ollama_models_path: "/opt/ollama-models"
 
   tasks:
-    - name: Update APT cache
+    - name: "Update APT cache"
       ansible.builtin.apt:
         update_cache: true
-      tags: always
+      tags: "always"
       changed_when: false
 
-    - name: Install base packages (curl, tar, zstd, ca-certificates, wget)
+    - name: "Install base packages (curl, tar, zstd, ca-certificates, wget)"
       ansible.builtin.apt:
         name:
-          - curl
-          - tar
-          - zstd
-          - ca-certificates
-          - wget
-        state: present
-    
+          - "curl"
+          - "tar"
+          - "zstd"
+          - "ca-certificates"
+          - "wget"
+        state: "present"
+
     # Ollama user and files
-    - name: Create system group for Ollama
+    - name: "Create system group for Ollama"
       ansible.builtin.group:
         name: "{{ ollama_group }}"
         system: true
-        state: present
+        state: "present"
 
-    - name: Create system user for Ollama
+    - name: "Create system user for Ollama"
       ansible.builtin.user:
         name: "{{ ollama_user }}"
         group: "{{ ollama_group }}"
         system: true
-        shell: /bin/bash
+        shell: "/bin/bash"
         create_home: false
-        state: present
+        state: "present"
 
-    - name: Add ollama user to render and video groups
+    - name: "Add ollama user to render and video groups"
       ansible.builtin.user:
         name: "{{ ollama_user }}"
         groups: "render,video"
         append: true
 
-    - name: Create Ollama directories
+    - name: "Create Ollama directories"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: directory
+        state: "directory"
         owner: "{{ ollama_user }}"
         group: "{{ ollama_group }}"
-        mode: "0755"
+        mode: 0755
       loop:
         - "/home/ollama"
         - "{{ ollama_models_path }}"
 
-    - name: Check Ollama base archive checksum sidecar
+    - name: "Check Ollama base archive checksum sidecar"
       ansible.builtin.stat:
-        path: /opt/ollama-linux-amd64.tar.zst.sha256
-      register: ollama_base_checksum_stat
+        path: "/opt/ollama-linux-amd64.tar.zst.sha256"
+      register: "ollama_base_checksum_stat"
 
-    - name: Download base Ollama archive (for binary)
+    - name: "Download base Ollama archive (for binary)"
       ansible.builtin.get_url:
         url: "https://ollama.com/download/ollama-linux-amd64.tar.zst"
         dest: "/tmp/ollama-linux-amd64.tar.zst"
-        mode: "0644"
+        mode: 0644
         checksum: "{{ ('sha256:' + ((lookup('file', '/opt/ollama-linux-amd64.tar.zst.sha256') | trim).split() | first)) if ollama_base_checksum_stat.stat.exists else omit }}"
 
-    - name: Write Ollama base archive checksum sidecar
+    - name: "Write Ollama base archive checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum /tmp/ollama-linux-amd64.tar.zst | awk '{print $1}' > /opt/ollama-linux-amd64.tar.zst.sha256
       args:
-        executable: /bin/bash
-        creates: /opt/ollama-linux-amd64.tar.zst.sha256
+        executable: "/bin/bash"
+        creates: "/opt/ollama-linux-amd64.tar.zst.sha256"
 
-    - name: Check Ollama ROCm archive checksum sidecar
+    - name: "Check Ollama ROCm archive checksum sidecar"
       ansible.builtin.stat:
-        path: /opt/ollama-linux-amd64-rocm.tar.zst.sha256
-      register: ollama_rocm_checksum_stat
+        path: "/opt/ollama-linux-amd64-rocm.tar.zst.sha256"
+      register: "ollama_rocm_checksum_stat"
 
-    - name: Download Ollama ROCm archive
+    - name: "Download Ollama ROCm archive"
       ansible.builtin.get_url:
         url: "https://ollama.com/download/ollama-linux-amd64-rocm.tar.zst"
         dest: "/tmp/ollama-linux-amd64-rocm.tar.zst"
-        mode: "0644"
+        mode: 0644
         checksum: "{{ ('sha256:' + ((lookup('file', '/opt/ollama-linux-amd64-rocm.tar.zst.sha256') | trim).split() | first)) if ollama_rocm_checksum_stat.stat.exists else omit }}"
-      register: ollama_download
+      register: "ollama_download"
 
-    - name: Write Ollama ROCm archive checksum sidecar
+    - name: "Write Ollama ROCm archive checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum /tmp/ollama-linux-amd64-rocm.tar.zst | awk '{print $1}' > /opt/ollama-linux-amd64-rocm.tar.zst.sha256
       args:
-        executable: /bin/bash
-        creates: /opt/ollama-linux-amd64-rocm.tar.zst.sha256
+        executable: "/bin/bash"
+        creates: "/opt/ollama-linux-amd64-rocm.tar.zst.sha256"
 
-    - name: Ensure install prefix directory exists
+    - name: "Ensure install prefix directory exists"
       ansible.builtin.file:
         path: "{{ ollama_install_prefix }}"
-        state: directory
-        mode: "0755"
+        state: "directory"
+        mode: 0755
 
-    - name: Extract base Ollama binary to prefix
+    - name: "Extract base Ollama binary to prefix"
       ansible.builtin.command:
         cmd: "tar --zstd -xvf /tmp/ollama-linux-amd64.tar.zst -C {{ ollama_install_prefix }}"
       args:
         creates: "{{ ollama_install_prefix }}/bin/ollama"
 
-    - name: Extract Ollama ROCm libs to prefix (update existing task)
+    - name: "Extract Ollama ROCm libs to prefix (update existing task)"
       ansible.builtin.command:
         cmd: "tar --zstd -xvf /tmp/ollama-linux-amd64-rocm.tar.zst -C {{ ollama_install_prefix }}"
       args:
         creates: "{{ ollama_install_prefix }}/lib/ollama/rocm"
 
-    - name: Remove Ollama base archive
+    - name: "Remove Ollama base archive"
       ansible.builtin.file:
         path: "/tmp/ollama-linux-amd64.tar.zst"
-        state: absent
-      when: base_extract is defined and base_extract.changed
+        state: "absent"
+      when: "base_extract is defined and base_extract.changed"
 
-    - name: Remove Ollama ROCm archive  
+    - name: "Remove Ollama ROCm archive"
       ansible.builtin.file:
         path: "/tmp/ollama-linux-amd64-rocm.tar.zst"
-        state: absent
-      when: ollama_download is defined and ollama_download.changed
+        state: "absent"
+      when: "ollama_download is defined and ollama_download.changed"
 
-    - name: Set permissions for Ollama binary
+    - name: "Set permissions for Ollama binary"
       ansible.builtin.file:
         path: "{{ ollama_install_prefix }}/bin/ollama"
-        owner: root
-        group: root
-        mode: "0755"
-        state: file
+        owner: "root"
+        group: "root"
+        mode: 0755
+        state: "file"
 
     # Environment and systemd service
-    - name: Create environment file for Ollama (AMD/ROCm)
+    - name: "Create environment file for Ollama (AMD/ROCm)"
       ansible.builtin.copy:
         dest: "{{ ollama_env_file }}"
-        owner: root
-        group: root
-        mode: "0644"
+        owner: "root"
+        group: "root"
+        mode: 0644
         content: |
           # Ollama AMD ROCm configuration
           OLLAMA_GPU=amd
@@ -179,12 +179,12 @@
           OLLAMA_HOST=0.0.0.0:11434
           OLLAMA_ORIGINS=*
 
-    - name: Create systemd unit for Ollama
+    - name: "Create systemd unit for Ollama"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/ollama.service
-        owner: root
-        group: root
-        mode: "0644"
+        dest: "/etc/systemd/system/ollama.service"
+        owner: "root"
+        group: "root"
+        mode: 0644
         content: |
           [Unit]
           Description=Ollama Service (AMD ROCm)
@@ -205,34 +205,34 @@
           [Install]
           WantedBy=multi-user.target
 
-    - name: Reload systemd daemon
+    - name: "Reload systemd daemon"
       ansible.builtin.systemd:
         daemon_reload: true
 
-    - name: Enable Ollama service
+    - name: "Enable Ollama service"
       ansible.builtin.systemd:
-        name: ollama.service
+        name: "ollama.service"
         enabled: true
 
-    - name: Start Ollama service
+    - name: "Start Ollama service"
       ansible.builtin.systemd:
-        name: ollama.service
-        state: started
+        name: "ollama.service"
+        state: "started"
 
-    - name: Install UFW if not present
+    - name: "Install UFW if not present"
       ansible.builtin.apt:
-        name: ufw
-        state: present
+        name: "ufw"
+        state: "present"
 
-    - name: Allow Ollama port through UFW
+    - name: "Allow Ollama port through UFW"
       community.general.ufw:
-        rule: allow
+        rule: "allow"
         port: "11434"
-        proto: tcp
+        proto: "tcp"
       notify: "HANDLER {{ l_playbookname }} - reload ufw"
 
 
   handlers:
     - name: "HANDLER {{ l_playbookname }} - reload ufw"
-      ansible.builtin.command: ufw reload
+      ansible.builtin.command: "ufw reload"
 

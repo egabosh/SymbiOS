@@ -11,7 +11,7 @@
 #     command: rocminfo 2>/dev/null | grep -q "Agent" && echo ok || exit 1
 ---
 - name: "{{ l_playbookname }} - Install and update AMD ROCm"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -26,84 +26,84 @@
     # Pinned checksum for the currently targeted installer package. The URL
     # resolves "latest", so update this constant together with a version bump.
     amdgpu_install_checksum: "sha256:1f41127e0efaf7578b28d285c6e5dbe15b091d404ed092efe238ac77f1e4df5b"
-    ansible_remote_tmp: /opt/tmp/ansible_$$
+    ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
     # pre tasks
-    - name: Update APT cache
+    - name: "Update APT cache"
       ansible.builtin.apt:
         update_cache: true
-      tags: always
+      tags: "always"
       changed_when: false
 
-    - name: tmp-dir for following model downlaods,...
+    - name: "tmp-dir for following model downlaods,..."
       ansible.builtin.file:
         path: "/opt/tmp"
-        state: directory
-        owner: root
-        group: root
-        mode: "1777"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 1777
 
-    - name: Install base packages (curl, tar, zstd, ca-certificates, wget)
+    - name: "Install base packages (curl, tar, zstd, ca-certificates, wget)"
       ansible.builtin.apt:
         name:
-          - curl
-          - tar
-          - zstd
-          - ca-certificates
-          - wget
-        state: present
+          - "curl"
+          - "tar"
+          - "zstd"
+          - "ca-certificates"
+          - "wget"
+        state: "present"
 
     # AMDGPU + ROCm driver installation (based on AMD installer)
-    - name: Download amdgpu-install.deb
+    - name: "Download amdgpu-install.deb"
       ansible.builtin.get_url:
         url: "{{ amdgpu_url }}"
         dest: "/opt/amdgpu-install.deb"
-        mode: "0644"
+        mode: 0644
         force: true
         checksum: "{{ amdgpu_install_checksum }}"
       changed_when: false
 
-    - name: Install/Update amdgpu-install package
+    - name: "Install/Update amdgpu-install package"
       ansible.builtin.apt:
         deb: "/opt/amdgpu-install.deb"
-        state: present
+        state: "present"
         update_cache: true
-      register: amdgpu_install
+      register: "amdgpu_install"
 
-    - name: empty amdgpu-proprietary.list - needs to be there
+    - name: "empty amdgpu-proprietary.list - needs to be there"
       ansible.builtin.copy:
         content: ""
-        dest: /etc/apt/sources.list.d/amdgpu-proprietary.list
+        dest: "/etc/apt/sources.list.d/amdgpu-proprietary.list"
 
-    - name: Run amdgpu-install with graphics and ROCm usecases
+    - name: "Run amdgpu-install with graphics and ROCm usecases"
       ansible.builtin.command:
         cmd: "amdgpu-install -y --usecase=graphics,rocm --vulkan=radv --opencl=rocr --accept-eula"
-      when: amdgpu_install.changed
+      when: "amdgpu_install.changed"
 
-    - name: get latest ROCm-dir
+    - name: "get latest ROCm-dir"
       ansible.builtin.shell: |
         ls -d /opt/rocm-* 2>/dev/null | sort -V | tail -n1
-      register: rocm_latest_dir
+      register: "rocm_latest_dir"
       changed_when: false
       failed_when: false
 
-    - name: create /opt/rocm symlink
+    - name: "create /opt/rocm symlink"
       ansible.builtin.file:
         src: "{{ rocm_latest_dir.stdout }}"
-        dest: /opt/rocm
-        state: link
+        dest: "/opt/rocm"
+        state: "link"
         force: true
-      when: rocm_latest_dir.stdout | length > 0
+      when: "rocm_latest_dir.stdout | length > 0"
 
 
     # Generic GPU / ROCm helper tools
-    - name: Install generic GPU/ROCm helper packages
+    - name: "Install generic GPU/ROCm helper packages"
       ansible.builtin.apt:
         name:
-          - pciutils
-          - mesa-opencl-icd
-          - clinfo
-          - radeontop
-        state: present
+          - "pciutils"
+          - "mesa-opencl-icd"
+          - "clinfo"
+          - "radeontop"
+        state: "present"
 

@@ -118,11 +118,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy WordPress"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "wordpress.yml"
-    service_name: wordpress
+    service_name: "wordpress"
     # No service_domain on purpose: WordPress runs as instances, each with
     # its own domain (see the Instances tab). A generic
     # wordpress.<base_domain> would name a host that does not exist.
@@ -156,29 +156,29 @@
     # Load the instance list from the WebUI-managed config file. When the file
     # does not exist yet (service not configured), wordpress_instances stays an
     # empty list and the loops simply render no WordPress containers.
-    - name: Read instance config file
+    - name: "Read instance config file"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.slurp:
         src: "{{ wp_instances_file }}"
-      register: wp_instances_slurp
+      register: "wp_instances_slurp"
       failed_when: false
 
-    - name: Set wordpress_instances from config file
+    - name: "Set wordpress_instances from config file"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         wordpress_instances: "{{ (wp_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
-      when: wp_instances_slurp.content | default('') | length > 0
+      when: "wp_instances_slurp.content | default('') | length > 0"
 
     # Create the service directory (compose projects must exist before .env)
-    - name: Create /symbios/services/wordpress dir
+    - name: "Create /symbios/services/wordpress dir"
       ansible.builtin.file:
-        path: /symbios/services/wordpress
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/wordpress"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
     # Data directories: per-instance wp content + shared database volume.
     # Ownership is left to the WordPress entrypoint (chowns to www-data).
@@ -186,22 +186,22 @@
     # mariadbd drops privileges to it and must be able to read/write the
     # datadir. root:docker ownership makes InnoDB fail with errno 13
     # ("Can't read dir") and breaks every login including mysql.user lookups.
-    - name: Create database data dir
+    - name: "Create database data dir"
       ansible.builtin.file:
-        path: /symbios/services/wordpress/db-data
+        path: "/symbios/services/wordpress/db-data"
         owner: '999'
         group: '999'
-        state: directory
-        mode: '0750'
+        state: "directory"
+        mode: 0750
 
-    - name: Create per-instance wp-content dirs
+    - name: "Create per-instance wp-content dirs"
       ansible.builtin.file:
         path: "/symbios/services/wordpress/{{ item.name }}-data"
-        state: directory
-        mode: '0755'
+        state: "directory"
+        mode: 0755
       loop: "{{ wordpress_instances | default([]) }}"
 
-    - name: Deploy PHP overrides for WordPress instances (WP2Static / large exports)
+    - name: "Deploy PHP overrides for WordPress instances (WP2Static / large exports)"
       ansible.builtin.copy:
         dest: "/symbios/services/wordpress/php.ini"
         content: |
@@ -210,34 +210,34 @@
           max_input_time = 600
           upload_max_filesize = 512M
           post_max_size = 512M
-        mode: '0644'
-        owner: root
-        group: docker
+        mode: 0644
+        owner: "root"
+        group: "docker"
 
     # A static export (WP2Static and friends) writes into a share that a
     # static site serves. The share is mounted into the WordPress
     # container at the export path of the plugin, so the plugin needs no
     # reconfiguration. The share keeps its own ownership (the LDAP group
     # of the share); WordPress writes through an ACL for its own uid.
-    - name: Resolve the static export target of the instances
+    - name: "Resolve the static export target of the instances"
       ansible.builtin.set_fact:
         wordpress_export_targets: "{{ wordpress_export_targets | default({}) | combine({item.name: _wp_export_target}) }}"
       vars:
         _wp_export_target: "/symbios/services/static-web/htdocs/{{ item.static_export_site }}"
       loop: "{{ wordpress_instances | default([]) }}"
-      when: item.static_export_site is defined
+      when: "item.static_export_site is defined"
       changed_when: false
 
-    - name: Fail on a missing static export target
+    - name: "Fail on a missing static export target"
       ansible.builtin.stat:
         path: "{{ item }}"
       loop: "{{ wordpress_export_targets | default({}) | dict2items | map(attribute='value') | list }}"
-      register: wp_export_target_stats
+      register: "wp_export_target_stats"
       changed_when: false
 
-    - name: Assert that the static export targets exist
+    - name: "Assert that the static export targets exist"
       ansible.builtin.assert:
-        that: item.stat.exists
+        that: "item.stat.exists"
         fail_msg: >-
           The static export target of the WordPress instance does not exist ({{ item.item }}).
           Deploy the static web site first (services/static-web.yml), the export writes into
@@ -245,7 +245,7 @@
       loop: "{{ wp_export_target_stats.results | default([]) }}"
       changed_when: false
 
-    - name: Grant the WordPress user write access on the static export targets
+    - name: "Grant the WordPress user write access on the static export targets"
       ansible.builtin.shell: |
         set -e
         setfacl -R -m u:33:rwX "{{ item }}" && \
@@ -254,7 +254,7 @@
       changed_when: false
 
     # Generate/refresh the compose .env with root + per-instance credentials.
-    - name: Generate WordPress .env secrets
+    - name: "Generate WordPress .env secrets"
       ansible.builtin.shell: >
         {{ git_root }}/scripts/symbios-wordpress-env.sh
         {{ wordpress_instances | default([]) | map(attribute='name') | join(' ') }}
@@ -263,7 +263,7 @@
     # OIDC login per instance: a client secret, the OIDC client in Authelia,
     # the plugin in the instance and the must-use plugin that configures it
     # and restricts the login to the members of the instance group.
-    - name: Create the OIDC client secret of each instance
+    - name: "Create the OIDC client secret of each instance"
       ansible.builtin.shell: >
         /symbios/base-services/authelia/gen-oidc-client-secret.sh
         /symbios/services/wordpress/{{ item.name }}-oidc
@@ -271,7 +271,7 @@
       changed_when: false
 
     - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write the OIDC client of each instance in Authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         service_name: "wordpress-{{ item.name }}"
         oidc_client_name: "WordPress {{ item.name }}"
@@ -291,7 +291,7 @@
           - "https://{{ item.domain }}/wp-admin/admin-ajax.php?action=openid-connect-authorize"
       loop: "{{ wordpress_instances | default([]) }}"
 
-    - name: Read the WordPress .env
+    - name: "Read the WordPress .env"
       ansible.builtin.set_fact:
         wp_env: "{{ wp_env | default({}) | combine({ (item | split('=') | first): (item | split('=', 1) | last) }) }}"
       loop: >-
@@ -299,7 +299,7 @@
            | select('search', '=') | reject('search', '^#') | list }}
       changed_when: false
 
-    - name: Install the OpenID Connect plugin in each instance
+    - name: "Install the OpenID Connect plugin in each instance"
       ansible.builtin.shell: |
         set -e
         docker run --rm --user 33:33 --network symbios-wordpress_symbios-wordpress \
@@ -312,25 +312,25 @@
           --version={{ wordpress_oidc_plugin_version }} --activate --quiet
       loop: "{{ wordpress_instances | default([]) }}"
       changed_when: false
-      register: wp_oidc_plugin_install
-      failed_when: wp_oidc_plugin_install.rc != 0
+      register: "wp_oidc_plugin_install"
+      failed_when: "wp_oidc_plugin_install.rc != 0"
 
-    - name: Create the must-use plugin directory of each instance
+    - name: "Create the must-use plugin directory of each instance"
       ansible.builtin.file:
         path: "/symbios/services/wordpress/{{ item.name }}-data/wp-content/mu-plugins"
-        owner: www-data
-        group: www-data
-        state: directory
-        mode: '0755'
+        owner: "www-data"
+        group: "www-data"
+        state: "directory"
+        mode: 0755
       loop: "{{ wordpress_instances | default([]) }}"
 
-    - name: Deploy the OIDC must-use plugin of each instance
+    - name: "Deploy the OIDC must-use plugin of each instance"
       ansible.builtin.template:
-        src: wordpress/templates/mu-plugin-oidc.php.j2
+        src: "wordpress/templates/mu-plugin-oidc.php.j2"
         dest: "/symbios/services/wordpress/{{ item.name }}-data/wp-content/mu-plugins/symbios-oidc.php"
-        owner: www-data
-        group: www-data
-        mode: '0640'
+        owner: "www-data"
+        group: "www-data"
+        mode: 0640
       vars:
         wp:
           name: "{{ item.name }}"
@@ -345,41 +345,41 @@
 
     # WP-CLI for the instances: the static export plugin can be triggered
     # and diagnosed from the host (crawl and export of a site).
-    - name: Fetch WP-CLI checksum
+    - name: "Fetch WP-CLI checksum"
       ansible.builtin.get_url:
         url: "{{ wp_cli_url }}.sha256"
-        dest: /symbios/services/wordpress/wp-cli.phar.sha256
-        mode: '0644'
-        owner: root
-        group: root
+        dest: "/symbios/services/wordpress/wp-cli.phar.sha256"
+        mode: 0644
+        owner: "root"
+        group: "root"
         force: true
-      when: wp_cli_url | length > 0
+      when: "wp_cli_url | length > 0"
       changed_when: false
 
-    - name: Read WP-CLI checksum
+    - name: "Read WP-CLI checksum"
       ansible.builtin.slurp:
-        src: /symbios/services/wordpress/wp-cli.phar.sha256
-      register: wp_cli_checksum_file
-      when: wp_cli_url | length > 0
+        src: "/symbios/services/wordpress/wp-cli.phar.sha256"
+      register: "wp_cli_checksum_file"
+      when: "wp_cli_url | length > 0"
 
-    - name: Fetch WP-CLI
+    - name: "Fetch WP-CLI"
       ansible.builtin.get_url:
         url: "{{ wp_cli_url }}"
-        dest: /symbios/services/wordpress/wp-cli.phar
-        mode: '0755'
-        owner: root
-        group: root
+        dest: "/symbios/services/wordpress/wp-cli.phar"
+        mode: 0755
+        owner: "root"
+        group: "root"
         checksum: "sha256:{{ (wp_cli_checksum_file.content | b64decode | trim).split()[0] }}"
-      when: wp_cli_url | length > 0
+      when: "wp_cli_url | length > 0"
 
     # Render the single compose stack (shared MariaDB + one container per instance)
-    - name: /symbios/services/wordpress/docker-compose.yml
+    - name: "/symbios/services/wordpress/docker-compose.yml"
       ansible.builtin.template:
-        src: wordpress/templates/docker-compose.yml.j2
-        dest: /symbios/services/wordpress/docker-compose.yml
-        mode: '0440'
-        owner: root
-        group: docker
+        src: "wordpress/templates/docker-compose.yml.j2"
+        dest: "/symbios/services/wordpress/docker-compose.yml"
+        mode: 0440
+        owner: "root"
+        group: "docker"
       notify: "HANDLER {{ l_playbookname }} - Restart wordpress"
 
     # The phpMyAdmin host of an instance: the explicit per-instance value
@@ -400,9 +400,9 @@
     # in WordPress (OpenID Connect), which works on every domain. A
     # non-public instance is protected by the plugin (enforce_privacy), a
     # public one only guards the admin area.
-    - name: Determine the phpMyAdmin domain and the auth protection of every instance
+    - name: "Determine the phpMyAdmin domain and the auth protection of every instance"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         wordpress_phpmyadmin_domains: "{{ wordpress_phpmyadmin_domains | default({}) | combine({item.name: _wp_phpmyadmin_domain}) }}"
         wordpress_phpmyadmin_auth: "{{ wordpress_phpmyadmin_auth | default({}) | combine({item.name: _wp_phpmyadmin_auth}) }}"
@@ -417,9 +417,9 @@
         label: "{{ item.name }}"
       changed_when: false
 
-    - name: Fail on phpMyAdmin hosts outside the Authelia session cookie scope
+    - name: "Fail on phpMyAdmin hosts outside the Authelia session cookie scope"
       ansible.builtin.assert:
-        that: wordpress_phpmyadmin_auth[item.name] != 'unprotected'
+        that: "wordpress_phpmyadmin_auth[item.name] != 'unprotected'"
         fail_msg: >-
           The phpMyAdmin host of the WordPress instance {{ item.name }}
           ({{ wordpress_phpmyadmin_domains[item.name] }}) is not covered by a session cookie
@@ -427,43 +427,43 @@
           {{ base_domain }} or add the domain to authelia_cookie_domains.
       loop: "{{ wordpress_instances | default([]) }}"
       when:
-        - item.phpmyadmin | default(false) | bool
+        - "item.phpmyadmin | default(false) | bool"
       loop_control:
         label: "{{ item.name }}"
 
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for wordpress"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
     # Render the single Traefik file-provider snippet for all instances.
     # Traefik watches the providers directory, so no reload is required.
-    - name: /symbios/base-services/traefik/providers/wordpress.yml
+    - name: "/symbios/base-services/traefik/providers/wordpress.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.template:
-        src: wordpress/templates/traefik-wordpress.yml.j2
-        dest: /symbios/base-services/traefik/providers/wordpress.yml
-        mode: '0444'
-        owner: root
-        group: docker
+        src: "wordpress/templates/traefik-wordpress.yml.j2"
+        dest: "/symbios/base-services/traefik/providers/wordpress.yml"
+        mode: 0444
+        owner: "root"
+        group: "docker"
 
     # LDAP groups + Authelia access_control for restricted instances.
     # The group doubles as SFTP access gate for sftp:true instances (the
     # ACL tasks below grant it read/write on the instance data).
-    - name: Create LDAP group wordpress-<name> for restricted instances
+    - name: "Create LDAP group wordpress-<name> for restricted instances"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --name wordpress-{{ item.name }}"
       loop: "{{ wordpress_instances | default([]) }}"
       when:
-        - not (item.public | default(false) | bool) or (item.phpmyadmin | default(false) | bool) or (item.sftp | default(false) | bool)
+        - "not (item.public | default(false) | bool) or (item.phpmyadmin | default(false) | bool) or (item.sftp | default(false) | bool)"
       changed_when: false
       failed_when: false
 
-    - name: Add admin user to WordPress LDAP groups
+    - name: "Add admin user to WordPress LDAP groups"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --add-user --name wordpress-{{ item.name }} --uid {{ ldap_admin_uid | default('admin') }}"
       loop: "{{ wordpress_instances | default([]) }}"
       when:
-        - not (item.public | default(false) | bool) or (item.phpmyadmin | default(false) | bool) or (item.sftp | default(false) | bool)
+        - "not (item.public | default(false) | bool) or (item.phpmyadmin | default(false) | bool) or (item.sftp | default(false) | bool)"
       changed_when: false
       failed_when: false
 
@@ -482,14 +482,14 @@
     # to the group bits - which masks the group entry down to r-x and
     # takes the write access away from the SFTP users. Repair path for
     # drifted ownership: scripts/symbios-wordpress-fix-perms.sh
-    - name: Install ACL tools for SFTP ACLs
+    - name: "Install ACL tools for SFTP ACLs"
       ansible.builtin.apt:
-        name: acl
+        name: "acl"
         update_cache: false
         install_recommends: false
-      when: wordpress_instances | default([]) | selectattr('sftp', 'defined') | selectattr('sftp') | list | length > 0
+      when: "wordpress_instances | default([]) | selectattr('sftp', 'defined') | selectattr('sftp') | list | length > 0"
 
-    - name: Grant instance LDAP group access for SFTP instances
+    - name: "Grant instance LDAP group access for SFTP instances"
       ansible.builtin.shell: |
         set -e
         # Bind via a 0600 password file so the admin secret never enters
@@ -497,7 +497,7 @@
         GID=$(ldapsearch -x -H ldap://127.0.0.1:389 \
           -D "cn=head-of-ldap,{{ ldap_basedn }}" -y "$LDAP_ADMIN_PW_FILE" \
           -b "cn=wordpress-{{ item.name }},ou=groups,{{ ldap_basedn }}" gidNumber 2>/dev/null \
-          | sed -n 's/^gidNumber: //p' | head -1)
+          | sed -n 's/^gidNumber: "//p' | head -1)"
         [ -n "$GID" ] || { echo "no GID for wordpress-{{ item.name }}"; exit 1; }
         chmod -R g+s "/symbios/services/wordpress/{{ item.name }}-data"
         # o::--- removes the world permissions: the instance files carry the
@@ -509,18 +509,18 @@
       environment:
         LDAP_ADMIN_PW_FILE: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/.ldap_admin_pw"
       loop: "{{ wordpress_instances | default([]) }}"
-      when: item.sftp | default(false) | bool
+      when: "item.sftp | default(false) | bool"
       no_log: true
 
     # The site itself carries no Authelia rule: the login runs in WordPress
     # (OpenID Connect) and the group check happens in the must-use plugin.
     # Only the phpMyAdmin endpoint is protected by the forward auth.
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for WordPress phpMyAdmin domains"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       loop: "{{ wordpress_instances | default([]) }}"
       when:
-        - item.phpmyadmin | default(false) | bool
-        - wordpress_phpmyadmin_auth[item.name] == 'authelia'
+        - "item.phpmyadmin | default(false) | bool"
+        - "wordpress_phpmyadmin_auth[item.name] == 'authelia'"
       vars:
         service_name: "wordpress-{{ item.name }}-phpmyadmin"
         service_domain: "{{ wordpress_phpmyadmin_domains[item.name] }}"
@@ -529,12 +529,12 @@
 
     # Prune Authelia access_control blocks of instances that were removed from
     # the config (dead rules would otherwise accumulate in access_control).
-    - name: Read current Authelia access_control
+    - name: "Read current Authelia access_control"
       ansible.builtin.slurp:
-        src: /symbios/base-services/authelia/authelia-data/configuration.yml
-      register: wp_acl_cfg
+        src: "/symbios/base-services/authelia/authelia-data/configuration.yml"
+      register: "wp_acl_cfg"
 
-    - name: Detect stale WordPress access_control blocks
+    - name: "Detect stale WordPress access_control blocks"
       ansible.builtin.set_fact:
         wp_acl_stale: >-
           {{ (wp_acl_cfg.content | b64decode | regex_findall('^# BEGIN ANSIBLE MANAGED BLOCK (wordpress-[^ ]+) ACCESS CONTROL$', multiline=True) | list)
@@ -550,40 +550,40 @@
              | map('regex_replace', '$', '-phpmyadmin')
              | list }}
 
-    - name: Remove stale WordPress access_control blocks
+    - name: "Remove stale WordPress access_control blocks"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/authelia/authelia-data/configuration.yml
+        path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
         marker: "# {mark} ANSIBLE MANAGED BLOCK {{ item }} ACCESS CONTROL"
-        state: absent
+        state: "absent"
         backup: true
       loop: "{{ wp_acl_stale }}"
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # Bring up the database first, provision instance DBs/users, then start
     # the WordPress containers (avoids an install race on very first boot).
-    - name: Start shared MariaDB
-      ansible.builtin.shell: docker compose up -d db
+    - name: "Start shared MariaDB"
+      ansible.builtin.shell: "docker compose up -d db"
       args:
-        chdir: /symbios/services/wordpress
+        chdir: "/symbios/services/wordpress"
       changed_when: false
-      when: wordpress_instances | default([]) | length > 0
+      when: "wordpress_instances | default([]) | length > 0"
 
-    - name: Provision databases and users
+    - name: "Provision databases and users"
       ansible.builtin.shell: >
         {{ git_root }}/scripts/symbios-wordpress-db.sh
         {{ wordpress_instances | default([]) | map(attribute='name') | join(' ') }}
       changed_when: false
-      when: wordpress_instances | default([]) | length > 0
+      when: "wordpress_instances | default([]) | length > 0"
 
-    - name: Start WordPress instances
-      ansible.builtin.shell: docker compose up -d --remove-orphans
+    - name: "Start WordPress instances"
+      ansible.builtin.shell: "docker compose up -d --remove-orphans"
       args:
-        chdir: /symbios/services/wordpress
+        chdir: "/symbios/services/wordpress"
       changed_when: false
 
     # Deploy one HTTP healthcheck per instance (https://<domain> every 5 min)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       vars:
         service_name: "wordpress-{{ item.name }}"
         service_domain: "{{ item.domain }}"
@@ -591,16 +591,16 @@
 
     # Remove healthcheck files of instances that were removed from the config
     # file (the orphaned .check would otherwise keep failing every 5 min).
-    - name: Detect deployed WordPress instance healthchecks
+    - name: "Detect deployed WordPress instance healthchecks"
       ansible.builtin.find:
         paths: "{{ data_root }}/runchecks.d"
         patterns: "symbios-healthcheck-wordpress-*.check"
-      register: wp_hc_existing
+      register: "wp_hc_existing"
 
-    - name: Remove healthchecks of removed WordPress instances
+    - name: "Remove healthchecks of removed WordPress instances"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop: "{{ _wp_hc_stale }}"
       vars:
         _wp_hc_current: >-
@@ -619,9 +619,9 @@
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/wordpress-db.backup"
         create: true
-        mode: '0550'
-        owner: root
-        group: root
+        mode: 0550
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           if [[ -d ${g_services_root}/wordpress && -f ${g_services_root}/wordpress/.env ]]
@@ -634,10 +634,10 @@
             set +a
             if [[ -z "${WORDPRESS_DB_ROOT_PASSWORD:-}" ]]
             then
-              g_echo_error "WordPress backup skipped: no root password in .env"
+              g_echo_error "WordPress backup skipped: 'no root password in .env"'
             elif ! docker ps -qf "name=^symbios-wordpress-db$" | grep -q .
             then
-              g_echo_error "WordPress backup skipped: symbios-wordpress-db not running"
+              g_echo_error "WordPress backup skipped: 'symbios-wordpress-db not running"'
             else
               g_timestamp=$(date +"%Y%m%d%H%M")
               # Write a 0600 client defaults file inside the container via
@@ -652,7 +652,7 @@
                     'exec /usr/bin/mariadb-dump --defaults-extra-file=/tmp/.symbios-db.cnf --no-tablespaces -uroot --single-transaction --quick --routines --triggers --events --all-databases' \
                     2>${g_tmp}/dberr | gzip > $g_backupdir/symbios-wordpress-db-all-$g_timestamp.sql.gz
               then
-                g_echo_error "WordPress DB backup failed: $(cat ${g_tmp}/dberr)"
+                g_echo_error "WordPress DB backup failed: '$(cat ${g_tmp}/dberr)"'
               fi
               docker exec symbios-wordpress-db rm -f /tmp/.symbios-db.cnf
               g_old_backups=$(ls -1 $g_backupdir/symbios-wordpress-db-*.gz 2>/dev/null | wc -l)
@@ -663,11 +663,11 @@
             fi
           fi
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     # Register playbook as installed in the state file
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
@@ -675,12 +675,12 @@
     # --remove-orphans drops containers whose instances were removed from the
     # config file; their data dirs are NOT touched).
     - name: "HANDLER {{ l_playbookname }} - Restart wordpress"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
       vars:
-        compose_args: up -d --remove-orphans
+        compose_args: "up -d --remove-orphans"
 
     # Restart Authelia when access_control changes
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.shell: docker compose restart
+      ansible.builtin.shell: "docker compose restart"
       args:
-        chdir: /symbios/base-services/authelia
+        chdir: "/symbios/base-services/authelia"

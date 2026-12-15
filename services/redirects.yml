@@ -82,11 +82,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Configure redirects"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "redirects.yml"
-    service_name: redirects
+    service_name: "redirects"
     # Instance list is managed by the WebUI (Instances tab) and stored in
     # the writable config dir, NOT in inventory.yml (which stays
     # base-system only).
@@ -96,43 +96,43 @@
     # Load the instance list from the WebUI-managed config file. When the
     # file does not exist yet (service not configured), redirect_instances
     # stays an empty list and the provider renders no router.
-    - name: Read instance config file
+    - name: "Read instance config file"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.slurp:
         src: "{{ redirect_instances_file }}"
-      register: redirect_instances_slurp
+      register: "redirect_instances_slurp"
       failed_when: false
 
-    - name: Set redirect_instances from config file
+    - name: "Set redirect_instances from config file"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         redirect_instances: "{{ (redirect_instances_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
-      when: redirect_instances_slurp.content | default('') | length > 0
+      when: "redirect_instances_slurp.content | default('') | length > 0"
 
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for redirects"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
     # One router per instance, redirecting to the target of the instance.
     # Traefik watches the providers directory, so no reload is required.
-    - name: /symbios/base-services/traefik/providers/redirects.yml Traefik File Provider
+    - name: "/symbios/base-services/traefik/providers/redirects.yml Traefik File Provider"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.template:
-        src: redirects/templates/traefik-redirects.yml.j2
-        dest: /symbios/base-services/traefik/providers/redirects.yml
-        mode: '0444'
-        owner: root
-        group: docker
+        src: "redirects/templates/traefik-redirects.yml.j2"
+        dest: "/symbios/base-services/traefik/providers/redirects.yml"
+        mode: 0444
+        owner: "root"
+        group: "docker"
         backup: true
 
     # One healthcheck per instance: probes the domain, so a broken
     # redirect (or an unreachable target) is reported.
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck for each instance"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       vars:
         service_name: "redirects-{{ item.name }}"
         service_domain: "{{ item.domain }}"
@@ -140,16 +140,16 @@
 
     # Remove healthchecks of instances that were removed from the config
     # file (the orphaned .check would otherwise keep failing every 5 min).
-    - name: Detect deployed redirect healthchecks
+    - name: "Detect deployed redirect healthchecks"
       ansible.builtin.find:
         paths: "{{ data_root }}/runchecks.d"
         patterns: "symbios-healthcheck-redirects-*.check"
-      register: redirect_hc_existing
+      register: "redirect_hc_existing"
 
-    - name: Remove healthchecks of removed redirect instances
+    - name: "Remove healthchecks of removed redirect instances"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop: "{{ _redirect_hc_stale }}"
       vars:
         _redirect_hc_current: >-
@@ -160,4 +160,4 @@
         _redirect_hc_stale: "{{ redirect_hc_existing.files | map(attribute='path') | difference(_redirect_hc_current) | list }}"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"

@@ -50,7 +50,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - Configure HSTS preload"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -60,27 +60,27 @@
 
   pre_tasks:
     - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
-      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
     # Removing the provider is a real config change: Traefik must drop the
     # stale router before the flag is reported as disabled.
-    - name: Remove HSTS preload www redirect provider when disabled
+    - name: "Remove HSTS preload www redirect provider when disabled"
       ansible.builtin.file:
         path: "{{ hsts_provider }}"
-        state: absent
-      when: not (hsts_preload | default(false) | bool)
+        state: "absent"
+      when: "not (hsts_preload | default(false) | bool)"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # The wildcard CNAME already points www at this host. A normal Host rule
     # with the ACME resolver is enough to get a valid certificate; the
     # redirect sends www to the apex and keeps the path.
-    - name: Write HSTS preload www redirect provider
+    - name: "Write HSTS preload www redirect provider"
       ansible.builtin.copy:
         dest: "{{ hsts_provider }}"
-        mode: '0444'
-        owner: root
-        group: docker
+        mode: 0444
+        owner: "root"
+        group: "docker"
         backup: true
         content: |
           # {mark} ANSIBLE MANAGED BLOCK hsts-preload
@@ -88,7 +88,7 @@
             routers:
               hsts-preload-www:
                 rule: "Host(`www.{{ base_domain }}`)"
-                service: noop@internal
+                service: "noop@internal"
                 entryPoints:
                   - "https"
                 tls:
@@ -102,17 +102,17 @@
                   regex: "^https://[^/]+(/.*)?$"
                   replacement: "https://{{ base_domain }}${1}"
                   permanent: true
-      when: hsts_preload | default(false) | bool
+      when: "hsts_preload | default(false) | bool"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # Status polling is cheap and must not wait for the long SSL Labs scan.
-    - name: /etc/cron.d/symbios-hsts-preload
+    - name: "/etc/cron.d/symbios-hsts-preload"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/symbios-hsts-preload
+        path: "/etc/cron.d/symbios-hsts-preload"
         create: true
-        mode: '0644'
-        owner: root
-        group: root
+        mode: 0644
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
@@ -120,13 +120,13 @@
         backup: true
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "hsts-preload"
         state_playbook: "base-services/hsts-preload.yml"
 
   handlers:
     - name: "HANDLER {{ l_playbookname }} - Restart traefik"
-      ansible.builtin.shell: docker compose down && docker compose up -d
+      ansible.builtin.shell: "docker compose down && docker compose up -d"
       args:
         chdir: "{{ docker_path }}"

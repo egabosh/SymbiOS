@@ -50,7 +50,7 @@
 ---
 
 - name: "{{ l_playbookname }} - Install and configure Docker"
-  hosts: all
+  hosts: "all"
   gather_facts: true
   vars:
     l_playbookname: "docker.yml"
@@ -61,161 +61,161 @@
 
 ### Docker ###
 
-    - name: Create docker Group
+    - name: "Create docker Group"
       ansible.builtin.group:
-        name: docker
-        state: present
+        name: "docker"
+        state: "present"
         gid: 1003
 
-    - name: Create docker User
+    - name: "Create docker User"
       ansible.builtin.user:
-        name: docker
-        comment: docker User
+        name: "docker"
+        comment: "docker User"
         uid: 1003
-        group: docker
+        group: "docker"
 
-    - name: Hide docker user from login screen
+    - name: "Hide docker user from login screen"
       ansible.builtin.blockinfile:
-        path: /var/lib/AccountsService/users/docker
-        mode: "0444"
-        owner: root
-        group: root
+        path: "/var/lib/AccountsService/users/docker"
+        mode: 0444
+        owner: "root"
+        group: "root"
         create: true
         block: |
           [User]
           SystemAccount=true          
         backup: false
 
-    - name: Create base-services root dir
+    - name: "Create base-services root dir"
       ansible.builtin.file:
         path: "{{ base_services_root }}"
-        owner: docker
-        group: docker
-        state: directory
-        mode: '0750'
+        owner: "docker"
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
-    - name: Create services root dir
+    - name: "Create services root dir"
       ansible.builtin.file:
         path: "{{ services_root }}"
-        owner: docker
-        group: docker
-        state: directory
-        mode: '0750'
+        owner: "docker"
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
-    - name: Create docker data dir
+    - name: "Create docker data dir"
       ansible.builtin.file:
         path: "{{ docker_root }}"
-        owner: root
-        group: root
-        state: directory
-        mode: '0710'
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0710
 
-    - name: Create containerd data dir
+    - name: "Create containerd data dir"
       ansible.builtin.file:
         path: "{{ containerd_root }}"
-        owner: root
-        group: root
-        state: directory
-        mode: '0710'
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0710
 
-    - name: Create dir for container defaults
+    - name: "Create dir for container defaults"
       ansible.builtin.file:
         path: "{{ base_services_root }}/_defaults"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0750'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
-    - name: Set Docker distro to Ubuntu for Linux Mint
+    - name: "Set Docker distro to Ubuntu for Linux Mint"
       ansible.builtin.set_fact:
         docker_distribution: "ubuntu"
         docker_release: "noble"
       when: ansible_facts['distribution'] == "Linux Mint"
 
-    - name: Set Docker distro facts for non-Mint systems
+    - name: "Set Docker distro facts for non-Mint systems"
       ansible.builtin.set_fact:
         docker_distribution: "{{ ansible_facts['distribution'] | lower }}"
         docker_release: "{{ ansible_facts['distribution_release'] }}"
       when: ansible_facts['distribution'] != "Linux Mint"
 
-    - name: Ensure keyrings directory exists
+    - name: "Ensure keyrings directory exists"
       ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
+        path: "/etc/apt/keyrings"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0755
 
-    - name: Download Docker GPG key
+    - name: "Download Docker GPG key"
       ansible.builtin.get_url:
         url: "https://download.docker.com/linux/ubuntu/gpg"
-        dest: /tmp/docker.asc
-        mode: "0644"
+        dest: "/tmp/docker.asc"
+        mode: 0644
         checksum: "sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
       changed_when: false
 
-    - name: Dearmor Docker GPG key
+    - name: "Dearmor Docker GPG key"
       ansible.builtin.command:
         cmd: "gpg --dearmor -o /etc/apt/keyrings/docker.gpg /tmp/docker.asc"
-        creates: /etc/apt/keyrings/docker.gpg
+        creates: "/etc/apt/keyrings/docker.gpg"
 
-    - name: Remove temporary Docker key file
+    - name: "Remove temporary Docker key file"
       ansible.builtin.file:
-        path: /tmp/docker.asc
-        state: absent
+        path: "/tmp/docker.asc"
+        state: "absent"
       changed_when: false
 
-    - name: Get DEB architecture
+    - name: "Get DEB architecture"
       ansible.builtin.command:
-        cmd: dpkg --print-architecture
-      register: deb_architecture
+        cmd: "dpkg --print-architecture"
+      register: "deb_architecture"
       changed_when: false
 
-    - name: Add Docker repository
+    - name: "Add Docker repository"
       ansible.builtin.apt_repository:
         repo: "deb [arch={{ deb_architecture.stdout }} signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/{{ docker_distribution }} {{ docker_release }} stable"
-        state: present
-        filename: docker
+        state: "present"
+        filename: "docker"
 
-    - name: Update apt cache
+    - name: "Update apt cache"
       ansible.builtin.apt:
         update_cache: true
       changed_when: false
 
-    - name: Remove packages for docker from default repo if installed
+    - name: "Remove packages for docker from default repo if installed"
       ansible.builtin.apt:
         name:
-          - docker.io
-          - docker-compose
-          - containerd
-          - runc
-        state: absent
+          - "docker.io"
+          - "docker-compose"
+          - "containerd"
+          - "runc"
+        state: "absent"
         update_cache: false
         install_recommends: false
 
-    - name: Check if Docker data dir has containers
+    - name: "Check if Docker data dir has containers"
       ansible.builtin.stat:
         path: "{{ docker_root }}/containers"
-      register: data_dir_stat
+      register: "data_dir_stat"
 
-    - name: Packages for docker
+    - name: "Packages for docker"
       ansible.builtin.apt:
         name:
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-buildx-plugin
-          - docker-compose-plugin
-          - bridge-utils
-          - apache2-utils
-          - python3-docker
-          - mariadb-client
+          - "docker-ce"
+          - "docker-ce-cli"
+          - "containerd.io"
+          - "docker-buildx-plugin"
+          - "docker-compose-plugin"
+          - "bridge-utils"
+          - "apache2-utils"
+          - "python3-docker"
+          - "mariadb-client"
         update_cache: true
         install_recommends: false
 
     # docker0 does not exist before the first daemon start, so derive its
     # gateway from the configured pool instead of discovering it at runtime.
-    - name: Compute docker0 gateway for container DNS
+    - name: "Compute docker0 gateway for container DNS"
       ansible.builtin.set_fact:
         docker_bridge_ip: "{{ (docker_bridge_pool.split('/')[0].split('.')[:-1] | join('.')) ~ '.1' }}"
 
@@ -230,10 +230,10 @@
     # egress without touching each compose file. Pre-existing networks keep
     # their config; a network only picks this up when it is recreated.
 
-    - name: writing daemon.json (ipv6 settings + data-root + /24 bridge pools)
+    - name: "writing daemon.json (ipv6 settings + data-root + /24 bridge pools)"
       ansible.builtin.copy:
         dest: "/etc/docker/daemon.json"
-        validate: python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
         content: |
           {
             "data-root": "{{ docker_root }}",
@@ -245,15 +245,15 @@
                 "com.docker.network.enable_ipv6": "true"
               }
             },
-            "ipv6": true,
+            "ipv6": "true,"
             "fixed-cidr-v6": "fdab::/64",
-            "experimental": true,
-            "ip6tables": true,
+            "experimental": "true,"
+            "ip6tables": "true,"
             "dns": ["{{ docker_bridge_ip }}", "127.0.0.2"]
           }
-      register: daemon_json
+      register: "daemon_json"
 
-    - name: Write containerd config.toml (data root)
+    - name: "Write containerd config.toml (data root)"
       ansible.builtin.copy:
         dest: "/etc/containerd/config.toml"
         content: |
@@ -265,39 +265,39 @@
           address = "/run/containerd/containerd.sock"
           uid = 0
           gid = 0
-        mode: "0644"
-      register: containerd_config
+        mode: 0644
+      register: "containerd_config"
 
-    - name: Restart containerd if config changed
+    - name: "Restart containerd if config changed"
       ansible.builtin.systemd:
-        name: containerd
-        state: restarted
-      when: containerd_config.changed
+        name: "containerd"
+        state: "restarted"
+      when: "containerd_config.changed"
 
-    - name: Restart Docker if daemon.json changed or data dir missing
+    - name: "Restart Docker if daemon.json changed or data dir missing"
       block:
-        - name: Restart Docker
+        - name: "Restart Docker"
           ansible.builtin.service:
-            name: docker
-            state: restarted
-      when: daemon_json.changed or not data_dir_stat.stat.exists
+            name: "docker"
+            state: "restarted"
+      when: "daemon_json.changed or not data_dir_stat.stat.exists"
 
-    - name: Ensure Docker is running
+    - name: "Ensure Docker is running"
       ansible.builtin.service:
-        name: docker
-        state: started
+        name: "docker"
+        state: "started"
 
     # Default-bridge/build containers query the daemon DNS directly, so the
     # host stub must listen on docker0. 127.0.0.2 covers user-defined networks
     # whose embedded DNS forwards from the host netns.
 
-    - name: Extra stub listeners so containers reach the host DNS stub
+    - name: "Extra stub listeners so containers reach the host DNS stub"
       ansible.builtin.blockinfile:
-        path: /etc/systemd/resolved.conf.d/10-docker-dns.conf
+        path: "/etc/systemd/resolved.conf.d/10-docker-dns.conf"
         create: true
-        mode: '0644'
-        owner: root
-        group: root
+        mode: 0644
+        owner: "root"
+        group: "root"
         marker: "# {mark} DOCKER DNS STUB"
         block: |
           [Resolve]
@@ -311,8 +311,8 @@
         path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           cd {{ base_services_root }}/_defaults/mariadb
@@ -341,27 +341,27 @@
           sed -i "s/\!MYSQLPASSWORD\!/$f_mysqlpassword/g" envroot.db env.rootphpmyadmin
 
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     - name: "{{ base_services_root }}/_defaults/mariadb/genrootpw shebang"
       ansible.builtin.lineinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
-        insertbefore: BOF
+        insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
     # Generate initial passwords for MariaDB if envroot.db does not exist
-    - name: Gen initial passwords if not exists
-      ansible.builtin.shell: ./genrootpw
+    - name: "Gen initial passwords if not exists"
+      ansible.builtin.shell: "./genrootpw"
       args:
         chdir: "{{ base_services_root }}/_defaults/mariadb"
         creates: "{{ base_services_root }}/_defaults/mariadb/envroot.db"
 
-    - name: mariadb env defaults
+    - name: "mariadb env defaults"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/mariadb.env"
-        mode: "0444"
-        owner: root
-        group: root
+        mode: 0444
+        owner: "root"
+        group: "root"
         create: true
         block: |
           MARIADB_AUTO_UPGRADE=1
@@ -378,12 +378,12 @@
           MARIADB_SORT_BUFFER_SIZE=64K
         backup: true
 
-    - name: mariadb server config defaults
+    - name: "mariadb server config defaults"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root }}/_defaults/mariadb/99-server.cnf"
-        mode: "0444"
-        owner: root
-        group: root
+        mode: 0444
+        owner: "root"
+        group: "root"
         create: true
         block: |
           [mariadbd]
@@ -402,11 +402,11 @@
         backup: true
 
     - name: "INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
 
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "docker"
         state_playbook: "base-services/docker.yml"
@@ -414,12 +414,12 @@
 
     - name: "HANDLER {{ l_playbookname }} - Restart docker"
       ansible.builtin.service:
-        name: docker
-        state: restarted
+        name: "docker"
+        state: "restarted"
 
     - name: "HANDLER {{ l_playbookname }} - Restart systemd-resolved"
       ansible.builtin.service:
-        name: systemd-resolved
-        state: restarted
+        name: "systemd-resolved"
+        state: "restarted"
 
 

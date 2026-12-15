@@ -46,7 +46,7 @@
 
 ---
 - name: "{{ l_playbookname }} - Maintenance window"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "maintenance.yml"
@@ -60,21 +60,21 @@
     # Two schedulers would start backup and updates in parallel. Removing the
     # legacy cron files on every run keeps this an invariant, not a one-time
     # migration that a missed manual step could break.
-    - name: Remove legacy backup and autoupdate cron files
+    - name: "Remove legacy backup and autoupdate cron files"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop:
-        - /etc/cron.d/backup_local
-        - /etc/cron.d/autoupdate_local
+        - "/etc/cron.d/backup_local"
+        - "/etc/cron.d/autoupdate_local"
 
-    - name: /etc/cron.d/maintenance_local
+    - name: "/etc/cron.d/maintenance_local"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/maintenance_local
+        path: "/etc/cron.d/maintenance_local"
         create: true
-        mode: "0400"
-        owner: root
-        group: root
+        mode: 0400
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
@@ -83,7 +83,7 @@
         backup: true
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "maintenance"
         state_playbook: "base-services/maintenance.yml"

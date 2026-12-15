@@ -22,7 +22,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - Configure Telekom VDSL PPPoE"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -43,18 +43,18 @@
       - { key: "network.wan.peerdns", value: "1" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - pppoe_pw is defined and (pppoe_pw | string | length) > 0
-          - pppoe_user is defined and (pppoe_user | string | length) > 0
+          - "pppoe_pw is defined and (pppoe_pw | string | length) > 0"
+          - "pppoe_user is defined and (pppoe_user | string | length) > 0"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
     - name: "INCLUDE wan-pppoe.yml {{ l_playbookname }} - Configure Telekom VDSL WAN"
-      ansible.builtin.include_tasks: wan-pppoe.yml
+      ansible.builtin.include_tasks: "wan-pppoe.yml"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

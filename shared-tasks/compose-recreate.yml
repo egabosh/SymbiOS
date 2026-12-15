@@ -11,4 +11,4 @@
   ansible.builtin.shell: docker compose {{ compose_args | default('up -d --force-recreate') }}
   args:
     chdir: /symbios/services/{{ service_name }}
-  changed_when: not (compose_quiet | default(false) | bool)
+  changed_when: "not (compose_quiet | default(false) | bool)"

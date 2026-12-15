@@ -11,7 +11,7 @@
 #     command: systemctl is-active whisper-server
 ---
 - name: "{{ l_playbookname }} - Whisper TTS"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -23,73 +23,73 @@
     whisper_model: "ggml-large-v3-turbo.bin"
     whisper_model_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{{ whisper_model }}"
     whisper_lang: "de"
-    ansible_remote_tmp: /opt/tmp/ansible_$$
+    ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    - name: Update apt cache
+    - name: "Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
-    - name: Install build dependencies
+    - name: "Install build dependencies"
       ansible.builtin.apt:
         name:
-          - build-essential
-          - cmake
-          - git
-          - curl
-          - ufw
-          - wget
-        state: present
+          - "build-essential"
+          - "cmake"
+          - "git"
+          - "curl"
+          - "ufw"
+          - "wget"
+        state: "present"
 
-    - name: Clone/Update whisper.cpp repository
+    - name: "Clone/Update whisper.cpp repository"
       ansible.builtin.git:
-        repo: https://github.com/ggerganov/whisper.cpp.git
+        repo: "https://github.com/ggerganov/whisper.cpp.git"
         dest: "{{ whisper_dir }}"
-        version: master
+        version: "master"
         force: false
         update: true
       notify: "HANDLER {{ l_playbookname }} - Rebuild whisper.cpp for CPU"
 
-    - name: Create directories
+    - name: "Create directories"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: directory
-        mode: "0755"
+        state: "directory"
+        mode: 0755
       loop:
         - "{{ whisper_dir }}"
         - "{{ whisper_dir }}/models"
 
-    - name: Check for existing Whisper model
+    - name: "Check for existing Whisper model"
       ansible.builtin.stat:
         path: "{{ whisper_dir }}/models/{{ whisper_model }}"
-      register: whisper_model_stat
+      register: "whisper_model_stat"
 
-    - name: Check for Whisper model checksum sidecar
+    - name: "Check for Whisper model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
-      register: whisper_model_checksum_stat
+      register: "whisper_model_checksum_stat"
 
-    - name: Download Whisper model (if not present)
+    - name: "Download Whisper model (if not present)"
       ansible.builtin.get_url:
         url: "{{ whisper_model_url }}"
         dest: "{{ whisper_dir }}/models/{{ whisper_model }}"
-        mode: "0644"
+        mode: 0644
         timeout: 3600
         force: false
         checksum: "{{ ('sha256:' + ((lookup('file', whisper_dir + '/models/' + whisper_model + '.sha256') | trim).split() | first)) if whisper_model_checksum_stat.stat.exists else omit }}"
-      when: not whisper_model_stat.stat.exists
+      when: "not whisper_model_stat.stat.exists"
 
-    - name: Write Whisper model checksum sidecar
+    - name: "Write Whisper model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ whisper_dir }}/models/{{ whisper_model }}" | awk '{print $1}' > "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
       args:
-        executable: /bin/bash
+        executable: "/bin/bash"
         creates: "{{ whisper_dir }}/models/{{ whisper_model }}.sha256"
-      when: whisper_model_stat.stat.exists or (not whisper_model_checksum_stat.stat.exists)
+      when: "whisper_model_stat.stat.exists or (not whisper_model_checksum_stat.stat.exists)"
 
-    - name: Deploy systemd service file
+    - name: "Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -124,25 +124,25 @@
 
           [Install]
           WantedBy=multi-user.target
-        dest: /etc/systemd/system/whisper-server.service
-        owner: root
-        group: root
-        mode: "0644"
+        dest: "/etc/systemd/system/whisper-server.service"
+        owner: "root"
+        group: "root"
+        mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-server"
 
-    - name: Enable and start whisper-server service
+    - name: "Enable and start whisper-server service"
       ansible.builtin.systemd:
-        name: whisper-server
+        name: "whisper-server"
         enabled: true
-        state: started
+        state: "started"
         daemon_reload: true
 
-    - name: Deploy OpenAI-compatible whisper proxy script
+    - name: "Deploy OpenAI-compatible whisper proxy script"
       ansible.builtin.copy:
-        dest: /opt/whisper_openai_proxy.py
-        owner: llama
-        group: llama
-        mode: "0755"
+        dest: "/opt/whisper_openai_proxy.py"
+        owner: "llama"
+        group: "llama"
+        mode: 0755
         content: |
           #!/usr/bin/env python3
           """OpenAI-compatible proxy for whisper.cpp server.
@@ -168,7 +168,7 @@
 
 
           def _authorized(self):
-              """Require Authorization: Bearer <shared llama.cpp key>."""
+              """Require Authorization: 'Bearer <shared llama.cpp key>."""'
               header = self.headers.get("Authorization", "")
               if not header.startswith("Bearer "):
                   return False
@@ -233,7 +233,7 @@
                       f"{WHISPER_BACKEND}/inference",
                       data=body,
                       headers={
-                          "Content-Type": content_type,
+                          "Content-Type": "content_type,"
                           "Accept": "application/json",
                       },
                       method="POST",
@@ -242,15 +242,15 @@
                       with urllib.request.urlopen(req, timeout=BACKEND_TIMEOUT) as resp:
                           backend_data = json.loads(resp.read())
                   except urllib.error.HTTPError as e:
-                      self._json(e.code, {"error": e.read().decode()})
+                      self._json(e.code, {"error": "e.read().decode()})"
                       return
                   except Exception as e:
-                      self._json(500, {"error": str(e)})
+                      self._json(500, {"error": "str(e)})"
                       return
           
                   # whisper.cpp returns {"text": "..."} already
                   text = backend_data.get("text", "")
-                  self._json(200, {"text": text})
+                  self._json(200, {"text": "text})"
           
               def _json(self, status, data):
                   payload = json.dumps(data).encode()
@@ -281,12 +281,12 @@
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-openai-proxy"
 
 
-    - name: Deploy whisper-openai-proxy systemd service
+    - name: "Deploy whisper-openai-proxy systemd service"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/whisper-openai-proxy.service
-        owner: root
-        group: root
-        mode: '0644'
+        dest: "/etc/systemd/system/whisper-openai-proxy.service"
+        owner: "root"
+        group: "root"
+        mode: 0644
         content: |
           [Unit]
           Description=OpenAI-compatible proxy for whisper.cpp STT
@@ -308,18 +308,18 @@
           WantedBy=multi-user.target
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-openai-proxy"
 
-    - name: Enable and start whisper-openai-proxy service
+    - name: "Enable and start whisper-openai-proxy service"
       ansible.builtin.systemd:
-        name: whisper-openai-proxy
+        name: "whisper-openai-proxy"
         enabled: true
-        state: started
+        state: "started"
         daemon_reload: true
 
     - name: Allow whisper proxy port {{ proxy_port  }} in UFW
       community.general.ufw:
-        rule: allow
+        rule: "allow"
         port: "{{ proxy_port  }}"
-        proto: tcp
+        proto: "tcp"
       notify: "HANDLER {{ l_playbookname }} - reload ufw"
 
     #- name: Allow whisper proxy port {{ server_port  }} in UFW
@@ -333,7 +333,7 @@
   handlers: 
 
     - name: "HANDLER {{ l_playbookname }} - reload ufw"
-      ansible.builtin.command: ufw reload
+      ansible.builtin.command: "ufw reload"
 
     - name: "HANDLER {{ l_playbookname }} - Rebuild whisper.cpp for CPU"
       ansible.builtin.shell: |
@@ -342,20 +342,20 @@
         cmake --build build -j$(nproc) --target whisper-server
       args:
         chdir: "{{ whisper_dir }}"
-      register: build_result
-      changed_when: build_result.rc == 0
+      register: "build_result"
+      changed_when: "build_result.rc == 0"
       notify: "HANDLER {{ l_playbookname }} - Restart whisper-server"
 
     - name: "HANDLER {{ l_playbookname }} - Restart whisper-server"
       ansible.builtin.systemd:
-        name: whisper-server
-        state: restarted
+        name: "whisper-server"
+        state: "restarted"
         daemon_reload: true
 
     - name: "HANDLER {{ l_playbookname }} - Restart whisper-openai-proxy"
       ansible.builtin.systemd:
-        name: whisper-openai-proxy
-        state: restarted
+        name: "whisper-openai-proxy"
+        state: "restarted"
         daemon_reload: true
 
 

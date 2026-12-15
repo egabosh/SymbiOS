@@ -48,65 +48,65 @@
 ---
 
 - name: "{{ l_playbookname }} - Firewall with ufw"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "firewall.yml"
   tasks:
 
-    - name: Install Basic Packages
+    - name: "Install Basic Packages"
       ansible.builtin.apt:
         name: 
-          - ufw
+          - "ufw"
         update_cache: false
         install_recommends: false
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow all access to tcp port 33 (ssh)"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '33'
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow chromecats port 8010 from all IPv4/IPv6 private networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '8010'
         ufw_src: "{{ item }}"
       loop:
-        - 10.0.0.0/8
-        - 172.16.0.0/12
-        - 192.168.0.0/16
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
         - fc00::/7
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow webui port 8080 from all IPv4/IPv6 private networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '8080'
         ufw_src: "{{ item }}"
       loop:
-        - 10.0.0.0/8
-        - 172.16.0.0/12
-        - 192.168.0.0/16
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
         - fc00::/7
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow syslog port 514 from all IPv4/IPv6 private networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '514'
         ufw_src: "{{ item }}"
         ufw_proto: 'udp'
       loop:
-        - 10.0.0.0/8
-        - 172.16.0.0/12
-        - 192.168.0.0/16
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
         - fc00::/7
 
     # Earlier releases allowed 53 from all private nets while the opt-in was
     # on. Drop those broad rules; the Docker-pool rules below replace them.
-    - name: Remove obsolete broad DNS rules
+    - name: "Remove obsolete broad DNS rules"
       community.general.ufw:
-        rule: allow
+        rule: "allow"
         delete: true
-        direction: in
+        direction: "in"
         proto: "{{ item.1 }}"
         src: "{{ item.0 }}"
         port: '53'
@@ -116,7 +116,7 @@
     # Default-bridge/build containers query the host DNS stub directly.
     # Only the Docker pools need access - keep the whole LAN out of it.
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow DNS port 53 from the Docker networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '53'
         ufw_proto: "{{ item.1 }}"
@@ -124,7 +124,7 @@
       loop: "{{ ['10.42.0.0/16', 'fdab::/64'] | product(['tcp', 'udp']) | list }}"
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow extra inbound ports for IPv6 port forwarding"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: "{{ item.port | string }}"
         ufw_proto: "{{ item.proto }}"
@@ -135,18 +135,18 @@
     # reachable via provider console - the web unlock API stays silent
     # behind the firewall (seen Oct 2026: curl hung, UFW BLOCK on :443).
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '443'
 
-    - name: Deny everything per policy and enable UFW
+    - name: "Deny everything per policy and enable UFW"
       community.general.ufw:
-        state: enabled
-        policy: deny
+        state: "enabled"
+        policy: "deny"
 
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "firewall"
         state_playbook: "base-services/firewall.yml"

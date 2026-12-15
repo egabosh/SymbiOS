@@ -61,41 +61,41 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy YouTube-DL"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "youtube-dl.yml"
-    service_name: youtube-dl
+    service_name: "youtube-dl"
     # Finished downloads land directly in the shared video library
     # (see mediapaths.md) so Jellyfin picks them up. Points at a
     # service-local directory only when explicitly overridden.
     youtube_dl_downloaddir: "{{ media_videos | default('/symbios/media/videos') }}/downloads"
   tasks:
 
-    - name: Create /symbios/services/youtube-dl dir
+    - name: "Create /symbios/services/youtube-dl dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
-    - name: Create the download target directory
+    - name: "Create the download target directory"
       ansible.builtin.file:
         path: "{{ youtube_dl_downloaddir }}"
-        owner: root
+        owner: "root"
         group: "{{ media_gid | default(31000) }}"
-        state: directory
-        mode: '2770'
+        state: "directory"
+        mode: 2770
 
     # /symbios/services/youtube-dl/Dockerfile
-    - name: /symbios/services/youtube-dl/Dockerfile
+    - name: "/symbios/services/youtube-dl/Dockerfile"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/Dockerfile"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # yt-dlp image with ffmpeg for merging and post-processing streams.
@@ -112,13 +112,13 @@
       notify: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
 
     # /symbios/services/youtube-dl/docker-compose.yml Container Configuration
-    - name: /symbios/services/youtube-dl/docker-compose.yml Container Configuration
+    - name: "/symbios/services/youtube-dl/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           name: ""
@@ -127,21 +127,21 @@
 
             {{ service_name }}:
               build:
-                context: .
-                dockerfile: Dockerfile
+                context: "."
+                dockerfile: "Dockerfile"
               container_name: {{ service_name }}
               # One-shot job: never restarted automatically
               restart: "no"
               # yt-dlp writes into the current working directory, so this is
               # what decides where the result ends up
-              working_dir: /downloaddir
+              working_dir: "/downloaddir"
               volumes:
                 - /etc/localtime:/etc/localtime:ro
                 # Long syntax with create_host_path:false: fail closed when
                 # the volume is missing instead of downloading into void.
-                - type: bind
+                - type: "bind"
                   source: {{ youtube_dl_downloaddir }}
-                  target: /downloaddir
+                  target: "/downloaddir"
                   read_only: false
                   bind:
                     create_host_path: false
@@ -150,21 +150,21 @@
 
     # Earlier releases installed a wrapper in /usr/local/bin. The script now
     # lives only in git_root/scripts and is called by its bare name from PATH.
-    - name: Remove legacy /usr/local/bin/youtube-dl
+    - name: "Remove legacy /usr/local/bin/youtube-dl"
       ansible.builtin.file:
-        path: /usr/local/bin/youtube-dl
-        state: absent
+        path: "/usr/local/bin/youtube-dl"
+        state: "absent"
 
-    - name: Build the youtube-dl image
-      ansible.builtin.shell: docker compose build
+    - name: "Build the youtube-dl image"
+      ansible.builtin.shell: "docker compose build"
       args:
         chdir: "/symbios/services/{{ service_name }}"
       changed_when: false
 
     - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
-        service_name: youtube-dl
+        service_name: "youtube-dl"
         # The container is a one-shot job that is never running idle, and its
         # image is deleted by every "docker system prune -af" (nothing
         # references it between runs; the wrapper rebuilds on demand via
@@ -176,11 +176,11 @@
         check_error: "Healthcheck failed for youtube-dl: compose config or download target directory missing"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
-      ansible.builtin.shell: docker compose build --pull
+      ansible.builtin.shell: "docker compose build --pull"
       args:
         chdir: "/symbios/services/{{ service_name }}"

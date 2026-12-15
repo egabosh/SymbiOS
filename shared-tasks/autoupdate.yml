@@ -24,8 +24,8 @@
   ansible.builtin.copy:
     dest: "{{ data_root }}/autoupdate.d/{{ autoupdate_name | default(service_name) }}.update"
     mode: "{{ autoupdate_mode | default('0400') }}"
-    owner: root
-    group: root
+    owner: "root"
+    group: "root"
     content: "{{ autoupdate_content }}"
-    validate: /bin/bash -n %s
-  register: autoupdate_result
+    validate: "/bin/bash -n %s"
+  register: "autoupdate_result"

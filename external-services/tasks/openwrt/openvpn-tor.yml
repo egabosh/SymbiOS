@@ -22,7 +22,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - openvpn server for br-tor"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -36,11 +36,11 @@
     managed_resource_type: "openvpn_tor"
     tor_bridge_port: "tap2"
     openwrt_packages:
-      - openvpn-mbedtls
-      - luci-app-openvpn
-      - luci-i18n-openvpn-de
-      - openvpn-easy-rsa
-      - openssh-keygen
+      - "openvpn-mbedtls"
+      - "luci-app-openvpn"
+      - "luci-i18n-openvpn-de"
+      - "openvpn-easy-rsa"
+      - "openssh-keygen"
 
     uci_vars:
       # openvpn server
@@ -80,35 +80,35 @@
       - { key: "openvpn.torvpn.up", value: "/etc/openvpn/tor-dev2bridge.sh" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - tor_clients is defined
+          - "tor_clients is defined"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
     - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the OpenVPN server"
-      ansible.builtin.include_tasks: resolve-lan-ip.yml
+      ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   tasks:
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
     # Every client gets a fresh certificate from the same CA, so a client that
     # cannot be reached here would keep a config the server no longer has.
     # Fail before the PKI is touched instead of locking that client out.
-    - name: check that all vpn clients are reachable
+    - name: "check that all vpn clients are reachable"
       ansible.builtin.raw: |
         failed=""
         for client in {{ tor_clients }}
@@ -127,7 +127,7 @@
       changed_when: false
 
 
-    - name: hotplug skript if br-tor is restarted
+    - name: "hotplug skript if br-tor is restarted"
       ansible.builtin.raw: |
         cat << 'EOF' >/etc/hotplug.d/iface/99-openvpn-br-tor
         [ "$ACTION" = "ifup" -a "$INTERFACE" = "br-tor" ] && {
@@ -138,7 +138,7 @@
         chmod 644 /etc/hotplug.d/iface/99-openvpn-br-tor
       changed_when: false
 
-    - name: /etc/openvpn/tor-dev2bridge.sh
+    - name: "/etc/openvpn/tor-dev2bridge.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/openvpn/tor-dev2bridge.sh
         #!/bin/bash
@@ -164,7 +164,7 @@
       changed_when: false
 
 
-    - name: create script for easy-rsa pki and cronjob
+    - name: "create script for easy-rsa pki and cronjob"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/openvpn-tor-easyrsa.sh
@@ -313,7 +313,7 @@
           REMOTE_SUM=$(ssh -o BatchMode=yes ${CLIENT_HOSTNAME} "md5sum /etc/openvpn/${CLIENT_NAME}.ovpn 2>/dev/null | cut -d' ' -f1")
           if [ "$LOCAL_SUM" = "$REMOTE_SUM" ]
           then
-            echo "client config up to date: ${CLIENT_HOSTNAME}"
+            echo "client config up to date: '${CLIENT_HOSTNAME}"'
             continue
           fi
           # copy openvpn client config
@@ -369,7 +369,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: create script for add tap in bridge if not in
+    - name: "create script for add tap in bridge if not in"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/openvpn-tor-tap-in-bridge.sh
         #!/bin/bash
@@ -380,14 +380,14 @@
         # does dev exist?
         if ! ip link show "$DEV" >/dev/null 2>&1
         then
-          echo "Error: Device $DEV does not exist"
+          echo "Error: 'Device $DEV does not exist"'
           exit 1
         fi
 
         # does bridge exist?
         if ! brctl show "$BR" 2>/dev/null | grep -q "^$BR"
         then
-          echo "Error: Bridge $BR does not exist"
+          echo "Error: 'Bridge $BR does not exist"'
           exit 2
         fi
 
@@ -413,18 +413,18 @@
 
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: apply changes
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             # restart only the managed instance, a full restart drops the
             # other VPN tunnels on this host as well
             - "/etc/init.d/openvpn restart torvpn"
-          when: uci_changed
+          when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

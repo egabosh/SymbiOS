@@ -11,136 +11,136 @@
 #     command: systemctl is-active comfyui
 ---
 - name: "{{ l_playbookname }} - Install ComfyUI (CPU) on ai.lan"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
     l_playbookname: "comfyui-pics-cpu.yml"
-    comfyui_user: llama
-    comfyui_dir: /opt/comfyui
+    comfyui_user: "llama"
+    comfyui_dir: "/opt/comfyui"
     comfyui_port: 8188
-    ansible_remote_tmp: /opt/tmp/ansible_$$
+    ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   environment:
-    TMPDIR: /opt/tmp
-    PIP_CACHE_DIR: /opt/.pip-cache
+    TMPDIR: "/opt/tmp"
+    PIP_CACHE_DIR: "/opt/.pip-cache"
 
   tasks:
 
-    - name: Ensure llama user exists
+    - name: "Ensure llama user exists"
       ansible.builtin.user:
         name: "{{ comfyui_user }}"
-        groups: video
+        groups: "video"
         append: true
         system: true
         create_home: true
-        shell: /usr/sbin/nologin
+        shell: "/usr/sbin/nologin"
       ignore_errors: true
 
-    - name: Install Python and build deps
+    - name: "Install Python and build deps"
       ansible.builtin.apt:
         name:
-          - python3
-          - python3-pip
-          - python3-venv
-          - python3-requests
-          - git
-          - libgl1
-          - libglib2.0-0
-          - ca-certificates
-          - wget
-        state: present
+          - "python3"
+          - "python3-pip"
+          - "python3-venv"
+          - "python3-requests"
+          - "git"
+          - "libgl1"
+          - "libglib2.0-0"
+          - "ca-certificates"
+          - "wget"
+        state: "present"
         update_cache: true
 
-    - name: Clone ComfyUI repository
+    - name: "Clone ComfyUI repository"
       ansible.builtin.git:
-        repo: https://github.com/comfyanonymous/ComfyUI.git
+        repo: "https://github.com/comfyanonymous/ComfyUI.git"
         dest: "{{ comfyui_dir }}"
-        version: master
+        version: "master"
         force: true
         update: true
       become: true
       become_user: "{{ comfyui_user }}"
 
-    - name: Create Python virtualenv
+    - name: "Create Python virtualenv"
       ansible.builtin.command:
         cmd: python3 -m venv {{ comfyui_dir }}/venv
         creates: "{{ comfyui_dir }}/venv/bin/python"
 
-    - name: Upgrade pip in venv
+    - name: "Upgrade pip in venv"
       ansible.builtin.pip:
-        name: pip
-        state: latest
+        name: "pip"
+        state: "latest"
         virtualenv: "{{ comfyui_dir }}/venv"
-        virtualenv_python: python3
+        virtualenv_python: "python3"
 
-    - name: CPU torch
+    - name: "CPU torch"
       ansible.builtin.pip:
-        name: torch
+        name: "torch"
         virtualenv: "{{ comfyui_dir }}/venv"
         extra_args: "--index-url https://download.pytorch.org/whl/cpu --force-reinstall"
 
-    - name: Install ComfyUI Python dependencies in venv
+    - name: "Install ComfyUI Python dependencies in venv"
       ansible.builtin.pip:
         requirements: "{{ comfyui_dir }}/requirements.txt"
         virtualenv: "{{ comfyui_dir }}/venv"
         chdir: "{{ comfyui_dir }}"
         extra_args: "--index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple"
 
-    - name: kornia entfernen (AVX2-Binary crasht auf Xeon E5-2696)
+    - name: "kornia entfernen (AVX2-Binary crasht auf Xeon E5-2696)"
       ansible.builtin.pip:
         name:
-          - kornia
-          - kornia-rs
+          - "kornia"
+          - "kornia-rs"
         virtualenv: "{{ comfyui_dir }}/venv"
-        state: absent
+        state: "absent"
  
-    - name: kornia-Import lazy machen (top-level import kornia = Startup-Crash)
+    - name: "kornia-Import lazy machen (top-level import kornia = Startup-Crash)"
       ansible.builtin.replace:
         path: "{{ comfyui_dir }}/comfy_extras/nodes_post_processing.py"
         regexp: '^import kornia$'
         replace: '# import kornia (lazy, siehe Funktionen)'
  
-    - name: Git skip-worktree für gepatche Node-Datei
+    - name: "Git skip-worktree für gepatche Node-Datei"
       ansible.builtin.command:
-        cmd: git update-index --skip-worktree comfy_extras/nodes_post_processing.py
+        cmd: "git update-index --skip-worktree comfy_extras/nodes_post_processing.py"
         chdir: "{{ comfyui_dir }}"
       changed_when: false
       become: true
       become_user: "{{ comfyui_user }}"
 
-    - name: create models dir
+    - name: "create models dir"
       ansible.builtin.file:
         path: "{{ comfyui_dir }}/models/checkpoints"
-        state: directory
-        mode: "0755"
+        state: "directory"
+        mode: 0755
 
-    - name: Check for SD 1.5 model checksum sidecar
+    - name: "Check for SD 1.5 model checksum sidecar"
       ansible.builtin.stat:
         path: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
-      register: comfyui_sd15_checksum_stat
+      register: "comfyui_sd15_checksum_stat"
 
-    - name: downlaod SD 1.5 model
+    - name: "downlaod SD 1.5 model"
       ansible.builtin.get_url:
-        url: https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned.safetensors
+        url: "https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned.safetensors"
         dest: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors"
         timeout: 120
         checksum: "{{ ('sha256:' + ((lookup('file', comfyui_dir + '/models/checkpoints/sd15.safetensors.sha256') | trim).split() | first)) if comfyui_sd15_checksum_stat.stat.exists else omit }}"
 
-    - name: Write SD 1.5 model checksum sidecar
+    - name: "Write SD 1.5 model checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors" | awk '{print $1}' > "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
       args:
-        executable: /bin/bash
+        executable: "/bin/bash"
         creates: "{{ comfyui_dir }}/models/checkpoints/sd15.safetensors.sha256"
 
-    - name: Deploy ComfyUI systemd service
+    - name: "Deploy ComfyUI systemd service"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/comfyui.service
-        owner: root
-        group: root
-        mode: "0644"
+        dest: "/etc/systemd/system/comfyui.service"
+        owner: "root"
+        group: "root"
+        mode: 0644
         content: |
           [Unit]
           Description=ComfyUI (CPU)
@@ -161,32 +161,32 @@
           WantedBy=multi-user.target
       notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
-    - name: Enable ComfyUI
+    - name: "Enable ComfyUI"
       ansible.builtin.systemd:
-        name: comfyui
+        name: "comfyui"
         enabled: true
         daemon_reload: true
 
-    - name: Deploy ComfyUI workflow (API format)
+    - name: "Deploy ComfyUI workflow (API format)"
       ansible.builtin.copy:
         dest: "{{ comfyui_dir }}/workflow_api.json"
         owner: "{{ comfyui_user }}"
         group: "{{ comfyui_user }}"
-        mode: "0644"
+        mode: 0644
         content: |
           {
             "3": {
               "class_type": "KSampler",
               "inputs": {
-                "cfg": 8.0,
-                "denoise": 1.0,
+                "cfg": "8.0,"
+                "denoise": "1.0,"
                 "latent_image": ["5", 0],
                 "model": ["4", 0],
                 "negative": ["6", 0],
                 "positive": ["7", 0],
                 "sampler_name": "euler",
                 "scheduler": "normal",
-                "seed": 42,
+                "seed": "42,"
                 "steps": 20
               }
             },
@@ -199,8 +199,8 @@
             "5": {
               "class_type": "EmptyLatentImage",
               "inputs": {
-                "batch_size": 1,
-                "height": 512,
+                "batch_size": "1,"
+                "height": "512,"
                 "width": 512
               }
             },
@@ -239,7 +239,7 @@
           }
       notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
-    - name: Set ownership on ComfyUI directory
+    - name: "Set ownership on ComfyUI directory"
       ansible.builtin.file:
         path: "{{ comfyui_dir }}"
         owner: "{{ comfyui_user }}"
@@ -255,6 +255,6 @@
   handlers:
     - name: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
       ansible.builtin.systemd:
-        name: comfyui
-        state: restarted
+        name: "comfyui"
+        state: "restarted"
         daemon_reload: true

@@ -72,7 +72,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - allow to lan"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -100,23 +100,23 @@
       - { key: "firewall.rule_forward_lan_{{ rule_name }}.dest_ip",     value: "{{ dest_ip | default('') }}" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - state in ['present', 'absent']
-          - rule_name is defined and (rule_name | string | length > 0)
-          - state == 'absent' or (dest_ip is defined and dest_port is defined)
+          - "state in ['present', 'absent']"
+          - "rule_name is defined and (rule_name | string | length > 0)"
+          - "state == 'absent' or (dest_ip is defined and dest_port is defined)"
           # The name is embedded in shell commands on the target.
-          - rule_name is match('^[A-Za-z0-9._-]+$')
+          - "rule_name is match('^[A-Za-z0-9._-]+$')"
         fail_msg: "state must be present or absent; rule_name is required, dest_ip/dest_port only for state=present."
         quiet: true
 
   tasks:
     # --- absent: remove the rule ----------------------------------------
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the allow rule"
-      when: state == 'absent'
+      when: "state == 'absent'"
       block:
-        - name: Delete the rule section
+        - name: "Delete the rule section"
           ansible.builtin.raw: |
             if uci -q show "firewall.rule_forward_lan_{{ rule_name }}" > /dev/null 2>&1
             then
@@ -126,16 +126,16 @@
             else
               echo unchanged
             fi
-          register: delete_result
+          register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: Reload the firewall
-          ansible.builtin.raw: /etc/init.d/firewall reload
-          when: delete_result is changed
+        - name: "Reload the firewall"
+          ansible.builtin.raw: "/etc/init.d/firewall reload"
+          when: "delete_result is changed"
 
         # A removal must not leave a stale entry in managed.json.
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids:
@@ -143,9 +143,9 @@
 
     # --- present: create or update the rule -----------------------------
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the allow rule"
-      when: state != 'absent'
+      when: "state != 'absent'"
       block:
-        - name: Set the uci values if needed
+        - name: "Set the uci values if needed"
           ansible.builtin.raw: |
             current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
             desired="{{ item.value }}"
@@ -161,22 +161,22 @@
               echo "unchanged"
             fi
           loop: "{{ uci_vars }}"
-          register: uci_set_result
+          register: "uci_set_result"
           # A changed_when sees no register of its own loop, so the loop is
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: Remember whether any uci value changed
+        - name: "Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-        - name: Apply the changes
+        - name: "Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/firewall reload"
-          when: uci_changed | default(false) | bool
+          when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"

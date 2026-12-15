@@ -28,7 +28,7 @@
 # running services/sftp-share.yml. See playbooks.md ("Home backup of Linux Mint
 # systems").
 - name: "{{ l_playbookname }} - Install Linux Mint home backup client"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -51,64 +51,64 @@
     managed_remove_ids: []
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - symbios_host is defined and (symbios_host | string | trim | length > 0)
-          - symbios_host is match('^[A-Za-z0-9][A-Za-z0-9._:-]*$')
-          - restic_password is defined and (restic_password | string | length >= 10)
-          - backup_id is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - "symbios_host is defined and (symbios_host | string | trim | length > 0)"
+          - "symbios_host is match('^[A-Za-z0-9][A-Za-z0-9._:-]*$')"
+          - "restic_password is defined and (restic_password | string | length >= 10)"
+          - "backup_id is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')"
         fail_msg: "symbios_host, a restic password of at least 10 characters and a valid target id are required."
         quiet: true
 
   tasks:
-    - name: Install restic and the SSH client
+    - name: "Install restic and the SSH client"
       ansible.builtin.package:
         name:
-          - restic
-          - openssh-client
-        state: present
+          - "restic"
+          - "openssh-client"
+        state: "present"
 
-    - name: Create backup config directory
+    - name: "Create backup config directory"
       ansible.builtin.file:
-        path: /etc/symbios/home-backup
-        state: directory
-        owner: root
-        group: root
-        mode: '0700'
+        path: "/etc/symbios/home-backup"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0700
 
-    - name: Check for an existing backup SSH key
+    - name: "Check for an existing backup SSH key"
       ansible.builtin.stat:
         path: "{{ ssh_key_path }}"
-      register: backup_key_stat
+      register: "backup_key_stat"
 
     # Never regenerate: the public half is authorized on the SymbiOS host.
-    - name: Generate a dedicated backup SSH key
+    - name: "Generate a dedicated backup SSH key"
       ansible.builtin.command:
         cmd: >-
           ssh-keygen -q -t ed25519 -N '' -C "{{ backup_user }}"
           -f {{ ssh_key_path }}
-      when: not backup_key_stat.stat.exists
-      register: keygen_result
+      when: "not backup_key_stat.stat.exists"
+      register: "keygen_result"
       changed_when: true
-      failed_when: keygen_result.rc != 0
+      failed_when: "keygen_result.rc != 0"
 
-    - name: Write the restic repository password
+    - name: "Write the restic repository password"
       ansible.builtin.copy:
         dest: "{{ restic_password_file }}"
-        owner: root
-        group: root
-        mode: '0600'
+        owner: "root"
+        group: "root"
+        mode: 0600
         backup: false
         content: "{{ restic_password }}\n"
       no_log: true
 
-    - name: Configure the SFTP alias for this backup user
+    - name: "Configure the SFTP alias for this backup user"
       ansible.builtin.copy:
         dest: "{{ ssh_config_path }}"
-        owner: root
-        group: root
-        mode: '0644'
+        owner: "root"
+        group: "root"
+        mode: 0644
         content: |
           # Managed by SymbiOS - external-services/linux-mint-home-backup.yml
           Host symbios-backup-{{ backup_id }}
@@ -122,20 +122,20 @@
               ServerAliveInterval 60
               ServerAliveCountMax 240
 
-    - name: Install the backup client script
+    - name: "Install the backup client script"
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../scripts/mint-home-backup.sh"
         dest: "{{ script_path }}"
-        owner: root
-        group: root
-        mode: '0755'
+        owner: "root"
+        group: "root"
+        mode: 0755
 
-    - name: Write the backup client configuration
+    - name: "Write the backup client configuration"
       ansible.builtin.copy:
         dest: "{{ config_path }}"
-        owner: root
-        group: root
-        mode: '0600'
+        owner: "root"
+        group: "root"
+        mode: 0600
         backup: true
         content: |
           # Managed by SymbiOS - external-services/linux-mint-home-backup.yml
@@ -146,12 +146,12 @@
           RESTIC_PASSWORD_FILE="{{ restic_password_file }}"
           RETENTION="{{ retention }}"
 
-    - name: Read the generated public key
+    - name: "Read the generated public key"
       ansible.builtin.slurp:
         src: "{{ ssh_key_path }}.pub"
-      register: backup_pubkey
+      register: "backup_pubkey"
 
-    - name: Show the key to authorize on the SymbiOS host
+    - name: "Show the key to authorize on the SymbiOS host"
       ansible.builtin.debug:
         msg: |
           Add this key to <config>/services/sftp-share/backup-clients.yml on the
@@ -160,4 +160,4 @@
           {{ backup_pubkey.content | b64decode | trim }}
 
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: _managed-state.yml
+      ansible.builtin.include_tasks: "_managed-state.yml"

@@ -26,7 +26,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - basic OpenWRT config for slave - no own internet - use master"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -53,27 +53,27 @@
       - { key: "network.lan.dns", value: "{{ dns }}" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - dns is defined and (dns | string | length) > 0
-          - gw is defined and (gw | string | length) > 0
-          - effective_ip | length > 0
+          - "dns is defined and (dns | string | length) > 0"
+          - "gw is defined and (gw | string | length) > 0"
+          - "effective_ip | length > 0"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: apply changes
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "apply changes"
       block:
-        - name: commit and reload network
+        - name: "commit and reload network"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/network reload"
-          when: uci_changed or uci_delete_result.changed
+          when: "uci_changed or uci_delete_result.changed"
 
         # A slave access point runs no DHCP/RA server at all; run on every
         # pass so the state is guaranteed even if something started the
@@ -81,7 +81,7 @@
         # OpenWrt's multi-instance init script tears named instances down
         # asynchronously after a network reload. Give procd time to settle,
         # then stop again so the first pass already leaves no resolver behind.
-        - name: stop and disable dnsmasq and odhcpd
+        - name: "stop and disable dnsmasq and odhcpd"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/dnsmasq stop"
@@ -95,4 +95,4 @@
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

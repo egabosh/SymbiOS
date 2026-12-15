@@ -1,6 +1,6 @@
 ---
 - name: "{{ l_playbookname }} - dns-config"
-  hosts: all
+  hosts: "all"
   gather_facts: false
  
   vars:
@@ -13,7 +13,7 @@
 
   tasks:
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
         key=$(echo "{{ item.key }}" | sed 's/-/_/g' )
@@ -28,15 +28,15 @@
         fi
 
       loop: "{{ uci_vars }}"
-      register: uci_set_result
+      register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/dnsmasq reload"
-          when: uci_set_result.changed
+          when: "uci_set_result.changed"
 

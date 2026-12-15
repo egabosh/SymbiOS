@@ -82,12 +82,12 @@
 
 ---
 - name: "{{ l_playbookname }} - Deploy Nextcloud"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
     l_playbookname: "nextcloud.yml"
-    service_name: nextcloud
+    service_name: "nextcloud"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Shared media libraries as read-only external storage (see mediapaths.md).
     # Mounted :ro into the container, so Nextcloud can never modify them.
@@ -104,37 +104,37 @@
 
   tasks:
 
-    - name: Compute trusted_proxies_cidr from traefik_ip inventory variable
+    - name: "Compute trusted_proxies_cidr from traefik_ip inventory variable"
       ansible.builtin.set_fact:
         trusted_proxies_cidr: "{{ traefik_ip | regex_replace('^([0-9]+\\.[0-9]+\\.[0-9]+)\\..*$', '\\1.0/24') }}"
 
     # Ensure TURN/STUN is installed so Nextcloud Talk can establish media
     # connections. Idempotent: the TURN playbook keeps its existing secret and
     # also provides /symbios/services/turn/env for Talk configuration.
-    - name: Ensure TURN server is installed for Nextcloud Talk
+    - name: "Ensure TURN server is installed for Nextcloud Talk"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-run-playbook.sh"
-          - services/turn.yml
-      register: turn_install
-      changed_when: turn_install.stdout is search('changed=[1-9]')
-      failed_when: turn_install.rc != 0
+          - "services/turn.yml"
+      register: "turn_install"
+      changed_when: "turn_install.stdout is search('changed=[1-9]')"
+      failed_when: "turn_install.rc != 0"
 
-    - name: Create /symbios/services/nextcloud dir
+    - name: "Create /symbios/services/nextcloud dir"
       ansible.builtin.file:
-        path: /symbios/services/nextcloud
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/nextcloud"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
-    - name: /symbios/services/nextcloud/genpw.sh (generate Random PW for Nextcloud and DB)
+    - name: "/symbios/services/nextcloud/genpw.sh (generate Random PW for Nextcloud and DB)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/genpw.sh
+        path: "/symbios/services/nextcloud/genpw.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Change to service directory
@@ -187,43 +187,43 @@
           sed -i "s/\!NCADMINPASSWORD\!/$g_ncadminpassword/g" env
           sed -i "s/\!REDISPASSWORD\!/$g_redispassword/g" env
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run genpw.sh"
 
-    - name: /symbios/services/nextcloud/genpw.sh shebang
+    - name: "/symbios/services/nextcloud/genpw.sh shebang"
       ansible.builtin.lineinfile:
-        path: /symbios/services/nextcloud/genpw.sh
-        insertbefore: BOF
+        path: "/symbios/services/nextcloud/genpw.sh"
+        insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
     - name: "INCLUDE genpw-run.yml {{ l_playbookname }} - Gen initial passwords if not exists"
-      ansible.builtin.include_tasks: ../shared-tasks/genpw-run.yml
+      ansible.builtin.include_tasks: "../shared-tasks/genpw-run.yml"
       vars:
-        service_name: nextcloud
+        service_name: "nextcloud"
 
     # The generated env files stay plaintext (Compose env_file: requires it),
     # but the central store becomes their source of truth: first run imports
     # the generated values, later runs regenerate from the store.
     - name: "INCLUDE secret-env.yml {{ l_playbookname }} - Bind generated env files to the secret store"
-      ansible.builtin.include_tasks: ../shared-tasks/secret-env.yml
+      ansible.builtin.include_tasks: "../shared-tasks/secret-env.yml"
       vars:
         secret_env_notify:
           - 'Restart nextcloud'
         secret_env_files:
-          - path: /symbios/services/nextcloud/env
-            prefix: nextcloud/env
-          - path: /symbios/services/nextcloud/env.db
-            prefix: nextcloud/env.db
-          - path: /symbios/services/nextcloud/env.phpmyadmin
-            prefix: nextcloud/env.phpmyadmin
+          - path: "/symbios/services/nextcloud/env"
+            prefix: "nextcloud/env"
+          - path: "/symbios/services/nextcloud/env.db"
+            prefix: "nextcloud/env.db"
+          - path: "/symbios/services/nextcloud/env.phpmyadmin"
+            prefix: "nextcloud/env.phpmyadmin"
 
-    - name: /symbios/services/nextcloud/fulldockerfile.sh (Download full Dockerfile)
+    - name: "/symbios/services/nextcloud/fulldockerfile.sh (Download full Dockerfile)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/fulldockerfile.sh
+        path: "/symbios/services/nextcloud/fulldockerfile.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Change to service directory
@@ -235,29 +235,29 @@
           # Download supervisor configuration for full Apache image
           wget -q https://github.com/nextcloud/docker/raw/master/.examples/dockerfiles/full/apache/supervisord.conf -O supervisord.conf
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run fulldockerfile.sh"
 
-    - name: /symbios/services/nextcloud/fulldockerfile.sh shebang
+    - name: "/symbios/services/nextcloud/fulldockerfile.sh shebang"
       ansible.builtin.lineinfile:
-        path: /symbios/services/nextcloud/fulldockerfile.sh
-        insertbefore: BOF
+        path: "/symbios/services/nextcloud/fulldockerfile.sh"
+        insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
-    - name: Gen initial passwords if not exists
-      ansible.builtin.shell: ./fulldockerfile.sh
+    - name: "Gen initial passwords if not exists"
+      ansible.builtin.shell: "./fulldockerfile.sh"
       args:
-        chdir: /symbios/services/nextcloud
-        creates: /symbios/services/nextcloud/Dockerfile
+        chdir: "/symbios/services/nextcloud"
+        creates: "/symbios/services/nextcloud/Dockerfile"
 
 
-    - name: /symbios/services/nextcloud/collabora.genpw.sh (generate Collabora PW)
+    - name: "/symbios/services/nextcloud/collabora.genpw.sh (generate Collabora PW)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/collabora.genpw.sh
+        path: "/symbios/services/nextcloud/collabora.genpw.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Change to service directory
@@ -279,28 +279,28 @@
           # Replace placeholder with actual password
           sed -i "s/!COLLABORA_PASSWORD!/$g_collabora_password/g" env.collabora
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run collabora.genpw.sh"
 
-    - name: /symbios/services/nextcloud/collabora.genpw.sh shebang
+    - name: "/symbios/services/nextcloud/collabora.genpw.sh shebang"
       ansible.builtin.lineinfile:
-        path: /symbios/services/nextcloud/collabora.genpw.sh
-        insertbefore: BOF
+        path: "/symbios/services/nextcloud/collabora.genpw.sh"
+        insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
-    - name: Generate Collabora password
-      ansible.builtin.shell: ./collabora.genpw.sh
+    - name: "Generate Collabora password"
+      ansible.builtin.shell: "./collabora.genpw.sh"
       args:
-        chdir: /symbios/services/nextcloud
-        creates: /symbios/services/nextcloud/env.collabora
+        chdir: "/symbios/services/nextcloud"
+        creates: "/symbios/services/nextcloud/env.collabora"
 
-    - name: /symbios/services/nextcloud/remoteip.conf (real IP logging and no Proxy IP)
+    - name: "/symbios/services/nextcloud/remoteip.conf (real IP logging and no Proxy IP)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/remoteip.conf
+        path: "/symbios/services/nextcloud/remoteip.conf"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           RemoteIPHeader X-Forwarded-For
@@ -310,12 +310,12 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
-    - name: /symbios/services/nextcloud/turnserver.conf
+    - name: "/symbios/services/nextcloud/turnserver.conf"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/turnserver.conf
-        mode: "0400"
-        owner: root
-        group: root
+        path: "/symbios/services/nextcloud/turnserver.conf"
+        mode: 0400
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -331,20 +331,20 @@
           no-multicast-peers
         backup: true
 
-    - name: Read Redis password for compose
-      ansible.builtin.shell: grep '^REDIS_PASSWORD=' env | cut -d= -f2-
+    - name: "Read Redis password for compose"
+      ansible.builtin.shell: "grep '^REDIS_PASSWORD=' env | cut -d= -f2-"
       args:
-        chdir: /symbios/services/nextcloud
-      register: redis_pw
+        chdir: "/symbios/services/nextcloud"
+      register: "redis_pw"
       changed_when: false
 
-    - name: /symbios/services/nextcloud/docker-compose.yml Container Configuration
+    - name: "/symbios/services/nextcloud/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/docker-compose.yml
+        path: "/symbios/services/nextcloud/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
         
@@ -352,11 +352,11 @@
 
           services:
             nextcloud:
-              image: nextcloud:stable-apache
-              container_name: nextcloud
+              image: "nextcloud:stable-apache"
+              container_name: "nextcloud"
               security_opt:
                 - no-new-privileges:true
-              restart: unless-stopped
+              restart: "unless-stopped"
               # Supplementary media group so www-data (33) can read the
               # group-restricted :ro library mounts below (see mediapaths.md).
               group_add:
@@ -368,85 +368,85 @@
                 - /etc/hosts:/etc/hosts:ro
                 # Long syntax with create_host_path:false: fail closed when
                 # the volume is missing instead of serving empty libraries.
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_audio }}
-                  target: /media/audio
+                  target: "/media/audio"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_videos }}
-                  target: /media/videos
+                  target: "/media/videos"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_images }}
-                  target: /media/images
+                  target: "/media/images"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_documents }}
-                  target: /media/documents
+                  target: "/media/documents"
                   read_only: true
                   bind:
                     create_host_path: false
               depends_on:
-                - nextcloud-db
-                - nextcloud-redis
-              env_file: env
+                - "nextcloud-db"
+                - "nextcloud-redis"
+              env_file: "env"
               environment:
-                - MYSQL_HOST=nextcloud-db
-                - MYSQL_DATABASE=nextcloud-db
+                - "MYSQL_HOST=nextcloud-db"
+                - "MYSQL_DATABASE=nextcloud-db"
                 - NEXTCLOUD_TRUSTED_DOMAINS=nextcloud.{{ base_domain }}
                 - TRUSTED_PROXIES={{ trusted_proxies_cidr }}
-                - REDIS_HOST=nextcloud-redis
+                - "REDIS_HOST=nextcloud-redis"
                 - REDIS_HOST_PASSWORD={{ redis_pw.stdout }}
                 - SMTP_HOST=mail.{{ base_domain }}
-                - SMTP_PORT=25
-                - MAIL_FROM_ADDRESS=nextcloud
+                - "SMTP_PORT=25"
+                - "MAIL_FROM_ADDRESS=nextcloud"
                 - MAIL_DOMAIN={{ base_domain }}
-                - OVERWRITEPROTOCOL=https
-                - NEXTCLOUD_ADMIN_USER=ncadmin
-                - PHP_MEMORY_LIMIT=1024M
-                - PHP_UPLOAD_LIMIT=1024M
+                - "OVERWRITEPROTOCOL=https"
+                - "NEXTCLOUD_ADMIN_USER=ncadmin"
+                - "PHP_MEMORY_LIMIT=1024M"
+                - "PHP_UPLOAD_LIMIT=1024M"
               networks:
                 nextcloud: {}
                 symbios_services: null
                 symbios_base_services: null
 
             nextcloud-db:
-              image: mariadb:lts
-              container_name: nextcloud-db
+              image: "mariadb:lts"
+              container_name: "nextcloud-db"
               cap_add:
-                - SYS_NICE
-              restart: unless-stopped
+                - "SYS_NICE"
+              restart: "unless-stopped"
               volumes:
                 - ./nextclouddb-data:/var/lib/mysql
                 - /etc/localtime:/etc/localtime:ro
-              env_file: env.db
+              env_file: "env.db"
               environment:
-                - MARIADB_RANDOM_ROOT_PASSWORD=1
-                - MARIADB_DATABASE=nextcloud-db
-                - MARIADB_AUTO_UPGRADE=1
-                - MARIADB_INITDB_SKIP_TZINFO=1
+                - "MARIADB_RANDOM_ROOT_PASSWORD=1"
+                - "MARIADB_DATABASE=nextcloud-db"
+                - "MARIADB_AUTO_UPGRADE=1"
+                - "MARIADB_INITDB_SKIP_TZINFO=1"
               networks:
-                - nextcloud
+                - "nextcloud"
 
             nextcloud-redis:
-              image: redis:latest
-              container_name: nextcloud-redis
-              restart: unless-stopped
+              image: "redis:latest"
+              container_name: "nextcloud-redis"
+              restart: "unless-stopped"
               command: redis-server --requirepass {{ redis_pw.stdout }}
-              env_file: env
+              env_file: "env"
               networks:
-                - nextcloud
+                - "nextcloud"
 
             nextcloud-cron:
-              image: nextcloud:stable-apache
-              container_name: nextcloud-cron
-              restart: unless-stopped
+              image: "nextcloud:stable-apache"
+              container_name: "nextcloud-cron"
+              restart: "unless-stopped"
               # Same supplementary media group as the app container (file scans).
               group_add:
                 - "{{ media_gid | default(31000) }}"
@@ -455,39 +455,39 @@
                 - /etc/localtime:/etc/localtime:ro
                 # Long syntax with create_host_path:false: fail closed when
                 # the volume is missing instead of serving empty libraries.
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_audio }}
-                  target: /media/audio
+                  target: "/media/audio"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_videos }}
-                  target: /media/videos
+                  target: "/media/videos"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_images }}
-                  target: /media/images
+                  target: "/media/images"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ nextcloud_media_documents }}
-                  target: /media/documents
+                  target: "/media/documents"
                   read_only: true
                   bind:
                     create_host_path: false
-              entrypoint: /cron.sh
+              entrypoint: "/cron.sh"
               environment:
-                - PHP_MEMORY_LIMIT=1024M
-                - PHP_UPLOAD_LIMIT=1024M
+                - "PHP_MEMORY_LIMIT=1024M"
+                - "PHP_UPLOAD_LIMIT=1024M"
               depends_on:
-                - nextcloud-db
+                - "nextcloud-db"
               networks:
-                - nextcloud
-                - symbios_base_services
+                - "nextcloud"
+                - "symbios_base_services"
 
             # Executes Task Processing tasks (Nextcloud Assistant) as they
             # arrive. nextcloud-cron only ticks every 5 minutes, so without
@@ -498,29 +498,29 @@
             # config readable), otherwise it prints a Doctrine stack trace at
             # every container start.
             nextcloud-tpworker:
-              image: nextcloud:stable-apache
-              container_name: nextcloud-tpworker
-              restart: unless-stopped
+              image: "nextcloud:stable-apache"
+              container_name: "nextcloud-tpworker"
+              restart: "unless-stopped"
               entrypoint:
-                - /bin/sh
-                - -c
+                - "/bin/sh"
+                - "-c"
                 - 'until su -s /bin/sh www-data -c "php /var/www/html/occ status" >/dev/null 2>&1; do sleep 5; done; while true; do su -s /bin/sh www-data -c "php /var/www/html/occ taskprocessing:worker --timeout=300 --interval=1"; sleep 5; done'
               volumes:
                 - ./nextcloud-data:/var/www/html
                 - /etc/localtime:/etc/localtime:ro
               depends_on:
-                - nextcloud-db
+                - "nextcloud-db"
               networks:
-                - nextcloud
+                - "nextcloud"
 
             nextcloud-phpmyadmin:
-              image: phpmyadmin:latest
-              container_name: nextcloud-phpmyadmin
-              restart: unless-stopped
-              env_file: env.phpmyadmin
+              image: "phpmyadmin:latest"
+              container_name: "nextcloud-phpmyadmin"
+              restart: "unless-stopped"
+              env_file: "env.phpmyadmin"
               environment:
-                - PMA_ARBITRARY=0
-                - PMA_HOST=nextcloud-db
+                - "PMA_ARBITRARY=0"
+                - "PMA_HOST=nextcloud-db"
               volumes:
                 - /etc/localtime:/etc/localtime:ro
               networks:
@@ -528,29 +528,29 @@
                 symbios_services: null
 
             nextcloud-collabora:
-              image: collabora/code:latest
-              container_name: nextcloud-collabora
+              image: "collabora/code:latest"
+              container_name: "nextcloud-collabora"
               cap_add:
-                - FOWNER
-                - CHOWN
-                - SYS_ADMIN
-                - SYS_CHROOT
-              restart: unless-stopped
+                - "FOWNER"
+                - "CHOWN"
+                - "SYS_ADMIN"
+                - "SYS_CHROOT"
+              restart: "unless-stopped"
               deploy:
                 resources:
                   limits:
-                    memory: 1536m
+                    memory: "1536m"
                     cpus: "1.5"
                     pids: 100
               volumes:
                 - /etc/localtime:/etc/localtime:ro
                 - /etc/hosts:/etc/hosts:ro
               environment:
-                - username=admin
+                - "username=admin"
                 - aliasgroup1=https://nextcloud.{{ base_domain }}
                 - extra_params=--o:ssl.enable=false --o:ssl.termination=true --o:storage.wopi{wopi://}@enable=true --o:auth.allow_known=true --o:net.proto=websocket --o:num_prespawn_children=1 --o:per_document.idle_timeout_secs=600 --o:memproportion=60
-                - DONT_GEN_SSL_CERTS=true
-                - COOL_MAX_MEMORY=1024
+                - "DONT_GEN_SSL_CERTS=true"
+                - "COOL_MAX_MEMORY=1024"
               networks:
                 nextcloud: {}
                 symbios_services: null
@@ -558,9 +558,9 @@
 
           networks:
             nextcloud:
-              driver: bridge
+              driver: "bridge"
               driver_opts:
-                com.docker.network.bridge.name: br-nextcloud
+                com.docker.network.bridge.name: "br-nextcloud"
             symbios_services:
               external: true
             symbios_base_services:
@@ -569,7 +569,7 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
-    - name: Patch Redis password into docker-compose.yml
+    - name: "Patch Redis password into docker-compose.yml"
       ansible.builtin.shell: |
         redis_pw=$(grep ^REDIS_PASSWORD= env | cut -d= -f2-)
         if [ -n "$redis_pw" ]; then
@@ -577,36 +577,36 @@
           sed -i "s|REDIS_HOST_PASSWORD=.*|REDIS_HOST_PASSWORD=$redis_pw|g" docker-compose.yml
         fi
       args:
-        chdir: /symbios/services/nextcloud
+        chdir: "/symbios/services/nextcloud"
       changed_when: false
 
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for nextcloud"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
-    - name: Render Traefik access middlewares for nextcloud
+    - name: "Render Traefik access middlewares for nextcloud"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         nextcloud_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: /symbios/base-services/traefik/providers/nextcloud.yml Routing Configuration
+    - name: "/symbios/base-services/traefik/providers/nextcloud.yml Routing Configuration"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/nextcloud.yml
+        path: "/symbios/base-services/traefik/providers/nextcloud.yml"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           http:
             routers:
               nextcloud:
                 rule: "Host(`nextcloud.{{ base_domain }}`)"
-                service: nextcloud
+                service: "nextcloud"
                 entryPoints:
                   - "https"
                 tls:
@@ -617,7 +617,7 @@
                   - "nextcloud-dav"
               nextcloud-phpmyadmin:
                 rule: "Host(`nextcloud-phpmyadmin.{{ base_domain }}`)"
-                service: nextcloud-phpmyadmin
+                service: "nextcloud-phpmyadmin"
                 entryPoints:
                   - "https"
                 tls:
@@ -628,7 +628,7 @@
                   - "default-basic-auth@file"
               nextcloud-collabora:
                 rule: "Host(`office.{{ base_domain }}`)"
-                service: nextcloud-collabora
+                service: "nextcloud-collabora"
                 entryPoints:
                   - "https"
                 tls:
@@ -663,16 +663,16 @@
     #######################
 
     - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (nextcloud-users / nextcloud-admins)"
-      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
-    - name: Create oidc client secret for Nextcloud
+    - name: "Create oidc client secret for Nextcloud"
       ansible.builtin.shell: |
         /symbios/base-services/authelia/gen-oidc-client-secret.sh /symbios/services/nextcloud
       changed_when: false
       failed_when: false
 
     - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for nextcloud"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Nextcloud"
         oidc_consent_mode: "implicit"
@@ -681,27 +681,27 @@
 
 
     - name: "INCLUDE compose-recreate.yml {{ l_playbookname }} - Start nextcloud"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
       vars:
         compose_quiet: true
 
-    - name: Wait until nextcloud install is finished
+    - name: "Wait until nextcloud install is finished"
       ansible.builtin.wait_for:
-        path: /symbios/services/nextcloud/nextcloud-data/config/config.php
+        path: "/symbios/services/nextcloud/nextcloud-data/config/config.php"
 
-    - name: Ensure the media libraries are registered as external storage (idempotent)
+    - name: "Ensure the media libraries are registered as external storage (idempotent)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-nextcloud-external-storage.sh {{ '--no-previews' if not (nextcloud_previews | default(true) | bool) else '' }}"
-      register: nextcloud_media_ext
+      register: "nextcloud_media_ext"
       changed_when: "'created ' in nextcloud_media_ext.stdout"
       failed_when: false
 
-    - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php (local nextcloud config)
+    - name: "/symbios/services/nextcloud/nextcloud-data/config/local.config.php (local nextcloud config)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/nextcloud-data/config/local.config.php
+        path: "/symbios/services/nextcloud/nextcloud-data/config/local.config.php"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "// {mark} ANSIBLE MANAGED BLOCK"
         block: |
           $CONFIG = array (
@@ -715,53 +715,53 @@
           );
         backup: true
 
-    - name: /symbios/services/nextcloud/nextcloud-data/config/local.config.php shebang
+    - name: "/symbios/services/nextcloud/nextcloud-data/config/local.config.php shebang"
       ansible.builtin.lineinfile:
-        path: /symbios/services/nextcloud/nextcloud-data/config/local.config.php
-        insertbefore: BOF
+        path: "/symbios/services/nextcloud/nextcloud-data/config/local.config.php"
+        insertbefore: "BOF"
         line: "<?php"
 
-    - name: /symbios/services/nextcloud/nextcloud.init.sh
+    - name: "/symbios/services/nextcloud/nextcloud.init.sh"
       ansible.builtin.blockinfile:
-        path: /symbios/services/nextcloud/nextcloud.init.sh
-        mode: "0500"
-        owner: root
-        group: root
+        path: "/symbios/services/nextcloud/nextcloud.init.sh"
+        mode: 0500
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         # Rendered from a file: the init script is too large for a readable
         # inline block scalar and must stay byte-identical across applies.
         block: "{{ lookup('template', git_root + '/services/nextcloud/templates/nextcloud.init.sh.j2') }}"
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - run nextcloud.init"
 
-    - name: Run nextcloud.init after install - can take a long time while installing addons
-      ansible.builtin.shell: bash /symbios/services/nextcloud/nextcloud.init.sh
+    - name: "Run nextcloud.init after install - can take a long time while installing addons"
+      ansible.builtin.shell: "bash /symbios/services/nextcloud/nextcloud.init.sh"
       args:
-        chdir: /symbios/services/nextcloud
-        creates: /symbios/services/nextcloud/nextcloud.init.log
+        chdir: "/symbios/services/nextcloud"
+        creates: "/symbios/services/nextcloud/nextcloud.init.log"
 
-    - name: Flush handlers - let nextcloud.init install the AI apps before they are configured
-      ansible.builtin.meta: flush_handlers
+    - name: "Flush handlers - let nextcloud.init install the AI apps before they are configured"
+      ansible.builtin.meta: "flush_handlers"
 
-    - name: Configure the Nextcloud AI providers from Settings -> AI
+    - name: "Configure the Nextcloud AI providers from Settings -> AI"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-nextcloud-ai.sh"
       args:
-        chdir: /symbios/services/nextcloud
-      register: nextcloud_ai
+        chdir: "/symbios/services/nextcloud"
+      register: "nextcloud_ai"
       changed_when: "'nextcloud-ai-changed' in nextcloud_ai.stdout"
       failed_when: "'nextcloud-ai-error' in nextcloud_ai.stdout"
 
-    - name: Set files_lock timeout to auto-expire stale Text locks (1 day)
-      ansible.builtin.shell: docker compose exec -T -u www-data nextcloud ./occ config:app:set files_lock lock_timeout --value='1440'
+    - name: "Set files_lock timeout to auto-expire stale Text locks (1 day)"
+      ansible.builtin.shell: "docker compose exec -T -u www-data nextcloud ./occ config:app:set files_lock lock_timeout --value='1440'"
       args:
-        chdir: /symbios/services/nextcloud
-      register: nextcloud_files_lock_timeout
+        chdir: "/symbios/services/nextcloud"
+      register: "nextcloud_files_lock_timeout"
       changed_when: "'1440' in nextcloud_files_lock_timeout.stdout"
       failed_when: false
 
-    - name: Deploy LDAP group-change hook (immediate admin sync on membership changes)
+    - name: "Deploy LDAP group-change hook (immediate admin sync on membership changes)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/nextcloud-admin-sync.hook"
         content: |
@@ -773,19 +773,19 @@
           # Only react to changes of the Nextcloud admin group (incl. group deletion).
           [[ "${2:-}" == "nextcloud-admins" ]] || exit 0
           exec "{{ git_root }}/scripts/symbios-nextcloud-admin-sync.sh"
-        mode: '0755'
-        owner: root
-        group: root
+        mode: 0755
+        owner: "root"
+        group: "root"
 
-    - name: Reconcile Nextcloud admins on every apply (heals drift the hook never saw)
+    - name: "Reconcile Nextcloud admins on every apply (heals drift the hook never saw)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-nextcloud-admin-sync.sh 2>&1"
-      register: nextcloud_admin_sync
+      register: "nextcloud_admin_sync"
       changed_when: "'Promoting' in nextcloud_admin_sync.stdout or 'Demoting' in nextcloud_admin_sync.stdout"
       failed_when: false
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml)
     - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
-      ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/autoupdate.yml"
       vars:
         autoupdate_content: |
           # Change to service directory or skip update
@@ -822,7 +822,7 @@
 
           # Wait for the database upgrade of the entrypoint to finish.
           g_upgrade_wait=0
-          until docker compose exec -T -u www-data nextcloud ./occ status 2>/dev/null | grep -q "needsDbUpgrade: false"
+          until docker compose exec -T -u www-data nextcloud ./occ status 2>/dev/null | grep -q "needsDbUpgrade: 'false"'
           do
             [[ $g_upgrade_wait -gt 60 ]] && break
             g_echo_note "Waiting for the Nextcloud database upgrade"
@@ -872,30 +872,30 @@
             docker compose -f /symbios/services/nextcloud/docker-compose.yml exec -T -u www-data nextcloud ./occ log:tail 1000 | grep " Error " | grep -v "Can't get app storage," | dd bs=1M count=1 2>/dev/null >"${g_tmp}/nextcloud-error.log"
             if [ -s "${g_tmp}/nextcloud-error.log" ]
             then
-              g_echo_error "Errors in Nextcloud Log: $(cat "${g_tmp}/nextcloud-error.log")"
+              g_echo_error "Errors in Nextcloud Log: '$(cat "${g_tmp}/nextcloud-error.log")"'
             fi
           fi
 
     # Run the update script once when its content changed (handlers cannot
     # be attached to include_tasks, see shared-tasks/autoupdate.yml)
-    - name: Run nextcloud.update when it changed
-      ansible.builtin.command: /bin/true
-      changed_when: autoupdate_result is changed
+    - name: "Run nextcloud.update when it changed"
+      ansible.builtin.command: "/bin/true"
+      changed_when: "autoupdate_result is changed"
       notify: "HANDLER {{ l_playbookname }} - run nextcloud.update"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
     # The HTTP healthcheck cannot see file locks; a stale one blocks editing
     # and syncing. The nightly update removes them and leaves a small report
     # cache; this check only reads it instead of rescanning the data tree.
-    - name: Deploy stale lock file check
+    - name: "Deploy stale lock file check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-nextcloud-locks.check"
-        mode: "0400"
-        owner: root
-        group: root
+        mode: 0400
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -924,25 +924,25 @@
           fi
           if [[ -n "${g_lock_report}" ]]
           then
-            g_echo_warn "Stale Nextcloud lock files: ${g_lock_report}"
+            g_echo_warn "Stale Nextcloud lock files: '${g_lock_report}"'
           fi
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
     - name: "HANDLER {{ l_playbookname }} - run genpw.sh"
-      ansible.builtin.shell: ./genpw.sh
+      ansible.builtin.shell: "./genpw.sh"
       args:
-        chdir: /symbios/services/nextcloud
+        chdir: "/symbios/services/nextcloud"
       notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
     - name: "HANDLER {{ l_playbookname }} - run fulldockerfile.sh"
-      ansible.builtin.shell: ./fulldockerfile.sh
+      ansible.builtin.shell: "./fulldockerfile.sh"
       args:
-        chdir: /symbios/services/nextcloud
+        chdir: "/symbios/services/nextcloud"
 
     - name: "HANDLER {{ l_playbookname }} - run nextcloud.update"
       ansible.builtin.shell:
@@ -950,20 +950,20 @@
           . /etc/bash/gaboshlib.include
           source {{ git_root }}/scripts/symbios-lib.sh
           source {{ data_root }}/autoupdate.d/nextcloud.update
-        executable: /bin/bash
+        executable: "/bin/bash"
 
     - name: "HANDLER {{ l_playbookname }} - run nextcloud.init"
-      ansible.builtin.shell: bash /symbios/services/nextcloud/nextcloud.init.sh
+      ansible.builtin.shell: "bash /symbios/services/nextcloud/nextcloud.init.sh"
 
     - name: "HANDLER {{ l_playbookname }} - Restart nextcloud"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 
     - name: "HANDLER {{ l_playbookname }} - run collabora.genpw.sh"
-      ansible.builtin.shell: ./collabora.genpw.sh
+      ansible.builtin.shell: "./collabora.genpw.sh"
       args:
-        chdir: /symbios/services/nextcloud
+        chdir: "/symbios/services/nextcloud"
       notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"
 

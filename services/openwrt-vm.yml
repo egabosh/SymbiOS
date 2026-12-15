@@ -325,7 +325,7 @@
       ansible.builtin.get_url:
         url: "{{ openwrt_image_url | regex_replace('/[^/]+$', '/sha256sums') }}"
         dest: "{{ service_root }}/iso/openwrt-sha256sums"
-        mode: "0640"
+        mode: 0640
         owner: root
         group: kvm
         force: true
@@ -350,7 +350,7 @@
       ansible.builtin.get_url:
         url: "{{ openwrt_image_url }}"
         dest: "{{ service_root }}/iso/{{ openwrt_image_filename }}"
-        mode: "0640"
+        mode: 0640
         owner: root
         group: kvm
         checksum: "sha256:{{ openwrt_image_checksum.stdout | trim }}"
@@ -507,7 +507,7 @@
       ansible.builtin.blockinfile:
         path: /symbios/services/openwrt-vm/genpw.sh
         create: true
-        mode: "0550"
+        mode: 0550
         owner: root
         group: root
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
@@ -557,28 +557,28 @@
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-uci-network.j2
         dest: /tmp/ow-uci-network
-        mode: "0755"
+        mode: 0755
       when: kvm_capable | bool
 
     - name: Render uci-defaults 99-openwrt-preconfig script
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-uci-preconfig.j2
         dest: /tmp/ow-uci-preconfig
-        mode: "0755"
+        mode: 0755
       when: kvm_capable | bool
 
     - name: Deploy postconfig hotplug trigger
       ansible.builtin.copy:
         src: openwrt-vm/files/openwrt-postconfig-trigger
         dest: /tmp/ow-postconfig-trigger
-        mode: "0644"
+        mode: 0644
       when: kvm_capable | bool
 
     - name: Render /etc/openwrt-postconfig.sh
       ansible.builtin.template:
         src: openwrt-vm/templates/openwrt-postconfig.j2
         dest: /tmp/ow-postconfig
-        mode: "0755"
+        mode: 0755
       when: kvm_capable | bool
 
     # Patch raw image: GRUB serial console + first-boot scripts + credentials.
@@ -628,7 +628,7 @@
         path: "{{ service_root }}/images/openwrt.qcow2"
         owner: root
         group: kvm
-        mode: "0660"
+        mode: 0660
       when: kvm_capable | bool
 
     # ── OVMF/UEFI firmware variables ────────────────────────────────────
@@ -639,7 +639,7 @@
         remote_src: true
         owner: root
         group: kvm
-        mode: "0640"
+        mode: 0640
       when: kvm_capable | bool
 
     # ── Host bridges (ifupdown, L2 + host DHCP) ───────────────────────────
@@ -677,7 +677,7 @@
               autoconf 0
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
       loop: "{{ ow_networks }}"
       when: kvm_capable | bool
 
@@ -783,7 +783,7 @@
           esac
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
       when: kvm_capable | bool
 
     # ── DHCP retry for the host bridges ───────────────────────────────────
@@ -798,7 +798,7 @@
         dest: /usr/local/sbin/symbios-ow-bridge-dhcp.sh
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
       when: kvm_capable | bool
 
     - name: Deploy OpenWrt bridge DHCP retry service
@@ -814,7 +814,7 @@
           ExecStart=/usr/local/sbin/symbios-ow-bridge-dhcp.sh
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
       when: kvm_capable | bool
 
     - name: Deploy OpenWrt bridge DHCP retry timer
@@ -833,7 +833,7 @@
           WantedBy=timers.target
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
       when: kvm_capable | bool
 
     - name: Enable and start OpenWrt bridge DHCP retry timer
@@ -967,7 +967,7 @@
     - name: Persist IPv6 host route, NDP proxy and ip6tables for VM
       ansible.builtin.copy:
         dest: /etc/network/if-up.d/openwrt-vm-ipv6-route
-        mode: "0755"
+        mode: 0755
         content: |
           #!/bin/bash
           # IPv6 setup for openwrt VM on base-services bridge:
@@ -1072,7 +1072,7 @@
       ansible.builtin.blockinfile:
         path: /symbios/base-services/traefik/providers/openwrt-vm.yml
         create: true
-        mode: "0444"
+        mode: 0444
         owner: root
         group: docker
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
@@ -1102,7 +1102,7 @@
     - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-openwrt-vm.check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-openwrt-vm.check"
-        mode: "0400"
+        mode: 0400
         owner: root
         group: root
         create: true
@@ -1151,7 +1151,7 @@
       ansible.builtin.copy:
         dest: "{{ inventory_dir }}/external-systems.yml"
         content: "{{ {'external_systems': (ow_ext_systems_list | rejectattr('id', 'equalto', 'openwrt-vm') | list) + [ow_ext_entry]} | to_nice_yaml }}"
-        mode: "0644"
+        mode: 0644
         owner: root
         group: root
       when: kvm_capable | bool

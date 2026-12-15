@@ -33,7 +33,7 @@
 
 ---
 - name: "{{ l_playbookname }} - Configure power management"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -44,90 +44,90 @@
 
   tasks:
 
-    - name: Install WoL tooling on the waker
+    - name: "Install WoL tooling on the waker"
       ansible.builtin.apt:
         name:
-          - wakeonlan
-          - ethtool
-        state: present
+          - "wakeonlan"
+          - "ethtool"
+        state: "present"
 
-    - name: Read power targets file
+    - name: "Read power targets file"
       ansible.builtin.slurp:
         src: "{{ power_targets_file }}"
-      register: power_slurp
+      register: "power_slurp"
       failed_when: false
 
-    - name: Set targets list from data file
+    - name: "Set targets list from data file"
       ansible.builtin.set_fact:
         power_targets: "{{ (power_slurp.content | default('') | b64decode) | from_yaml | default([]) }}"
-      when: power_slurp.content | default('') | length > 0
+      when: "power_slurp.content | default('') | length > 0"
 
-    - name: Default to empty targets list
+    - name: "Default to empty targets list"
       ansible.builtin.set_fact:
         power_targets: []
-      when: power_targets is not defined
+      when: "power_targets is not defined"
 
-    - name: Validate target names
+    - name: "Validate target names"
       ansible.builtin.fail:
         msg: "Invalid target name '{{ item.name | default('?') }}': must start with a letter or digit, then letters, digits or hyphens."
-      when: item.name is not defined or item.name is not regex('^[a-z0-9][a-z0-9-]*$')
+      when: "item.name is not defined or item.name is not regex('^[a-z0-9][a-z0-9-]*$')"
       loop: "{{ power_targets }}"
 
-    - name: Validate each target has a wake or suspend block
+    - name: "Validate each target has a wake or suspend block"
       ansible.builtin.fail:
         msg: "Target '{{ item.name }}' defines neither wake nor suspend - one is required."
-      when: item.wake is not defined and item.suspend is not defined
+      when: "item.wake is not defined and item.suspend is not defined"
       loop: "{{ power_targets }}"
 
-    - name: Validate wake blocks
+    - name: "Validate wake blocks"
       ansible.builtin.fail:
         msg: "Invalid wake block in target '{{ item.name }}': need mac (AA:BB:...), host and non-empty patterns."
-      when: item.wake is defined and item.wake.get('enabled', false) | bool and (item.wake.mac is not defined or item.wake.mac is not regex('^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$') or item.wake.host is not defined or item.wake.host | length == 0 or item.wake.patterns | default([]) | length == 0)
+      when: "item.wake is defined and item.wake.get('enabled', false) | bool and (item.wake.mac is not defined or item.wake.mac is not regex('^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$') or item.wake.host is not defined or item.wake.host | length == 0 or item.wake.patterns | default([]) | length == 0)"
       loop: "{{ power_targets }}"
 
-    - name: Validate suspend blocks
+    - name: "Validate suspend blocks"
       ansible.builtin.fail:
         msg: "Invalid suspend block in target '{{ item.name }}': need host, iface, timeout 5-600 min."
-      when: item.suspend is defined and item.suspend.get('enabled', false) | bool and (item.suspend.host is not defined or item.suspend.host | length == 0 or item.suspend.iface is not defined or item.suspend.iface | length == 0 or item.suspend.idle_timeout_min | default(0) | int < 5 or item.suspend.idle_timeout_min | default(0) | int > 600)
+      when: "item.suspend is defined and item.suspend.get('enabled', false) | bool and (item.suspend.host is not defined or item.suspend.host | length == 0 or item.suspend.iface is not defined or item.suspend.iface | length == 0 or item.suspend.idle_timeout_min | default(0) | int < 5 or item.suspend.idle_timeout_min | default(0) | int > 600)"
       loop: "{{ power_targets }}"
 
-    - name: Collect all instance names
+    - name: "Collect all instance names"
       ansible.builtin.set_fact:
         power_active_instances: "{{ ['wol-tail', 'wol-idle'] | product(power_targets | map(attribute='name') | list) | map('join', '@') | list }}"
         power_enabled_instances: "{{ (power_targets | selectattr('wake', 'defined') | selectattr('wake.enabled', 'defined') | selectattr('wake.enabled') | map(attribute='name') | map('regex_replace', '^(.*)$', 'wol-tail@\\1') | list) + (power_targets | selectattr('suspend', 'defined') | selectattr('suspend.enabled', 'defined') | selectattr('suspend.enabled') | map(attribute='name') | map('regex_replace', '^(.*)$', 'wol-idle@\\1') | list) }}"
 
-    - name: Refuse targets that resolve to this host
+    - name: "Refuse targets that resolve to this host"
       ansible.builtin.shell: |
         set -o pipefail
         hostname -I | tr ' ' '\n' | grep -qx "{{ item.suspend.host }}" && echo LOCAL && exit 0
         getent hosts "{{ item.suspend.host }}" | awk '{print $1}' | grep -qxF "$(hostname -I | awk '{print $1}')" && echo LOCAL && exit 0
         echo REMOTE
-      register: power_local_check
+      register: "power_local_check"
       changed_when: false
       failed_when: false
       loop: "{{ power_targets | selectattr('suspend', 'defined') | selectattr('suspend.enabled', 'defined') | selectattr('suspend.enabled') | list }}"
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Fail on self-suspend targets
+    - name: "Fail on self-suspend targets"
       ansible.builtin.fail:
         msg: "Target '{{ item.item.name }}' resolves to this host - refusing (a host must never suspend itself)."
-      when: item.stdout is search('LOCAL')
+      when: "item.stdout is search('LOCAL')"
       loop: "{{ power_local_check.results | default([]) }}"
       loop_control:
         label: "{{ item.item.name }}"
 
-    - name: Check SSH key access to suspend targets
+    - name: "Check SSH key access to suspend targets"
       ansible.builtin.shell: |
         ssh -i {{ power_ssh_key }} -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=5 root@{{ item.suspend.host }} "id" 2>/dev/null && echo OK || echo NEED_SSH_KEY
-      register: power_ssh_check
+      register: "power_ssh_check"
       changed_when: false
       failed_when: false
       loop: "{{ power_targets | selectattr('suspend', 'defined') | selectattr('suspend.enabled', 'defined') | selectattr('suspend.enabled') | list }}"
       loop_control:
         label: "{{ item.name }}"
 
-    - name: Print SSH key setup instructions when needed
+    - name: "Print SSH key setup instructions when needed"
       ansible.builtin.debug:
         msg:
           - "No key access to {{ item.item.suspend.host }} (target {{ item.item.name }})."
@@ -139,7 +139,7 @@
       loop_control:
         label: "{{ item.item.name }}"
 
-    - name: Ensure ethtool on suspend targets with key access
+    - name: "Ensure ethtool on suspend targets with key access"
       ansible.builtin.shell: |
         ssh -i {{ power_ssh_key }} -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=5 root@{{ item.item.suspend.host }} "command -v ethtool >/dev/null || apt-get install -y ethtool" 2>&1
       changed_when: false
@@ -149,16 +149,16 @@
       loop_control:
         label: "{{ item.item.name }}"
 
-    - name: Create live config directory
+    - name: "Create live config directory"
       ansible.builtin.file:
         path: "{{ power_config_dir }}/live"
-        state: directory
-        mode: '0755'
+        state: "directory"
+        mode: 0755
 
-    - name: Render live config per target
+    - name: "Render live config per target"
       ansible.builtin.copy:
         dest: "{{ power_config_dir }}/live/{{ item.name }}.conf"
-        mode: '0644'
+        mode: 0644
         content: |
           # ANSIBLE MANAGED BLOCK power {{ item.name }} (WebUI: /settings/suspend/, /settings/wake-on-lan/)
           TARGET_NAME="{{ item.name }}"
@@ -182,24 +182,24 @@
       loop: "{{ power_targets }}"
       notify: "HANDLER {{ l_playbookname }} - Restart wol instances"
 
-    - name: List rendered live configs
+    - name: "List rendered live configs"
       ansible.builtin.find:
         paths: "{{ power_config_dir }}/live"
         patterns: "*.conf"
-      register: power_live_find
+      register: "power_live_find"
 
-    - name: Remove live configs of deleted targets
+    - name: "Remove live configs of deleted targets"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop: "{{ power_live_find.files | map(attribute='path') | list | difference(power_live_expected) }}"
       vars:
         power_live_expected: "{{ power_targets | map(attribute='name') | map('regex_replace', '^(.*)$', power_config_dir + '/live/\\1.conf') | list }}"
 
-    - name: Deploy wol-tail template unit
+    - name: "Deploy wol-tail template unit"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/wol-tail@.service
-        mode: '0644'
+        dest: "/etc/systemd/system/wol-tail@.service"
+        mode: 0644
         content: |
           [Unit]
           Description=WoL trigger %i - tail access log, send magic packet
@@ -221,10 +221,10 @@
           SendSIGHUP=no
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
 
-    - name: Deploy wol-idle template unit
+    - name: "Deploy wol-idle template unit"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/wol-idle@.service
-        mode: '0644'
+        dest: "/etc/systemd/system/wol-idle@.service"
+        mode: 0644
         content: |
           [Unit]
           Description=Idle suspend %i - suspend target when idle
@@ -246,66 +246,66 @@
           SendSIGHUP=no
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
 
-    - name: Flush handlers for unit files
-      ansible.builtin.meta: flush_handlers
+    - name: "Flush handlers for unit files"
+      ansible.builtin.meta: "flush_handlers"
 
-    - name: Start instances for active targets (boot start via symbios-after-mount.sh)
+    - name: "Start instances for active targets (boot start via symbios-after-mount.sh)"
       ansible.builtin.systemd:
         name: "{{ item.0.unit }}@{{ item.1.name }}"
-        state: started
+        state: "started"
         enabled: false
         daemon_reload: false
       loop: "{{ [{'unit': 'wol-tail', 'flag': 'wake'}, {'unit': 'wol-idle', 'flag': 'suspend'}] | product(power_targets) | list }}"
       vars:
         block_enabled: "{{ (item.1.get(item.0.flag, {}) | default({})).get('enabled', false) | bool }}"
-      when: block_enabled | bool
+      when: "block_enabled | bool"
       loop_control:
         label: "{{ item.0.unit }}@{{ item.1.name }}"
 
-    - name: Stop and disable instances for inactive targets
+    - name: "Stop and disable instances for inactive targets"
       ansible.builtin.systemd:
         name: "{{ item.0.unit }}@{{ item.1.name }}"
-        state: stopped
+        state: "stopped"
         enabled: false
         daemon_reload: false
       loop: "{{ [{'unit': 'wol-tail', 'flag': 'wake'}, {'unit': 'wol-idle', 'flag': 'suspend'}] | product(power_targets) | list }}"
       vars:
         block_enabled: "{{ (item.1.get(item.0.flag, {}) | default({})).get('enabled', false) | bool }}"
-      when: not (block_enabled | bool)
+      when: "not (block_enabled | bool)"
       loop_control:
         label: "{{ item.0.unit }}@{{ item.1.name }}"
 
-    - name: Read previous instance state
+    - name: "Read previous instance state"
       ansible.builtin.slurp:
         src: "{{ power_config_dir }}/instances"
-      register: power_instances_slurp
+      register: "power_instances_slurp"
       failed_when: false
 
-    - name: Stop and disable stale instances
+    - name: "Stop and disable stale instances"
       ansible.builtin.systemd:
         name: "{{ item }}"
-        state: stopped
+        state: "stopped"
         enabled: false
         daemon_reload: false
-      when: item not in power_active_instances
+      when: "item not in power_active_instances"
       loop: "{{ (power_instances_slurp.content | default('') | b64decode).split() }}"
 
-    - name: Write current instance state
+    - name: "Write current instance state"
       ansible.builtin.copy:
         dest: "{{ power_config_dir }}/instances"
-        mode: '0644'
+        mode: 0644
         content: "{{ power_active_instances | join('\n') }}\n"
 
-    - name: Restart started instances (pick up new script code, still no boot autostart)
+    - name: "Restart started instances (pick up new script code, still no boot autostart)"
       ansible.builtin.systemd:
         name: "{{ item }}"
-        state: restarted
+        state: "restarted"
         enabled: false
         daemon_reload: false
       loop: "{{ power_enabled_instances }}"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "wol-suspend"
         state_playbook: "base-services/wol-suspend.yml"
@@ -319,7 +319,7 @@
     - name: "HANDLER {{ l_playbookname }} - Restart wol instances"
       ansible.builtin.systemd:
         name: "{{ item }}"
-        state: restarted
+        state: "restarted"
         enabled: false
         daemon_reload: true
       loop: "{{ power_enabled_instances | default([]) }}"

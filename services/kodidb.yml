@@ -65,28 +65,28 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy Kodi database"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "kodidb.yml"
-    service_name: kodidb
+    service_name: "kodidb"
     service_domain: "kodidb.{{ base_domain }}"
   tasks:
 
-    - name: Create /symbios/services/kodidb dir
+    - name: "Create /symbios/services/kodidb dir"
       ansible.builtin.file:
-        path: /symbios/services/kodidb
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/kodidb"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
     # Deploy the shared autoupdate script (shared-tasks/autoupdate.yml);
     # executable because it is also run standalone to fetch certificates
     - name: "INCLUDE autoupdate.yml {{ l_playbookname }} - Deploy autoupdate script"
-      ansible.builtin.include_tasks: ../shared-tasks/autoupdate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/autoupdate.yml"
       vars:
-        autoupdate_name: kodidb-ssl
+        autoupdate_name: "kodidb-ssl"
         autoupdate_mode: "0550"
         autoupdate_content: |
           #!/bin/bash -e
@@ -99,7 +99,7 @@
           do
             touch ssl/${ssl}.pem
             [ -d ssl/${ssl}.pem ] && rm -r ssl/${ssl}.pem
-            
+
             # wait if no cert is available
             until [ -s "ssl/${ssl}.pem.new" ]
             do
@@ -127,8 +127,8 @@
             # start mariadb if not initialized and down
             notinitilized=""
             [ -s "db-data/mariadb_upgrade_info" ] || notinitilized=1
-            if [ -n "$notinitilized" ] 
-            then 
+            if [ -n "$notinitilized" ]
+            then
               docker compose up -d kodidb
               # get sure mariadb is ready with initializing
               until [ -s "db-data/mariadb_upgrade_info" ]
@@ -142,20 +142,20 @@
           fi
 
           if ! [ -s advancedsettings.xml ]
-          then 
+          then
             db_user=kodidb
             echo "db_user_pw=$(pwgen -s 32 1)" >env.kodidb
             . ./env.kodidb
             db_host=localhost
             . {{ base_services_root }}/_defaults/mariadb/envroot.db
-            
+
             echo "grant all privileges on *.* TO '${db_user}'@'%' identified by '${db_user_pw}';" \
              | MYSQL_PWD="${MARIADB_ROOT_PASSWORD}" mariadb -u root -h $db_host --ssl --ssl-verify-server-cert -P 3307
             echo "flush privileges;" \
              | MYSQL_PWD="${MARIADB_ROOT_PASSWORD}" mariadb -u root -h $db_host --ssl --ssl-verify-server-cert -P 3307
             echo "ALTER USER '${db_user}'@'%' REQUIRE SSL;" \
              | MYSQL_PWD="${MARIADB_ROOT_PASSWORD}" mariadb -u root -h $db_host --ssl --ssl-verify-server-cert -P 3307
-            
+
             echo 'show databases;' | MYSQL_PWD="${db_user_pw}" mariadb -u $db_user -h $db_host --ssl --ssl-verify-server-cert -P 3307
 
             echo "<advancedsettings>
@@ -166,7 +166,7 @@
               <user>kodidb</user>
               <pass>${db_user_pw}</pass>
               <name>myKodiVideo</name>
-            </videodatabase> 
+            </videodatabase>
             <musicdatabase>
               <type>mysql</type>
               <host>${db_host}</host>
@@ -182,13 +182,13 @@
           </advancedsettings>" >advancedsettings.xml
           fi
 
-    - name: /symbios/services/kodidb/ssl.cnf (use ssl in mariadb)
+    - name: "/symbios/services/kodidb/ssl.cnf (use ssl in mariadb)"
       ansible.builtin.blockinfile:
-        path: /symbios/services/kodidb/ssl.cnf
+        path: "/symbios/services/kodidb/ssl.cnf"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           [mariadbd]
@@ -197,28 +197,28 @@
           ssl-key=/etc/mysql/key.pem
         backup: true
 
-    - name: /symbios/services/kodidb/docker-compose.yml Container Configuration
+    - name: "/symbios/services/kodidb/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: /symbios/services/kodidb/docker-compose.yml
+        path: "/symbios/services/kodidb/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
-        
+
           name: ""
 
           services:
 
             kodidb:
-              image: mariadb:lts
-              container_name: kodidb
+              image: "mariadb:lts"
+              container_name: "kodidb"
               cap_add:
-                - SYS_NICE
-              restart: unless-stopped
+                - "SYS_NICE"
+              restart: "unless-stopped"
               networks:
-                - kodidb--network
+                - "kodidb--network"
               volumes:
                 - ./db-data:/var/lib/mysql
                 - /etc/localtime:/etc/localtime:ro
@@ -240,11 +240,11 @@
 
           networks:
             kodidb--network:
-              driver: bridge
+              driver: "bridge"
               driver_opts:
-                com.docker.network.bridge.name: br-kodidb
+                com.docker.network.bridge.name: "br-kodidb"
 
-        backup: true        
+        backup: true
       notify:
         - "HANDLER {{ l_playbookname }} - Restart mariadb"
 
@@ -255,19 +255,19 @@
     # Resolve the mode for validation only; the ACME router stays open in
     # every mode so external MariaDB clients keep working.
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for kodidb"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
-    - name: /symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider
+    - name: "/symbios/base-services/traefik/providers/kodidb.yml Traefik File Provider"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/kodidb.yml
+        path: "/symbios/base-services/traefik/providers/kodidb.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           http:
@@ -275,13 +275,13 @@
               kodidb:
                 rule: "Host(`{{ service_domain }}`)"
                 entryPoints:
-                  - https
-                service: kodidb--ssl
+                  - "https"
+                service: "kodidb--ssl"
                 tls:
                   certResolver: {{ acme_resolver }}
                 middlewares:
-                  - secHeaders@file
-                  - authelia@file
+                  - "secHeaders@file"
+                  - "authelia@file"
             services:
               kodidb--ssl:
                 loadBalancer:
@@ -289,19 +289,19 @@
                     - url: "http://kodidb--ssl:80"
         backup: true
 
-    - name: Get letsencrypt cert from traefik
+    - name: "Get letsencrypt cert from traefik"
       ansible.builtin.shell: "{{ data_root }}/autoupdate.d/kodidb-ssl.update"
       args:
-        chdir: /symbios/services/kodidb
-        creates: /symbios/services/kodidb/ssl/certificate.pem
+        chdir: "/symbios/services/kodidb"
+        creates: "/symbios/services/kodidb/ssl/certificate.pem"
 
     # Create LDAP group for kodidb access control (forward-auth)
     - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodidb access control"
-      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
 
     # Write Authelia access_control for kodidb group restriction
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodidb group restriction"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:kodidb"
@@ -310,9 +310,9 @@
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/backup.d/kodidb-docker.backup"
         create: true
-        mode: 0550 
-        owner: root
-        group: root 
+        mode: 0550
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           . {{ base_services_root }}/_defaults/mariadb/envroot.db
@@ -338,7 +338,7 @@
           done
           unset MARIADB_ROOT_PASSWORD
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     # The database is published on all addresses on purpose (compose ports
     # above) and the network policy is made on the router. These rules keep the
@@ -346,45 +346,45 @@
     # port; they do not gate the container port itself, because Docker's DNAT
     # rules are evaluated before ufw-user-forward.
     # The delete is guarded because ufw fails on a rule that is already gone.
-    - name: Check for the legacy unrestricted KodiDB rule
-      ansible.builtin.shell: ufw status | grep -qE '^3307/tcp +ALLOW +Anywhere *$'
-      register: kodidb_legacy_ufw
+    - name: "Check for the legacy unrestricted KodiDB rule"
+      ansible.builtin.shell: "ufw status | grep -qE '^3307/tcp +ALLOW +Anywhere *$'"
+      register: "kodidb_legacy_ufw"
       changed_when: false
       failed_when: false
 
-    - name: Remove the legacy unrestricted KodiDB rule
-      ansible.builtin.command: ufw --force delete allow 3307/tcp
-      when: kodidb_legacy_ufw.rc == 0
+    - name: "Remove the legacy unrestricted KodiDB rule"
+      ansible.builtin.command: "ufw --force delete allow 3307/tcp"
+      when: "kodidb_legacy_ufw.rc == 0"
       changed_when: true
 
     # LAN and VPN/Tor-LAN (wg_lan, wg_tor) are RFC1918/ULA - the same private
     # range set the other host services use, never a public source.
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow mysql/kodidb from LAN and Tor-LAN in the host firewall"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '3307'
         ufw_src: "{{ item }}"
       loop:
-        - 10.0.0.0/8
-        - 172.16.0.0/12
-        - 192.168.0.0/16
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
         - fc00::/7
 
     # Docker-based healthcheck (MariaDB has no HTTP endpoint)
     - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure mariadb is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart mariadb"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"
 

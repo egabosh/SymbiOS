@@ -62,11 +62,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy Navidrome"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "navidrome.yml"
-    service_name: navidrome
+    service_name: "navidrome"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Standard media library (see mediapaths.md). Mounted at /music
     # read-only; the container runs with media_gid as supplementary group
@@ -77,33 +77,33 @@
     navidrome_music_gid: "{{ media_gid | default('') }}"
   tasks:
 
-    - name: Create /symbios/services/navidrome dir
+    - name: "Create /symbios/services/navidrome dir"
       ansible.builtin.file:
-        path: /symbios/services/navidrome
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/navidrome"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
-    - name: Create /symbios/services/navidrome/navidrome-data dir
+    - name: "Create /symbios/services/navidrome/navidrome-data dir"
       ansible.builtin.file:
-        path: /symbios/services/navidrome/navidrome-data
+        path: "/symbios/services/navidrome/navidrome-data"
         owner: 33
-        group: docker
-        state: directory
-        mode: '0750'
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
 
     # Compose is a real template (not blockinfile): the music mount is
     # conditional multiline YAML, and loops do not survive blockinfile
     # (indentation drift) - same pattern as sftp-share.
-    - name: /symbios/services/navidrome/docker-compose.yml Container Configuration
+    - name: "/symbios/services/navidrome/docker-compose.yml Container Configuration"
       ansible.builtin.template:
-        src: navidrome/templates/docker-compose.yml.j2
-        dest: /symbios/services/navidrome/docker-compose.yml
+        src: "navidrome/templates/docker-compose.yml.j2"
+        dest: "/symbios/services/navidrome/docker-compose.yml"
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart navidrome"
 
@@ -112,13 +112,13 @@
     # Subsonic clients (Supersonic, DSub, Feishin, ...) need Navidrome's own
     # password on /rest/*. Users coming only via SSO have none until the
     # admin sets one with this script (mirrors s3-user.sh).
-    - name: /symbios/services/navidrome/navidrome-passwd.sh (local/API password)
+    - name: "/symbios/services/navidrome/navidrome-passwd.sh (local/API password)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/navidrome-passwd.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Set a Navidrome user's local (Subsonic API) password.
@@ -132,7 +132,7 @@
           # A username is required, everything else has defaults
           if [[ -z "$g_user" ]]
           then
-            echo "Usage: $g_prog <username> [password]" >&2
+            echo "Usage: '$g_prog <username> [password]" >&2'
             exit 2
           fi
 
@@ -162,25 +162,25 @@
               "https://{{ service_domain }}/rest/ping.view?v=1.16.1&c=navidrome-passwd&u=$g_user&p=$g_pw" \
               | grep -q 'status="ok"'
           then
-            echo "$g_user: $g_pw"
+            echo "$g_user: '$g_pw"'
           else
-            echo "$g_prog: password set but API verification failed" >&2
+            echo "$g_prog: 'password set but API verification failed" >&2'
             exit 1
           fi
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
-    - name: /symbios/services/navidrome/navidrome-passwd.sh shebang
+    - name: "/symbios/services/navidrome/navidrome-passwd.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/{{ service_name }}/navidrome-passwd.sh"
-        insertbefore: BOF
+        insertbefore: "BOF"
         regexp: "^#!/bin/bash"
         line: "#!/bin/bash"
 
     # The local API password follows the LDAP password (one password for
     # browser SSO and Subsonic clients). Fired by symbios-ldap-user.sh
     # after every successful password set (covers WebUI and CLI).
-    - name: Deploy LDAP password hook (navidrome API password sync)
+    - name: "Deploy LDAP password hook (navidrome API password sync)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/navidrome-password-sync.hook"
         content: |
@@ -192,40 +192,40 @@
           # log it).
           [[ "${1:-}" == "password-set" ]] || exit 0
           exec "{{ git_root }}/scripts/symbios-navidrome-password-sync.sh" "${1:-}" "${2:-}" "${3:-}"
-        mode: '0755'
-        owner: root
-        group: root
+        mode: 0755
+        owner: "root"
+        group: "root"
 
     # The /rest/* router below bypasses Authelia for Subsonic clients and stays
     # internet-reachable in every mode; only the browser router follows the
     # configured host access mode.
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for navidrome"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
-    - name: Render Traefik access middlewares for navidrome
+    - name: "Render Traefik access middlewares for navidrome"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         navidrome_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: /symbios/base-services/traefik/providers/navidrome.yml Navidrome<->Traefik provider
+    - name: "/symbios/base-services/traefik/providers/navidrome.yml Navidrome<->Traefik provider"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/navidrome.yml
+        path: "/symbios/base-services/traefik/providers/navidrome.yml"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           http:
             routers:
               navidrome:
                 rule: "Host(`{{ service_domain }}`)"
-                service: navidrome
+                service: "navidrome"
                 entryPoints:
                   - "https"
                 tls:
@@ -241,7 +241,7 @@
               # the old system, still valid as fallback per 7.8).
               navidrome-api:
                 rule: "Host(`{{ service_domain }}`) && PathPrefix(`/rest`)"
-                service: navidrome
+                service: "navidrome"
                 entryPoints:
                   - "https"
                 tls:
@@ -257,31 +257,31 @@
         backup: true
 
     - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)"
-      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for navidrome group restriction"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
-        authelia_policy: one_factor
+        authelia_policy: "one_factor"
         authelia_subjects:
           - - "group:navidrome-users"
           - - "group:navidrome-admins"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure navidrome is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart navidrome"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"
 

@@ -33,41 +33,41 @@
 #     - '13'
 
 - name: "{{ l_playbookname }} - Basic Debian Linux localization"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "localization.yml"
 
   tasks:
 
-    - name: check if we are in an container env by existing systemd
+    - name: "check if we are in an container env by existing systemd"
       ansible.builtin.stat:
-        path: /lib/systemd/systemd
-      register: nocontainer
+        path: "/lib/systemd/systemd"
+      register: "nocontainer"
 
 
     - name: Set timezone to {{ timezone }}
       community.general.timezone:
         name: "{{ timezone }}"
-      when: nocontainer.stat.exists == true
+      when: "nocontainer.stat.exists == true"
 
     - name: Keyboard layout {{ keyboard }}
       ansible.builtin.lineinfile:
-        path: /etc/default/keyboard
+        path: "/etc/default/keyboard"
         regexp: '^XKBLAYOUT=".+$'
         line: 'XKBLAYOUT="{{ keyboard }}"'
         backup: true
       notify: "HANDLER {{ l_playbookname }} - setupcon"
-      when: nocontainer.stat.exists == true
+      when: "nocontainer.stat.exists == true"
 
-    - name: nodeadkeys
+    - name: "nodeadkeys"
       ansible.builtin.lineinfile:
-        path: /etc/default/keyboard
+        path: "/etc/default/keyboard"
         regexp: '^XKBVARIANT=".+$'
         line: 'XKBVARIANT="nodeadkeys"'
         backup: true
       notify: "HANDLER {{ l_playbookname }} - setupcon"
-      when: nocontainer.stat.exists == true
+      when: "nocontainer.stat.exists == true"
 
     # The locale has to be converged, not just generated. basics.yml already
     # generates en_US/en_GB at install time, so locale_gen reports "ok" for
@@ -78,15 +78,15 @@
     - name: Ensure {{ locale }} locale exists
       community.general.locale_gen:
         name: "{{ locale }}"
-        state: present
-      when: nocontainer.stat.exists == true
+        state: "present"
+      when: "nocontainer.stat.exists == true"
 
-    - name: Read the current system locale
-      ansible.builtin.command: localectl status
-      register: locale_current
+    - name: "Read the current system locale"
+      ansible.builtin.command: "localectl status"
+      register: "locale_current"
       changed_when: false
       check_mode: false
-      when: nocontainer.stat.exists == true
+      when: "nocontainer.stat.exists == true"
 
     # localectl writes /etc/locale.conf (the /etc/default/locale symlink points
     # to it) and updates the systemd manager environment, so services started
@@ -96,8 +96,8 @@
     - name: Set the system locale to {{ locale }}
       ansible.builtin.command: localectl set-locale LANG={{ locale }}
       when:
-        - nocontainer.stat.exists == true
-        - ("LANG=" ~ locale) not in locale_current.stdout
+        - "nocontainer.stat.exists == true"
+        - '("LANG=" ~ locale) not in locale_current.stdout'
       changed_when: true
 
     # /etc/default/keyboard above only feeds the console (setupcon) and future
@@ -107,21 +107,21 @@
     # below close that gap - X server default at every start plus a desktop
     # default for all users (explicit user settings still win).
 
-    - name: X11 keyboard defaults
+    - name: "X11 keyboard defaults"
       ansible.builtin.file:
-        path: /etc/X11/xorg.conf.d
-        state: directory
-        mode: "0755"
-        owner: root
-        group: root
-      when: nocontainer.stat.exists == true
+        path: "/etc/X11/xorg.conf.d"
+        state: "directory"
+        mode: 0755
+        owner: "root"
+        group: "root"
+      when: "nocontainer.stat.exists == true"
 
-    - name: X11 keyboard defaults file
+    - name: "X11 keyboard defaults file"
       ansible.builtin.copy:
-        dest: /etc/X11/xorg.conf.d/00-keyboard.conf
-        mode: "0644"
-        owner: root
-        group: root
+        dest: "/etc/X11/xorg.conf.d/00-keyboard.conf"
+        mode: 0644
+        owner: "root"
+        group: "root"
         content: |
           # Managed by SymbiOS (base-services/localization.yml). System-wide X11
           # keyboard defaults, applied at every X server start.
@@ -131,29 +131,29 @@
                   Option "XkbLayout" "{{ keyboard }}"
                   Option "XkbVariant" "nodeadkeys"
           EndSection
-      when: nocontainer.stat.exists == true
+      when: "nocontainer.stat.exists == true"
 
-    - name: Check for dconf
-      ansible.builtin.shell: command -v dconf
-      register: dconf_bin
+    - name: "Check for dconf"
+      ansible.builtin.shell: "command -v dconf"
+      register: "dconf_bin"
       failed_when: false
       changed_when: false
 
-    - name: dconf system db dir
+    - name: "dconf system db dir"
       ansible.builtin.file:
-        path: /etc/dconf/db/local.d
-        state: directory
-        mode: "0755"
-        owner: root
-        group: root
-      when: nocontainer.stat.exists == true and dconf_bin.rc == 0
+        path: "/etc/dconf/db/local.d"
+        state: "directory"
+        mode: 0755
+        owner: "root"
+        group: "root"
+      when: "nocontainer.stat.exists == true and dconf_bin.rc == 0"
 
-    - name: Desktop keyboard default for all users
+    - name: "Desktop keyboard default for all users"
       ansible.builtin.copy:
-        dest: /etc/dconf/db/local.d/01-symbios-keyboard
-        mode: "0644"
-        owner: root
-        group: root
+        dest: "/etc/dconf/db/local.d/01-symbios-keyboard"
+        mode: 0644
+        owner: "root"
+        group: "root"
         content: |
           # Managed by SymbiOS (base-services/localization.yml). Default input
           # source for all desktop users; explicit user settings still win.
@@ -162,10 +162,10 @@
           [org/gnome/desktop/input-sources]
           sources=[('xkb', '{{ keyboard }}+nodeadkeys')]
       notify: "HANDLER {{ l_playbookname }} - dconf update"
-      when: nocontainer.stat.exists == true and dconf_bin.rc == 0
+      when: "nocontainer.stat.exists == true and dconf_bin.rc == 0"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "localization"
         state_playbook: "base-services/localization.yml"
@@ -173,7 +173,7 @@
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - setupcon"
-      ansible.builtin.shell: setupcon
+      ansible.builtin.shell: "setupcon"
 
     - name: "HANDLER {{ l_playbookname }} - dconf update"
-      ansible.builtin.command: dconf update
+      ansible.builtin.command: "dconf update"

@@ -59,11 +59,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Configure shared media directories"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "media.yml"
-    service_name: media
+    service_name: "media"
     media_gid_number: "{{ media_gid | default(31000) }}"
     media_dirs_ro:
       - "{{ media_audio | default('/symbios/media/audio') }}"
@@ -85,42 +85,42 @@
     media_shared_base: "{{ media_shared | default('/symbios/media/shared') }}"
   tasks:
 
-    - name: Warn when a labeled media volume exists but is not mounted
+    - name: "Warn when a labeled media volume exists but is not mounted"
       ansible.builtin.shell: blkid -L SYMBIOS_MEDIA >/dev/null 2>&1 && ! mountpoint -q "{{ media_root | default('/symbios/media') }}"
-      register: media_volume_unmounted
+      register: "media_volume_unmounted"
       changed_when: false
       failed_when: false
 
-    - name: Show media volume warning
+    - name: "Show media volume warning"
       ansible.builtin.debug:
         msg: "A SYMBIOS_MEDIA volume exists but {{ media_root | default('/symbios/media') }} is not mounted - unlock it via Settings/Disk or check symbios-media-mount.sh before relying on media dirs."
-      when: media_volume_unmounted.rc == 0
+      when: "media_volume_unmounted.rc == 0"
 
-    - name: Ensure the media LDAP group with fixed GID exists
+    - name: "Ensure the media LDAP group with fixed GID exists"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --gid {{ media_gid_number }} --name media"
       changed_when: false
       failed_when: false
 
-    - name: Ensure the local media group exists (host name resolution for the fixed GID)
+    - name: "Ensure the local media group exists (host name resolution for the fixed GID)"
       ansible.builtin.group:
-        name: media
+        name: "media"
         gid: "{{ media_gid_number }}"
 
-    - name: Install ACL tools for default ACLs
+    - name: "Install ACL tools for default ACLs"
       ansible.builtin.apt:
-        name: acl
+        name: "acl"
         update_cache: false
         install_recommends: false
 
-    - name: Install quota tools for project quotas
+    - name: "Install quota tools for project quotas"
       ansible.builtin.apt:
-        name: quota
+        name: "quota"
         update_cache: false
         install_recommends: false
 
-    - name: Check project quota support on the media filesystem
+    - name: "Check project quota support on the media filesystem"
       ansible.builtin.shell: findmnt -n -o OPTIONS --target "{{ media_root | default('/symbios/media') }}" | tr ',' '\n' | grep -qx prjquota
-      register: media_quota_supported
+      register: "media_quota_supported"
       changed_when: false
       failed_when: false
 
@@ -128,68 +128,68 @@
     # for the libraries, the owner uidNumber for homes, the owner gidNumber
     # for shares. Limits come from media_quota_* (GiB, 0 = unlimited).
     # Logic lives in scripts/symbios-media-quota.sh.
-    - name: Apply project quotas on libraries, homes and shares
+    - name: "Apply project quotas on libraries, homes and shares"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-media-quota.sh"
-      when: media_quota_supported.rc == 0
+      when: "media_quota_supported.rc == 0"
       changed_when: false
       failed_when: false
 
-    - name: Create the media root directory
+    - name: "Create the media root directory"
       ansible.builtin.file:
         path: "{{ media_root | default('/symbios/media') }}"
-        owner: root
+        owner: "root"
         group: "{{ media_gid_number }}"
         # Group lists, everyone traverses (needed for share-only SFTP users
         # reaching their home/share below; libraries stay hidden via 2750).
-        mode: '2751'
-        state: directory
+        mode: 2751
+        state: "directory"
 
-    - name: Create the read-only media library directories
+    - name: "Create the read-only media library directories"
       ansible.builtin.file:
         path: "{{ item }}"
-        owner: root
+        owner: "root"
         group: "{{ media_gid_number }}"
-        mode: '2750'
-        state: directory
+        mode: 2750
+        state: "directory"
       loop: "{{ media_dirs_ro }}"
 
-    - name: Create the writable media directories
+    - name: "Create the writable media directories"
       ansible.builtin.file:
         path: "{{ item }}"
-        owner: root
+        owner: "root"
         group: "{{ media_gid_number }}"
-        mode: '2770'
-        state: directory
+        mode: 2770
+        state: "directory"
       loop: "{{ media_dirs_rw }}"
 
-    - name: Create the group shares base directory
+    - name: "Create the group shares base directory"
       ansible.builtin.file:
         path: "{{ media_shared_base }}"
-        owner: root
-        group: root
-        mode: '0755'
-        state: directory
+        owner: "root"
+        group: "root"
+        mode: 0755
+        state: "directory"
 
-    - name: Create the private homes base directory (traverse-only, no listing)
+    - name: "Create the private homes base directory (traverse-only, no listing)"
       ansible.builtin.file:
         path: "{{ media_root | default('/symbios/media') }}/home"
-        owner: root
-        group: root
-        mode: '0711'
-        state: directory
+        owner: "root"
+        group: "root"
+        mode: 0711
+        state: "directory"
 
-    - name: Set default ACLs on read-only libraries (group read, inherit group)
+    - name: "Set default ACLs on read-only libraries (group read, inherit group)"
       ansible.builtin.shell: setfacl -d -m g::rx "{{ item }}"
       loop: "{{ media_dirs_ro }}"
       changed_when: false
 
-    - name: Set default ACLs on writable media directories (group read/write, inherit group)
+    - name: "Set default ACLs on writable media directories (group read/write, inherit group)"
       ansible.builtin.shell: setfacl -d -m g::rwx "{{ item }}"
       loop: "{{ media_dirs_rw }}"
       changed_when: false
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "media"
         state_playbook: "base-services/media.yml"

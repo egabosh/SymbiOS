@@ -82,12 +82,12 @@
 #
 ---
 - name: "{{ l_playbookname }} - rustdesk setup"
-  hosts: all
+  hosts: "all"
   gather_facts: true
 
   vars:
     l_playbookname: "rustdesk.yml"
-    service_name: rustdesk
+    service_name: "rustdesk"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     this_arch: "{{ '-arm64v8' if ansible_facts['architecture'] == 'aarch64' }}"
     router_forwards:
@@ -97,34 +97,34 @@
         - 21117
         - 21118
         - 21119
-        proto: TCP
+        proto: "TCP"
       - ports:
         - 21116
-        proto: UDP
+        proto: "UDP"
 
   tasks:
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21115:21119/tcp"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '21115:21119'
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 21116/udp"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '21116'
-        ufw_proto: udp
+        ufw_proto: "udp"
 
     - name: "INCLUDE router-forward.yml {{ l_playbookname }} - Router port forwarding (UPnP/FRITZ!Box)"
-      ansible.builtin.include_tasks: ../shared-tasks/router-forward.yml
+      ansible.builtin.include_tasks: "../shared-tasks/router-forward.yml"
 
     - name: /symbios/services/{{ service_name }}/docker-compose.yml Container Configuration
       ansible.builtin.blockinfile:
         path: /symbios/services/{{ service_name }}/docker-compose.yml
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           
@@ -146,7 +146,7 @@
                 - {{ service_name }}
               depends_on:
                 - {{ service_name }}-hbbr
-              restart: unless-stopped
+              restart: "unless-stopped"
              
             {{ service_name }}-hbbr:
               container_name: {{ service_name }}-hbbr
@@ -154,12 +154,12 @@
                 - 21117:21117
                 - 21119:21119
               image: rustdesk/rustdesk-server:latest{{this_arch}}
-              command: hbbr
+              command: "hbbr"
               volumes:
                 - ./data:/root
               networks:
                 - {{ service_name }}
-              restart: unless-stopped
+              restart: "unless-stopped"
              
           networks:
             {{ service_name }}:
@@ -168,17 +168,17 @@
       notify: "HANDLER {{ l_playbookname }} - Restart rustdesk"
 
     - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
 
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure rustdesk is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart rustdesk"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 

@@ -88,19 +88,19 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy Jellyfin"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "jellyfin.yml"
-    service_name: jellyfin
+    service_name: "jellyfin"
     service_domain: "jellyfin.{{ base_domain }}"
-    jellyfin_service_dir: /symbios/services/jellyfin
-    jellyfin_config_root: /symbios/services/jellyfin/data/config
+    jellyfin_service_dir: "/symbios/services/jellyfin"
+    jellyfin_config_root: "/symbios/services/jellyfin/data/config"
     jellyfin_config_dir: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}"
     jellyfin_api_domain: "jellyfin-api.{{ base_domain }}"
-    jellyfin_kodi_user: kodi
-    jellyfin_kodi_password_secret: jellyfin_kodi_password
-    jellyfin_kodi_token_secret: jellyfin_kodi_token
+    jellyfin_kodi_user: "kodi"
+    jellyfin_kodi_password_secret: "jellyfin_kodi_password"
+    jellyfin_kodi_token_secret: "jellyfin_kodi_token"
     # Local service user for the container (non-root, see mediapaths.md).
     jellyfin_uid: 992
     # Supplementary group for read-only media access (fixed media GID).
@@ -114,7 +114,7 @@
     # Jellyfin only writes below the downloads tree. The main movie and series
     # libraries stay read-only; finished Mediathek recordings land in these
     # subdirectories and are exposed as separate libraries.
-    jellyfin_container_downloads_path: /media/downloads
+    jellyfin_container_downloads_path: "/media/downloads"
     jellyfin_audio_path: "{{ media_audio | default('/symbios/media/audio') }}"
     jellyfin_images_path: "{{ media_images | default('/symbios/media/images') }}"
     # Third-party OIDC client. Pinned and checksum-verified because it runs
@@ -123,7 +123,7 @@
     jellyfin_sso_plugin_zip: 'sso-authentication_4.0.0.4.zip'
     jellyfin_sso_plugin_checksum: 'sha256:c09f16ba31059a434ddd7f811e4f9608d4b4c4514cc80a5bf1ca33bee61e1107'
     jellyfin_sso_plugin_url: "https://github.com/9p4/jellyfin-plugin-sso/releases/download/v{{ jellyfin_sso_plugin_version }}/{{ jellyfin_sso_plugin_zip }}"
-    jellyfin_sso_provider: authelia
+    jellyfin_sso_provider: "authelia"
     # Public-broadcaster Mediathek search and subscription downloads. Pinned
     # because it writes into the media tree and runs with Jellyfin privileges.
     jellyfin_mediathek_plugin_version: '0.8.4.0'
@@ -138,7 +138,7 @@
     jellyfin_kodi_sync_plugin_zip: 'kodi-sync-queue_16.0.0.0.zip'
     jellyfin_kodi_sync_plugin_checksum: 'sha256:bed7170dcbb872c46c11cc131345c8f38b06d3f21778492b84a2a35575e445d0'
     jellyfin_kodi_sync_plugin_url: "https://github.com/jellyfin/jellyfin-plugin-kodisyncqueue/releases/download/{{ jellyfin_kodi_sync_plugin_release }}/{{ jellyfin_kodi_sync_plugin_zip }}"
-    jellyfin_bootstrap_admin: symbios-admin
+    jellyfin_bootstrap_admin: "symbios-admin"
     # Jellyfin follows the SymbiOS locale instead of keeping its own language.
     # de_DE.UTF-8 becomes UI de-DE, metadata language de and country DE.
     jellyfin_locale_base: "{{ locale.split('.')[0].split('@')[0] }}"
@@ -150,12 +150,12 @@
     # The Kodi addon cannot complete the Authelia browser flow. It gets a local
     # Jellyfin user whose password lives in the central store so the WebUI can
     # reveal and rotate it. Seed once, never overwrite a rotated value.
-    - name: Check whether the Jellyfin kodi password is already stored
+    - name: "Check whether the Jellyfin kodi password is already stored"
       ansible.builtin.stat:
         path: "{{ jellyfin_config_dir }}/secrets/{{ jellyfin_kodi_password_secret }}.age"
-      register: jellyfin_kodi_password_stored
+      register: "jellyfin_kodi_password_stored"
 
-    - name: Seed the Jellyfin kodi password into the central secret store
+    - name: "Seed the Jellyfin kodi password into the central secret store"
       ansible.builtin.shell: |
         set -euo pipefail
         umask 077
@@ -165,41 +165,41 @@
         "{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null
         "{{ git_root }}/scripts/symbios-secret.sh" put "{{ jellyfin_kodi_password_secret }}" --file "$f_tmp"
       args:
-        executable: /bin/bash
+        executable: "/bin/bash"
         creates: "{{ jellyfin_config_dir }}/secrets/{{ jellyfin_kodi_password_secret }}.age"
       changed_when: true
       no_log: true
-      when: not jellyfin_kodi_password_stored.stat.exists
+      when: "not jellyfin_kodi_password_stored.stat.exists"
 
-    - name: Create the central secret metadata directory
+    - name: "Create the central secret metadata directory"
       ansible.builtin.file:
         path: "{{ jellyfin_config_dir }}/secrets/meta"
-        state: directory
-        owner: root
-        group: root
-        mode: '0700'
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0700
 
     # lineinfile preserves policy/last_rotated written by the rotation hook.
-    - name: Declare the Jellyfin kodi secret rotation contracts
+    - name: "Declare the Jellyfin kodi secret rotation contracts"
       ansible.builtin.lineinfile:
         path: "{{ jellyfin_config_dir }}/secrets/meta/{{ item.file }}"
         regexp: "{{ item.regexp }}"
         line: "{{ item.line }}"
         create: true
-        owner: root
-        group: root
-        mode: '0600'
+        owner: "root"
+        group: "root"
+        mode: 0600
       loop:
-        - file: jellyfin_kodi_password.meta
+        - file: "jellyfin_kodi_password.meta"
           regexp: '^type='
           line: 'type=generated'
-        - file: jellyfin_kodi_password.meta
+        - file: "jellyfin_kodi_password.meta"
           regexp: '^consumers='
           line: 'consumers=jellyfin/kodi-user'
-        - file: jellyfin_kodi_token.meta
+        - file: "jellyfin_kodi_token.meta"
           regexp: '^type='
           line: 'type=app-owned'
-        - file: jellyfin_kodi_token.meta
+        - file: "jellyfin_kodi_token.meta"
           regexp: '^consumers='
           line: 'consumers=jellyfin/kodi-user'
       loop_control:
@@ -207,45 +207,45 @@
 
   tasks:
 
-    - name: Ensure the media LDAP group exists (fixed GID for library access)
+    - name: "Ensure the media LDAP group exists (fixed GID for library access)"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-ldap-groups.sh --create --gid {{ jellyfin_gid }} --name media"
       changed_when: false
       failed_when: false
-      when: jellyfin_gid | default('') | string | length > 0
+      when: "jellyfin_gid | default('') | string | length > 0"
 
-    - name: Ensure the local jellyfin service user exists
+    - name: "Ensure the local jellyfin service user exists"
       ansible.builtin.user:
-        name: jellyfin
-        comment: Jellyfin media server
+        name: "jellyfin"
+        comment: "Jellyfin media server"
         uid: "{{ jellyfin_uid }}"
-        group: docker
-        shell: /bin/false
+        group: "docker"
+        shell: "/bin/false"
       failed_when: false
 
-    - name: Create /symbios/services/jellyfin dir
+    - name: "Create /symbios/services/jellyfin dir"
       ansible.builtin.file:
-        path: /symbios/services/jellyfin
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/jellyfin"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
-    - name: Create jellyfin config and cache dirs (owned by the service user)
+    - name: "Create jellyfin config and cache dirs (owned by the service user)"
       ansible.builtin.file:
         path: "/symbios/services/jellyfin/data/{{ item }}"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        state: directory
-        mode: '0750'
+        group: "docker"
+        state: "directory"
+        mode: 0750
       loop:
-        - config
-        - cache
-        - cache/mediathek
+        - "config"
+        - "cache"
+        - "cache/mediathek"
 
     # The OIDC client secret and the local bootstrap password are generated
     # once and reused on later runs. gen-oidc-client-secret.sh writes both the
     # plaintext (for the plugin) and the Authelia digest.
-    - name: Generate Jellyfin OIDC client secret
+    - name: "Generate Jellyfin OIDC client secret"
       ansible.builtin.command: "{{ base_services_root | default('/symbios/base-services') }}/authelia/gen-oidc-client-secret.sh {{ jellyfin_service_dir }}"
       args:
         creates: "{{ jellyfin_service_dir }}/oidc_password"
@@ -253,7 +253,7 @@
       failed_when: false
       no_log: true
 
-    - name: Generate Jellyfin bootstrap admin password
+    - name: "Generate Jellyfin bootstrap admin password"
       ansible.builtin.shell: |
         umask 077
         printf '%s' "$(openssl rand -hex 32)" > "{{ jellyfin_service_dir }}/jellyfin_admin_password"
@@ -262,167 +262,167 @@
       changed_when: false
       no_log: true
 
-    - name: Restrict the Jellyfin bootstrap password file
+    - name: "Restrict the Jellyfin bootstrap password file"
       ansible.builtin.file:
         path: "{{ jellyfin_service_dir }}/jellyfin_admin_password"
-        owner: root
-        group: root
-        mode: '0400'
+        owner: "root"
+        group: "root"
+        mode: 0400
 
     # Pin the plugin by version and verify the downloaded archive before it is
     # unpacked into Jellyfin's plugin directory.
-    - name: Record the deployed SSO-Auth plugin version
+    - name: "Record the deployed SSO-Auth plugin version"
       ansible.builtin.copy:
         content: "{{ jellyfin_sso_plugin_version }}\n"
         dest: "{{ jellyfin_config_root }}/plugins/.symbios-sso-version"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
-      register: jellyfin_sso_version
+        group: "docker"
+        mode: 0400
+      register: "jellyfin_sso_version"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
-    - name: Remove the previous SSO-Auth plugin after a version change
+    - name: "Remove the previous SSO-Auth plugin after a version change"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/SSO-Auth"
-        state: absent
-      when: jellyfin_sso_version.changed
+        state: "absent"
+      when: "jellyfin_sso_version.changed"
 
-    - name: Create the SSO-Auth plugin cache directory
+    - name: "Create the SSO-Auth plugin cache directory"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/.cache"
-        state: directory
+        state: "directory"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0550'
+        group: "docker"
+        mode: 0550
 
-    - name: Download the checksum-verified SSO-Auth plugin
+    - name: "Download the checksum-verified SSO-Auth plugin"
       ansible.builtin.get_url:
         url: "{{ jellyfin_sso_plugin_url }}"
         dest: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_sso_plugin_zip }}"
         checksum: "{{ jellyfin_sso_plugin_checksum }}"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
+        group: "docker"
+        mode: 0400
 
-    - name: Create the SSO-Auth plugin directory
+    - name: "Create the SSO-Auth plugin directory"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/SSO-Auth"
-        state: directory
+        state: "directory"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0550'
+        group: "docker"
+        mode: 0550
 
-    - name: Unpack the SSO-Auth plugin
+    - name: "Unpack the SSO-Auth plugin"
       ansible.builtin.unarchive:
         src: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_sso_plugin_zip }}"
         dest: "{{ jellyfin_config_root }}/plugins/SSO-Auth"
         remote_src: true
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0644'
+        group: "docker"
+        mode: 0644
         creates: "{{ jellyfin_config_root }}/plugins/SSO-Auth/SSO-Auth.dll"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
-    - name: Record the deployed Mediathek Downloader plugin version
+    - name: "Record the deployed Mediathek Downloader plugin version"
       ansible.builtin.copy:
         content: "{{ jellyfin_mediathek_plugin_version }}\n"
         dest: "{{ jellyfin_config_root }}/plugins/.symbios-mediathek-version"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
-      register: jellyfin_mediathek_version
+        group: "docker"
+        mode: 0400
+      register: "jellyfin_mediathek_version"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
-    - name: Remove the previous Mediathek Downloader after a version change
+    - name: "Remove the previous Mediathek Downloader after a version change"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/MediathekViewDL"
-        state: absent
-      when: jellyfin_mediathek_version.changed
+        state: "absent"
+      when: "jellyfin_mediathek_version.changed"
 
-    - name: Create the Mediathek Downloader plugin directory
+    - name: "Create the Mediathek Downloader plugin directory"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/MediathekViewDL"
-        state: directory
+        state: "directory"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0550'
+        group: "docker"
+        mode: 0550
 
     # Same checksum-verified cache as the SSO plugin: the archive is shared by
     # both, so the .cache directory already exists at this point.
-    - name: Download the checksum-verified Mediathek Downloader plugin
+    - name: "Download the checksum-verified Mediathek Downloader plugin"
       ansible.builtin.get_url:
         url: "{{ jellyfin_mediathek_plugin_url }}"
         dest: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_mediathek_plugin_zip }}"
         checksum: "{{ jellyfin_mediathek_plugin_checksum }}"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
+        group: "docker"
+        mode: 0400
 
-    - name: Unpack the Mediathek Downloader plugin
+    - name: "Unpack the Mediathek Downloader plugin"
       ansible.builtin.unarchive:
         src: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_mediathek_plugin_zip }}"
         dest: "{{ jellyfin_config_root }}/plugins/MediathekViewDL"
         remote_src: true
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0644'
+        group: "docker"
+        mode: 0644
         creates: "{{ jellyfin_config_root }}/plugins/MediathekViewDL/Jellyfin.Plugin.MediathekViewDL.dll"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
     # Official Kodi Sync Queue plugin: installed from a pinned, checksummed
     # release so plugin.video.jellyfin can replay offline library changes at
     # startup and stops prompting for a missing server plugin.
-    - name: Record the deployed Kodi Sync Queue plugin version
+    - name: "Record the deployed Kodi Sync Queue plugin version"
       ansible.builtin.copy:
         content: "{{ jellyfin_kodi_sync_plugin_version }}\n"
         dest: "{{ jellyfin_config_root }}/plugins/.symbios-kodi-sync-version"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
-      register: jellyfin_kodi_sync_version
+        group: "docker"
+        mode: 0400
+      register: "jellyfin_kodi_sync_version"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
-    - name: Remove the previous Kodi Sync Queue plugin after a version change
+    - name: "Remove the previous Kodi Sync Queue plugin after a version change"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/KodiSyncQueue"
-        state: absent
-      when: jellyfin_kodi_sync_version.changed
+        state: "absent"
+      when: "jellyfin_kodi_sync_version.changed"
 
-    - name: Download the checksum-verified Kodi Sync Queue plugin
+    - name: "Download the checksum-verified Kodi Sync Queue plugin"
       ansible.builtin.get_url:
         url: "{{ jellyfin_kodi_sync_plugin_url }}"
         dest: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_kodi_sync_plugin_zip }}"
         checksum: "{{ jellyfin_kodi_sync_plugin_checksum }}"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0400'
+        group: "docker"
+        mode: 0400
 
-    - name: Create the Kodi Sync Queue plugin directory
+    - name: "Create the Kodi Sync Queue plugin directory"
       ansible.builtin.file:
         path: "{{ jellyfin_config_root }}/plugins/KodiSyncQueue"
-        state: directory
+        state: "directory"
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0550'
+        group: "docker"
+        mode: 0550
 
-    - name: Unpack the Kodi Sync Queue plugin
+    - name: "Unpack the Kodi Sync Queue plugin"
       ansible.builtin.unarchive:
         src: "{{ jellyfin_config_root }}/plugins/.cache/{{ jellyfin_kodi_sync_plugin_zip }}"
         dest: "{{ jellyfin_config_root }}/plugins/KodiSyncQueue"
         remote_src: true
         owner: "{{ jellyfin_uid }}"
-        group: docker
-        mode: '0644'
+        group: "docker"
+        mode: 0644
         creates: "{{ jellyfin_config_root }}/plugins/KodiSyncQueue/Jellyfin.Plugin.KodiSyncQueue.dll"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
-    - name: /symbios/services/jellyfin/docker-compose.yml Container Configuration
+    - name: "/symbios/services/jellyfin/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: /symbios/services/jellyfin/docker-compose.yml
+        path: "/symbios/services/jellyfin/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
 
@@ -431,14 +431,14 @@
           services:
 
             jellyfin:
-              image: jellyfin/jellyfin:latest
-              container_name: jellyfin
-              restart: unless-stopped
+              image: "jellyfin/jellyfin:latest"
+              container_name: "jellyfin"
+              restart: "unless-stopped"
               # A full scan of a multi-TB library fans out ffprobe tasks that
               # can stall the whole host (Jellyfin issue 11588). Keep a hard
               # ceiling even if the in-app concurrency settings are reset.
               cpus: 1.0
-              mem_limit: 2g
+              mem_limit: "2g"
               # Relative priorities when the host is contended: the scan must
               # not outrank systemd or the backup. BFQ honours the I/O weight.
               cpu_shares: 128
@@ -467,50 +467,50 @@
                 # the volume is missing instead of serving empty libraries.
                 # The main libraries are read-only; only the Mediathek
                 # directories below downloads are writable.
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_movies_path }}
-                  target: /media/movies
+                  target: "/media/movies"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_tvshows_path }}
-                  target: /media/tvshows
+                  target: "/media/tvshows"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_downloads_path }}
                   target: {{ jellyfin_container_downloads_path }}
                   read_only: false
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_downloads_path }}/Spielfilme
                   target: {{ jellyfin_container_downloads_path }}/Spielfilme
                   read_only: false
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_downloads_path }}/Serien
                   target: {{ jellyfin_container_downloads_path }}/Serien
                   read_only: false
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_audio_path }}
-                  target: /media/audio
+                  target: "/media/audio"
                   read_only: true
                   bind:
                     create_host_path: false
-                - type: bind
+                - type: "bind"
                   source: {{ jellyfin_images_path }}
-                  target: /media/images
+                  target: "/media/images"
                   read_only: true
                   bind:
                     create_host_path: false
               networks:
-                - symbios_services
+                - "symbios_services"
           # optional hardware acceleration
           #    devices:
           #      - /dev/dri:/dev/dri
@@ -529,7 +529,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure jellyfin is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     # Authelia forward-auth only proves who the user is; Jellyfin still renders
     # its own login page. Send the root URL straight into the plugin's OIDC
@@ -542,13 +542,13 @@
     # short-circuits with 401, so the web client never gets past the login
     # form. A Jellyfin-specific forward-auth filters the Authorization header
     # out of the auth request while leaving it intact for the backend.
-    - name: Deploy Jellyfin Traefik SSO middlewares
+    - name: "Deploy Jellyfin Traefik SSO middlewares"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/jellyfin-sso.yml
+        path: "/symbios/base-services/traefik/providers/jellyfin-sso.yml"
         create: true
-        mode: "0444"
-        owner: root
-        group: docker
+        mode: 0444
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK jellyfin SSO START"
         block: |
           http:
@@ -583,9 +583,9 @@
         backup: true
 
     - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for jellyfin"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
       vars:
         traefik_backend_url: "http://jellyfin:8096"
         traefik_middlewares:
@@ -596,20 +596,20 @@
     # The Kodi addon sends its own credentials/device token and cannot do the
     # Authelia browser redirect. This route stays LAN-only (no forward-auth)
     # and is meant for API clients, not for interactive logins.
-    - name: Deploy the LAN-only Jellyfin API Traefik provider
+    - name: "Deploy the LAN-only Jellyfin API Traefik provider"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/jellyfin-api.yml
+        path: "/symbios/base-services/traefik/providers/jellyfin-api.yml"
         create: true
-        mode: "0444"
-        owner: root
-        group: docker
+        mode: 0444
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK jellyfin API"
         block: |
           http:
             routers:
               jellyfin-api:
                 rule: "Host(`{{ jellyfin_api_domain }}`)"
-                service: jellyfin-api
+                service: "jellyfin-api"
                 entryPoints:
                   - "https"
                 tls:
@@ -625,20 +625,20 @@
         backup: true
 
     - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for Jellyfin OIDC login"
-      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     # The plugin reads roles from the ID token, so this client needs the
     # id_token claims policy instead of Authelia's reduced default set.
     - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in Authelia for Jellyfin"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Jellyfin"
-        oidc_claims_policy: id_token
+        oidc_claims_policy: "id_token"
         oidc_redirect_uris:
           - "https://jellyfin.{{ base_domain }}/sso/OID/redirect/authelia"
 
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Restrict the Jellyfin route to the LDAP groups"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - ["group:jellyfin-users"]
@@ -649,7 +649,7 @@
     # sequential operation and also avoids the parallel-queue stall in 12.x.
     # The file is managed here because the provision script rewrites the whole
     # server configuration through the API after the handler flush below.
-    - name: Ensure Jellyfin system configuration exists
+    - name: "Ensure Jellyfin system configuration exists"
       ansible.builtin.copy:
         content: |
           <?xml version="1.0" encoding="utf-8"?>
@@ -657,11 +657,11 @@
           </ServerConfiguration>
         dest: "{{ jellyfin_config_root }}/config/system.xml"
         owner: "{{ jellyfin_uid }}"
-        group: media
-        mode: '0644'
+        group: "media"
+        mode: 0644
         force: false
 
-    - name: Limit Jellyfin library scan concurrency
+    - name: "Limit Jellyfin library scan concurrency"
       ansible.builtin.lineinfile:
         path: "{{ jellyfin_config_root }}/config/system.xml"
         regexp: '^\s*<{{ item }}>.*</{{ item }}>\s*$'
@@ -669,15 +669,15 @@
         insertbefore: '^</ServerConfiguration>$'
         backup: true
       loop:
-        - LibraryScanFanoutConcurrency
-        - LibraryMetadataRefreshConcurrency
-        - ParallelImageEncodingLimit
+        - "LibraryScanFanoutConcurrency"
+        - "LibraryMetadataRefreshConcurrency"
+        - "ParallelImageEncodingLimit"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
     # Keep Jellyfin UI and metadata language in sync with the system locale.
     # The provision script posts the full configuration back through the API
     # after this restart, so these values are part of the persisted config.
-    - name: Set Jellyfin language from the system locale
+    - name: "Set Jellyfin language from the system locale"
       ansible.builtin.lineinfile:
         path: "{{ jellyfin_config_root }}/config/system.xml"
         regexp: '^\s*<{{ item.key }}>.*</{{ item.key }}>\s*$'
@@ -685,33 +685,33 @@
         insertbefore: '^</ServerConfiguration>$'
         backup: true
       loop:
-        - key: UICulture
+        - key: "UICulture"
           value: "{{ jellyfin_ui_culture }}"
-        - key: PreferredMetadataLanguage
+        - key: "PreferredMetadataLanguage"
           value: "{{ jellyfin_language }}"
-        - key: MetadataCountryCode
+        - key: "MetadataCountryCode"
           value: "{{ jellyfin_metadata_country }}"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
     # Restart before provisioning so Jellyfin loads the plugin and Authelia
     # serves the new client configuration.
-    - name: Flush handlers before Jellyfin provisioning
-      ansible.builtin.meta: flush_handlers
+    - name: "Flush handlers before Jellyfin provisioning"
+      ansible.builtin.meta: "flush_handlers"
 
     # WebUI rotation calls this hook by secret name. A missing hook would leave
     # the stored password out of sync with Jellyfin, so fail early.
-    - name: Check the Jellyfin kodi password rotation hook
+    - name: "Check the Jellyfin kodi password rotation hook"
       ansible.builtin.stat:
         path: "{{ git_root }}/scripts/secret-rotation.d/jellyfin_kodi_password.sh"
-      register: jellyfin_kodi_hook
+      register: "jellyfin_kodi_hook"
 
-    - name: Verify the Jellyfin kodi password rotation hook is installed
+    - name: "Verify the Jellyfin kodi password rotation hook is installed"
       ansible.builtin.assert:
-        that: jellyfin_kodi_hook.stat.exists
+        that: "jellyfin_kodi_hook.stat.exists"
         fail_msg: "Missing {{ git_root }}/scripts/secret-rotation.d/jellyfin_kodi_password.sh"
         quiet: true
 
-    - name: Complete first-run setup and configure Authelia SSO and libraries
+    - name: "Complete first-run setup and configure Authelia SSO and libraries"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-jellyfin-provision.sh"
@@ -743,14 +743,14 @@
           - "/media/audio"
           - "--media-images"
           - "/media/images"
-      register: jellyfin_provision
+      register: "jellyfin_provision"
       changed_when: "'jellyfin-provision-changed' in jellyfin_provision.stdout"
       failed_when: "'jellyfin-provision-changed' not in jellyfin_provision.stdout and 'jellyfin-provision-unchanged' not in jellyfin_provision.stdout"
 
     # Jellyfin does not reliably attach local cover files during the first
     # scan. Wait for that scan in the background and refresh artwork once so
     # album covers appear without manual metadata refreshes.
-    - name: Refresh local artwork after the first library scan
+    - name: "Refresh local artwork after the first library scan"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-jellyfin-provision.sh"
@@ -759,14 +759,14 @@
           - "--config-dir"
           - "{{ jellyfin_service_dir }}"
           - "--refresh-artwork"
-      register: jellyfin_artwork
+      register: "jellyfin_artwork"
       changed_when: false
       async: 86400
       poll: 0
 
     # Items keep the description language from their first scan. Refetch them
     # once per configured metadata language; artwork is handled separately.
-    - name: Refresh movie and series metadata in the configured language
+    - name: "Refresh movie and series metadata in the configured language"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-jellyfin-provision.sh"
@@ -775,22 +775,22 @@
           - "--config-dir"
           - "{{ jellyfin_service_dir }}"
           - "--refresh-metadata"
-      register: jellyfin_metadata
+      register: "jellyfin_metadata"
       changed_when: false
       async: 86400
       poll: 0
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
     - name: "HANDLER {{ l_playbookname }} - Restart jellyfin"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"
 

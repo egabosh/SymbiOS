@@ -15,23 +15,23 @@
 # carry the same tag, otherwise the narrow run silently skips it.
 
 - name: Resolve Traefik host access for {{ service_name }}
-  ansible.builtin.include_tasks: traefik-access.yml
+  ansible.builtin.include_tasks: "traefik-access.yml"
   tags:
-    - traefik-route
+    - "traefik-route"
 
-- name: Render Traefik middlewares block
+- name: "Render Traefik middlewares block"
   ansible.builtin.set_fact:
     traefik_middlewares_block: "{{ ((traefik_middlewares | default(['secHeaders@file', 'authelia@file'])) + traefik_access_middlewares + (['allowlocalipsonly@file'] if (traefik_access_force_local | default(false) | bool) else [])) | unique | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
   tags:
-    - traefik-route
+    - "traefik-route"
 
 - name: "/symbios/base-services/traefik/providers/{{ service_name }}.yml Routing Configuration"
   ansible.builtin.blockinfile:
     path: /symbios/base-services/traefik/providers/{{ service_name }}.yml
     create: true
-    mode: "0444"
-    owner: root
-    group: docker
+    mode: 0444
+    owner: "root"
+    group: "docker"
     marker: "# {mark} ANSIBLE MANAGED BLOCK"
     block: |
       http:
@@ -52,4 +52,4 @@
                 - url: "{{ traefik_backend_url }}"
     backup: true
   tags:
-    - traefik-route
+    - "traefik-route"

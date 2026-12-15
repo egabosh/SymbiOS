@@ -11,173 +11,173 @@
 #     command: exit 0
 ---
 - name: "{{ l_playbookname }} - Mint Packages"
-  hosts: all
+  hosts: "all"
   gather_facts: true
   vars:
     l_playbookname: "mint.yml"
   tasks:
 
-    - name: Remove packages
+    - name: "Remove packages"
       ansible.builtin.apt:
-        name: timeshift
-        state: absent
+        name: "timeshift"
+        state: "absent"
         autoremove: true
         purge: true
 
-    - name: Install Basic Packages
+    - name: "Install Basic Packages"
       ansible.builtin.apt:
         name:
           # powersave
-          - tlp
-          - tlp-rdw
+          - "tlp"
+          - "tlp-rdw"
           # Speed up program start
-          - preload
+          - "preload"
           # mediacodecs and fonts
-          - mint-meta-codecs
-          - ubuntu-restricted-extras
-          - libavcodec-extra
-          - libdvd-pkg
-          - fonts-terminus
+          - "mint-meta-codecs"
+          - "ubuntu-restricted-extras"
+          - "libavcodec-extra"
+          - "libdvd-pkg"
+          - "fonts-terminus"
           # share desk
-          - x11vnc
+          - "x11vnc"
           # useful other stuff
-          - spectre-meltdown-checker
-          - pwgen
-          - arj
-          - p7zip
-          - unace
-          - unadf
-          - bvi
-          - fdupes
-          - radeontop
-          - debootstrap
-          - geoip-bin
-          - sshfs
-          - speedtest-cli
-          - gnome-characters
-          - gparted
+          - "spectre-meltdown-checker"
+          - "pwgen"
+          - "arj"
+          - "p7zip"
+          - "unace"
+          - "unadf"
+          - "bvi"
+          - "fdupes"
+          - "radeontop"
+          - "debootstrap"
+          - "geoip-bin"
+          - "sshfs"
+          - "speedtest-cli"
+          - "gnome-characters"
+          - "gparted"
           # tools for android-smartphones/LineageOS
-          - heimdall-flash
-          - android-tools-adb
-          - android-tools-fastboot
+          - "heimdall-flash"
+          - "android-tools-adb"
+          - "android-tools-fastboot"
           # dconf-gui
-          - dconf-editor
+          - "dconf-editor"
           # Media
-          - lame
-          - vorbis-tools
-          - fdkaac
-          - flac
+          - "lame"
+          - "vorbis-tools"
+          - "fdkaac"
+          - "flac"
           # brennen
-          - brasero
+          - "brasero"
           # misc
-          - wireguard
-          - wireguard-tools
-          - tinyproxy
-          - hardinfo
-          - rpi-imager
-          - redshift-gtk
-          - clamtk
+          - "wireguard"
+          - "wireguard-tools"
+          - "tinyproxy"
+          - "hardinfo"
+          - "rpi-imager"
+          - "redshift-gtk"
+          - "clamtk"
           # virtualization
           #- virtualbox
           #- virtualbox-qt
           #- virtualbox-guest-additions-iso
           # screenshot
-          - flameshot
+          - "flameshot"
           # print
-          - printer-driver-escpr
-          - openvpn
-          - network-manager-openvpn
-          - network-manager-openvpn-gnome
+          - "printer-driver-escpr"
+          - "openvpn"
+          - "network-manager-openvpn"
+          - "network-manager-openvpn-gnome"
         update_cache: true
         install_recommends: false
 
-    - name: check if mint-minimal exists
+    - name: "check if mint-minimal exists"
       ansible.builtin.stat:
-        path: /etc/mint-minimal
-      register: mint_minimal_file
+        path: "/etc/mint-minimal"
+      register: "mint_minimal_file"
 
-    - name: install additional packages if no mint minimal install
+    - name: "install additional packages if no mint minimal install"
       ansible.builtin.apt:
         name:
-          - openoffice.org-hyphenation
+          - "openoffice.org-hyphenation"
           # groupware
-          - evolution
+          - "evolution"
           # nextcloud
-          - nextcloud-desktop
-          - nemo-nextcloud
+          - "nextcloud-desktop"
+          - "nemo-nextcloud"
           # misc
-          - opus-tools
-          - wavpack
-          - musepack-tools
-          - gthumb
-          - mediainfo-gui
-          - easytag
-          - audacity
-          - asunder
-          - mediathekview
-          - audacious
-          - guvcview
-          - calf-plugins
-          - handbrake
-          - gpodder
+          - "opus-tools"
+          - "wavpack"
+          - "musepack-tools"
+          - "gthumb"
+          - "mediainfo-gui"
+          - "easytag"
+          - "audacity"
+          - "asunder"
+          - "mediathekview"
+          - "audacious"
+          - "guvcview"
+          - "calf-plugins"
+          - "handbrake"
+          - "gpodder"
           # retro
-          - dosbox
+          - "dosbox"
         install_recommends: false
-      when: not mint_minimal_file.stat.exists
+      when: "not mint_minimal_file.stat.exists"
 
-    - name: Install Flatpaks
+    - name: "Install Flatpaks"
       community.general.flatpak:
         name:
-          - org.gtk.Gtk3theme.Mint-Y-Dark
-          - com.github.tchx84.Flatseal
-        state: present
-        method: system
-      when: not mint_minimal_file.stat.exists
-  
+          - "org.gtk.Gtk3theme.Mint-Y-Dark"
+          - "com.github.tchx84.Flatseal"
+        state: "present"
+        method: "system"
+      when: "not mint_minimal_file.stat.exists"
+
     # Gather facts about the system, including virtualization type
-    - name: Gather system facts
+    - name: "Gather system facts"
       ansible.builtin.setup:
 
     # Check if the system is running as a KVM virtual machine
-    - name: Set fact if running on KVM
+    - name: "Set fact if running on KVM"
       ansible.builtin.set_fact:
         is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
 
-    - name: Install QXL components only if this is a KVM guest
+    - name: "Install QXL components only if this is a KVM guest"
       ansible.builtin.apt:
         name:
-          - xserver-xorg-video-qxl
-          - spice-vdagent
-          - qemu-guest-agent
-          - virtiofsd
-          - linux-image-virtual
-      when: is_kvm_guest
+          - "xserver-xorg-video-qxl"
+          - "spice-vdagent"
+          - "qemu-guest-agent"
+          - "virtiofsd"
+          - "linux-image-virtual"
+      when: "is_kvm_guest"
 
-    - name: Install KVM/libvirt if this is not a KVM guest
+    - name: "Install KVM/libvirt if this is not a KVM guest"
       ansible.builtin.apt:
         name:
-          - virtinst
-          - virt-manager
-          - virt-top
-      when: not is_kvm_guest
+          - "virtinst"
+          - "virt-manager"
+          - "virt-top"
+      when: "not is_kvm_guest"
 
-    - name: start qemu-guest-agent
+    - name: "start qemu-guest-agent"
       ansible.builtin.service:
-        name: qemu-guest-agent
-        state: started
+        name: "qemu-guest-agent"
+        state: "started"
         enabled: true
-      when: is_kvm_guest
+      when: "is_kvm_guest"
 
-    - name: create /etc/pipewire/pipewire-pulse.conf.d
+    - name: "create /etc/pipewire/pipewire-pulse.conf.d"
       ansible.builtin.file:
-        path: /etc/pipewire/pipewire-pulse.conf.d
-        state: directory
-        mode: '0755'
-      when: is_kvm_guest
+        path: "/etc/pipewire/pipewire-pulse.conf.d"
+        state: "directory"
+        mode: 0755
+      when: "is_kvm_guest"
 
-    - name: pipewire write tunnel to gateway
+    - name: "pipewire write tunnel to gateway"
       ansible.builtin.copy:
-        dest: /etc/pipewire/pipewire-pulse.conf.d/99-tunnel.conf
+        dest: "/etc/pipewire/pipewire-pulse.conf.d/99-tunnel.conf"
         content: |
           context.modules = [
             { name = libpipewire-module-pulse-tunnel
@@ -191,7 +191,7 @@
                 # stream.props = { }
               }
             }
-          
+
             { name = libpipewire-module-pulse-tunnel
               args = {
                 tunnel.mode = sink
@@ -204,25 +204,25 @@
               }
             }
           ]
-        owner: root
-        group: root
-        mode: '0644'
-      when: is_kvm_guest
+        owner: "root"
+        group: "root"
+        mode: 0644
+      when: "is_kvm_guest"
 
-    - name: mint-config-update
+    - name: "mint-config-update"
       ansible.builtin.blockinfile:
-        path: /etc/systemd/system/mint-config-update.service
+        path: "/etc/systemd/system/mint-config-update.service"
         create: true
         mode: 0444
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           [Unit]
           Description=Mint Upgrade Service
           # star after and on shutdown dont stop before script has terminated
           After=network.target dnscrypt-proxy.service systemd-resolved.service sshd.service tor@default.service
-                    
+
           [Service]
           Type=oneshot
           User=root
@@ -233,94 +233,94 @@
           TimeoutStopSec=1800
           StandardOutput=append:/var/log/mint-config-update.sh.log
           StandardError=append:/var/log/mint-config-update.sh.log
-          
+
           [Install]
           WantedBy=multi-user.target
 
     - name: 'add mint-config-update to startup'
-      ansible.builtin.command: systemctl enable mint-config-update.service
+      ansible.builtin.command: "systemctl enable mint-config-update.service"
       args:
-        creates: /etc/systemd/system/multi-user.target.wants/mint-config-update.service
+        creates: "/etc/systemd/system/multi-user.target.wants/mint-config-update.service"
 
-    - name: remove dhcpcd because NetworkManager is doing the job
-      ansible.builtin.command: systemctl disable dhcpcd
+    - name: "remove dhcpcd because NetworkManager is doing the job"
+      ansible.builtin.command: "systemctl disable dhcpcd"
       args:
-        removes: /etc/systemd/system/multi-user.target.wants/dhcpcd.service
+        removes: "/etc/systemd/system/multi-user.target.wants/dhcpcd.service"
 
-    - name: enable Mint Autoupdate 
-      ansible.builtin.command: systemctl enable mintupdate-automation-upgrade.timer
+    - name: "enable Mint Autoupdate"
+      ansible.builtin.command: "systemctl enable mintupdate-automation-upgrade.timer"
       args:
-        creates: /etc/systemd/system/timers.target.wants/mintupdate-automation-upgrade.timer
+        creates: "/etc/systemd/system/timers.target.wants/mintupdate-automation-upgrade.timer"
 
-    - name: enable Mint Autoupdate Cleanup
-      ansible.builtin.command: systemctl enable mintupdate-automation-autoremove.timer
+    - name: "enable Mint Autoupdate Cleanup"
+      ansible.builtin.command: "systemctl enable mintupdate-automation-autoremove.timer"
       args:
-        creates: /etc/systemd/system/timers.target.wants/mintupdate-automation-autoremove.timer
+        creates: "/etc/systemd/system/timers.target.wants/mintupdate-automation-autoremove.timer"
 
-    - name: Check mint-config-update checksum sidecar
+    - name: "Check mint-config-update checksum sidecar"
       ansible.builtin.stat:
-        path: /usr/local/sbin/mint-config-update.sh.sha256
-      register: mint_config_update_checksum_stat
+        path: "/usr/local/sbin/mint-config-update.sh.sha256"
+      register: "mint_config_update_checksum_stat"
 
-    - name: mint-config-update
+    - name: "mint-config-update"
       ansible.builtin.get_url:
-        url: https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.sh
-        dest: /usr/local/sbin/mint-config-update.sh
-        mode: '0555'
-        owner: root
-        group: root
+        url: "https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.sh"
+        dest: "/usr/local/sbin/mint-config-update.sh"
+        mode: 0555
+        owner: "root"
+        group: "root"
         force: true
         backup: true
         checksum: "{{ ('sha256:' + ((lookup('file', '/usr/local/sbin/mint-config-update.sh.sha256') | trim).split() | first)) if mint_config_update_checksum_stat.stat.exists else omit }}"
 
-    - name: Write mint-config-update checksum sidecar
+    - name: "Write mint-config-update checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum /usr/local/sbin/mint-config-update.sh | awk '{print $1}' > /usr/local/sbin/mint-config-update.sh.sha256
       args:
-        executable: /bin/bash
-        creates: /usr/local/sbin/mint-config-update.sh.sha256
+        executable: "/bin/bash"
+        creates: "/usr/local/sbin/mint-config-update.sh.sha256"
 
-    - name: Check mint-config-update desktop checksum sidecar
+    - name: "Check mint-config-update desktop checksum sidecar"
       ansible.builtin.stat:
-        path: /usr/share/applications/mint-config-update.desktop.sha256
-      register: mint_config_update_desktop_checksum_stat
+        path: "/usr/share/applications/mint-config-update.desktop.sha256"
+      register: "mint_config_update_desktop_checksum_stat"
 
-    - name: mint-config-update startmenu
+    - name: "mint-config-update startmenu"
       ansible.builtin.get_url:
-        url: https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.desktop
-        dest: /usr/share/applications/mint-config-update.desktop
-        mode: '0444'
-        owner: root
-        group: root
+        url: "https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.desktop"
+        dest: "/usr/share/applications/mint-config-update.desktop"
+        mode: 0444
+        owner: "root"
+        group: "root"
         force: true
         checksum: "{{ ('sha256:' + ((lookup('file', '/usr/share/applications/mint-config-update.desktop.sha256') | trim).split() | first)) if mint_config_update_desktop_checksum_stat.stat.exists else omit }}"
 
-    - name: Write mint-config-update desktop checksum sidecar
+    - name: "Write mint-config-update desktop checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum /usr/share/applications/mint-config-update.desktop | awk '{print $1}' > /usr/share/applications/mint-config-update.desktop.sha256
       args:
-        executable: /bin/bash
-        creates: /usr/share/applications/mint-config-update.desktop.sha256
+        executable: "/bin/bash"
+        creates: "/usr/share/applications/mint-config-update.desktop.sha256"
 
-    - name: Allow Mint warpinator in firewall to tcp port 42000
+    - name: "Allow Mint warpinator in firewall to tcp port 42000"
       community.general.ufw:
-        rule: allow
+        rule: "allow"
         port: '42000'
-        proto: tcp
+        proto: "tcp"
 
-    - name: Allow Mint warpinator in firewall to udp port 42000
+    - name: "Allow Mint warpinator in firewall to udp port 42000"
       community.general.ufw:
-        rule: allow
+        rule: "allow"
         port: '42000'
-        proto: udp
+        proto: "udp"
 
-    - name: PipeWire Sample-Rate 44100 Hz
+    - name: "PipeWire Sample-Rate 44100 Hz"
       ansible.builtin.blockinfile:
-        path: /etc/pipewire/pipewire.conf.d/99-sample-rate.conf
-        owner: root
-        group: root
+        path: "/etc/pipewire/pipewire.conf.d/99-sample-rate.conf"
+        owner: "root"
+        group: "root"
         create: true
         marker: "; {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -329,43 +329,43 @@
           }
         backup: true
 
-    - name: Check if /usr/local/etc/cryptstick.key exists
+    - name: "Check if /usr/local/etc/cryptstick.key exists"
       ansible.builtin.stat:
-        path: /usr/local/etc/cryptstick.key
-      register: cryptstick_key
+        path: "/usr/local/etc/cryptstick.key"
+      register: "cryptstick_key"
 
-    - name: Add entry to /etc/crypttab for CRYPTSTICK
+    - name: "Add entry to /etc/crypttab for CRYPTSTICK"
       ansible.builtin.lineinfile:
-        path: /etc/crypttab
+        path: "/etc/crypttab"
         regexp: '^cryptstick '
         line: 'cryptstick LABEL=CRYPTSTICK /usr/local/etc/cryptstick.key luks,nofail'
         create: true
-        state: present
-        insertafter: EOF
-      when: cryptstick_key.stat.exists
+        state: "present"
+        insertafter: "EOF"
+      when: "cryptstick_key.stat.exists"
 
-    - name: Add entry to /etc/fstab for decrypted USB stick
+    - name: "Add entry to /etc/fstab for decrypted USB stick"
       ansible.builtin.lineinfile:
-        path: /etc/fstab
+        path: "/etc/fstab"
         regexp: '^/dev/mapper/cryptstick'
         line: '/dev/mapper/cryptstick /home ext4 defaults,nofail 0 2'
         create: true
-        state: present
-        insertafter: EOF
-      when: cryptstick_key.stat.exists
+        state: "present"
+        insertafter: "EOF"
+      when: "cryptstick_key.stat.exists"
 
-    - name: Create mountpoint for decrypted USB stick
+    - name: "Create mountpoint for decrypted USB stick"
       ansible.builtin.file:
-        path: /media/cryptstick
-        state: directory
-        owner: root
-        group: root
-        mode: '0755'
-      when: cryptstick_key.stat.exists
+        path: "/media/cryptstick"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0755
+      when: "cryptstick_key.stat.exists"
 
-    - name: Systemd mount unit for cryptstick
+    - name: "Systemd mount unit for cryptstick"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/media-cryptstick.mount
+        dest: "/etc/systemd/system/media-cryptstick.mount"
         content: |
           [Unit]
           Description=Mount cryptstick device
@@ -381,11 +381,11 @@
           WantedBy=multi-user.target
 
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
-      when: cryptstick_key.stat.exists
+      when: "cryptstick_key.stat.exists"
 
-    - name: Systemd-Service-Unit for lightdm restart
+    - name: "Systemd-Service-Unit for lightdm restart"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/restart-lightdm-on-cryptstick.service
+        dest: "/etc/systemd/system/restart-lightdm-on-cryptstick.service"
         content: |
           [Unit]
           Description=Restart LightDM when cryptstick is mounted
@@ -400,13 +400,13 @@
           WantedBy=media-cryptstick.mount
 
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
-      when: cryptstick_key.stat.exists
+      when: "cryptstick_key.stat.exists"
 
-    - name: enable Systemd-Service
+    - name: "enable Systemd-Service"
       ansible.builtin.systemd:
-        name: restart-lightdm-on-cryptstick.service
+        name: "restart-lightdm-on-cryptstick.service"
         enabled: true
-      when: cryptstick_key.stat.exists
+      when: "cryptstick_key.stat.exists"
 
   handlers:
     - name: "HANDLER {{ l_playbookname }} - Reload systemd"

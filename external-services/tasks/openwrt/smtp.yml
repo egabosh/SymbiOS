@@ -30,7 +30,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - SMTP Config for sending Mails"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -44,36 +44,36 @@
     managed_ref: "mailserver={{ mailserver }} mailserver_port={{ mailserver_port }} username={{ username }}"
     managed_resource_type: "smtp"
     openwrt_packages:
-      - msmtp
-      - msmtp-mta
+      - "msmtp"
+      - "msmtp-mta"
  
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - mailserver is defined
-          - password is defined
-          - username is defined
+          - "mailserver is defined"
+          - "password is defined"
+          - "username is defined"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
 
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
-    - name: write /etc/msmtprc
+    - name: "write /etc/msmtprc"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/msmtprc
         defaults
@@ -89,7 +89,7 @@
           password {{ password }}
           from {{ username }}
 
-        account default : mail
+        account default : "mail"
         EOF
         chmod 600 /etc/msmtprc
         chown root:root /etc/msmtprc
@@ -98,4 +98,4 @@
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

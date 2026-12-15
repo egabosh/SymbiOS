@@ -38,7 +38,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - wireguard server for br-tor"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -51,8 +51,8 @@
     managed_ref: ""
     managed_resource_type: "wireguard_tor"
     openwrt_packages:
-      - luci-proto-wireguard
-      - kmod-wireguard
+      - "luci-proto-wireguard"
+      - "kmod-wireguard"
 
     # Access policy of the tunnel (WebUI params). Empty = keep the value
     # stored on the target in /etc/wg_tor/access.conf; the client playbooks
@@ -167,44 +167,44 @@
       - { key: "firewall.wg_tor_internet_icmp6.target", value: "ACCEPT" }
 
   tasks:
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
     # --- access policy of the tunnel ----------------------------------------
-    - name: Read the stored access policy
-      ansible.builtin.raw: cat /etc/wg_tor/access.conf 2>/dev/null || true
-      register: access_conf
+    - name: "Read the stored access policy"
+      ansible.builtin.raw: "cat /etc/wg_tor/access.conf 2>/dev/null || true"
+      register: "access_conf"
       changed_when: false
 
-    - name: Validate the given access policy
+    - name: "Validate the given access policy"
       ansible.builtin.assert:
         that:
-          - wg_tor_networks_input is match('^[0-9./, ]*$')
-          - wg_tor_internet_input | lower in ['', 'yes', 'no']
+          - "wg_tor_networks_input is match('^[0-9./, ]*$')"
+          - "wg_tor_internet_input | lower in ['', 'yes', 'no']"
         fail_msg: "allowed_networks takes IPv4 addresses/networks separated by commas; internet takes yes or no (empty keeps the stored value)."
         quiet: true
 
     # Fallback for the first run: by default the clients reach the LAN that
     # this router serves, which keeps an existing setup working unchanged.
-    - name: Read the LAN network of the router
+    - name: "Read the LAN network of the router"
       ansible.builtin.raw: |
         eval "$(ipcalc.sh "$(uci -q get network.lan.ipaddr)" "$(uci -q get network.lan.netmask)")"
         echo "$NETWORK/$PREFIX"
-      register: lan_network
+      register: "lan_network"
       changed_when: false
 
-    - name: Resolve the access policy
+    - name: "Resolve the access policy"
       ansible.builtin.set_fact:
         access_networks_resolved: >-
           {{ (wg_tor_networks_input | replace(' ', '') | trim)
@@ -215,15 +215,15 @@
              or ((access_conf.stdout | regex_findall('(?m)^internet=(.*)$') | first | default('')) | lower | trim)
              or 'no' }}
 
-    - name: Validate the resolved access policy
+    - name: "Validate the resolved access policy"
       ansible.builtin.assert:
         that:
-          - access_networks_resolved is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?(,[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?)*$')
-          - access_internet_resolved in ['yes', 'no']
+          - "access_networks_resolved is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?(,[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?)*$')"
+          - "access_internet_resolved in ['yes', 'no']"
         fail_msg: "The access policy is invalid: allowed_networks must be a comma separated list of IPv4 addresses/networks, internet must be yes or no."
         quiet: true
 
-    - name: Write the access policy
+    - name: "Write the access policy"
       ansible.builtin.raw: |
         f=/etc/wg_tor/access.conf
         mkdir -p /etc/wg_tor
@@ -242,13 +242,13 @@
           mv "$f.tmp" "$f"
           echo changed
         fi
-      register: access_policy_result
+      register: "access_policy_result"
       changed_when: "access_policy_result.stdout | trim == 'changed'"
 
     # The tor zone only forwards to the internet, so every allowed network
     # needs its own rule. dest '*' keeps a rule valid for networks that live
     # outside the lan zone as well.
-    - name: Grant the tunnel clients access to the allowed networks
+    - name: "Grant the tunnel clients access to the allowed networks"
       ansible.builtin.raw: |
         changed=0
         i=0
@@ -288,31 +288,31 @@
         else
           echo unchanged
         fi
-      register: access_rules_result
+      register: "access_rules_result"
       changed_when: "access_rules_result.stdout | trim == 'changed'"
 
     # The transparent proxy of openwrt_tor.yml has to know the tunnel
     # interface, otherwise the client traffic is dropped instead of sent
     # through Tor.
-    - name: Check that the transparent proxy accepts extra interfaces
-      ansible.builtin.raw: grep -q tor_routing_ifaces /etc/nftables.d/10-tor_routing.sh
-      register: proxy_check
+    - name: "Check that the transparent proxy accepts extra interfaces"
+      ansible.builtin.raw: "grep -q tor_routing_ifaces /etc/nftables.d/10-tor_routing.sh"
+      register: "proxy_check"
       changed_when: false
       failed_when: false
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
-    - name: Require the updated tor segment playbook
+    - name: "Require the updated tor segment playbook"
       ansible.builtin.assert:
         that:
-          - proxy_check.rc | default(0) == 0
+          - "proxy_check.rc | default(0) == 0"
         fail_msg: "Internet mode needs the transparent proxy from openwrt_tor.yml that reads /etc/nftables.d/tor_routing_ifaces/ - run openwrt_tor.yml again."
         quiet: true
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
     - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
-      ansible.builtin.include_tasks: uci-validate.yml
+      ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -343,16 +343,16 @@
           echo "unchanged"
         fi
       loop: "{{ uci_vars + (internet_uci_vars if access_internet_resolved == 'yes' else []) }}"
-      register: uci_set_result
+      register: "uci_set_result"
       # A changed_when sees no register of its own loop, so the loop is
       # neutral and the aggregate decides whether a reload is needed.
       changed_when: false
 
-    - name: Remember whether any uci value changed
+    - name: "Remember whether any uci value changed"
       ansible.builtin.set_fact:
         uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-    - name: Enable the Tor proxy for the tunnel
+    - name: "Enable the Tor proxy for the tunnel"
       ansible.builtin.raw: |
         f=/etc/nftables.d/tor_routing_ifaces/wg_tor.list
         mkdir -p /etc/nftables.d/tor_routing_ifaces
@@ -363,11 +363,11 @@
           echo wg_tor > "$f"
           echo changed
         fi
-      register: proxy_iface_result
+      register: "proxy_iface_result"
       changed_when: "proxy_iface_result.stdout | trim == 'changed'"
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
-    - name: Remove the internet access rules
+    - name: "Remove the internet access rules"
       ansible.builtin.raw: |
         changed=0
         for s in firewall.wg_tor_internet_dns firewall.wg_tor_internet_ntp firewall.wg_tor_internet_proxy firewall.wg_tor_internet_icmp firewall.wg_tor_internet_dns6 firewall.wg_tor_internet_ntp6 firewall.wg_tor_internet_proxy6 firewall.wg_tor_internet_icmp6
@@ -389,13 +389,13 @@
         else
           echo unchanged
         fi
-      register: internet_remove_result
+      register: "internet_remove_result"
       changed_when: "internet_remove_result.stdout | trim == 'changed'"
-      when: access_internet_resolved != 'yes'
+      when: "access_internet_resolved != 'yes'"
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -411,4 +411,4 @@
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

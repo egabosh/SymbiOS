@@ -71,11 +71,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy TURN server"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "turn.yml"
-    service_name: turn
+    service_name: "turn"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Relay port range that coturn uses to allocate media relays
     turn_min_port: 49160
@@ -87,36 +87,36 @@
     turn_external_ip: ""
   tasks:
 
-    - name: Create /symbios/services/turn dir
+    - name: "Create /symbios/services/turn dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
-    - name: Create /symbios/services/turn/coturn dir
+    - name: "Create /symbios/services/turn/coturn dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}/coturn"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0750'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
-    - name: Create /symbios/services/turn/htdocs dir
+    - name: "Create /symbios/services/turn/htdocs dir"
       ansible.builtin.file:
         path: "/symbios/services/{{ service_name }}/htdocs"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0750'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0750
 
-    - name: Create /symbios/services/turn/htdocs/index.html
+    - name: "Create /symbios/services/turn/htdocs/index.html"
       ansible.builtin.copy:
         dest: "/symbios/services/{{ service_name }}/htdocs/index.html"
-        owner: root
-        group: docker
-        mode: '0640'
+        owner: "root"
+        group: "docker"
+        mode: 0640
         force: false
         content: |
           <!DOCTYPE html>
@@ -127,41 +127,41 @@
 
     # Firewall rules: STUN/TURN control ports plus the relay range
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 3478/tcp (STUN/TURN)"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '3478'
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 3478/udp (STUN/TURN)"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '3478'
-        ufw_proto: udp
+        ufw_proto: "udp"
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 5349/tcp (TURNS)"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '5349'
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow port 5349/udp (TURNS)"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '5349'
-        ufw_proto: udp
+        ufw_proto: "udp"
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow relay port range {{ turn_min_port }}-{{ turn_max_port }}/udp"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: "{{ turn_min_port }}:{{ turn_max_port }}"
-        ufw_proto: udp
+        ufw_proto: "udp"
 
     # /symbios/services/turn/coturn/turnserver.conf.tmpl
-    - name: /symbios/services/turn/coturn/turnserver.conf.tmpl
+    - name: "/symbios/services/turn/coturn/turnserver.conf.tmpl"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/coturn/turnserver.conf.tmpl"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Coturn configuration template. genpw.sh renders this file into
@@ -208,13 +208,13 @@
         backup: true
 
     # /symbios/services/turn/genpw.sh (render the config with a random secret)
-    - name: /symbios/services/turn/genpw.sh (render the config with a random secret)
+    - name: "/symbios/services/turn/genpw.sh (render the config with a random secret)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/genpw.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           #!/bin/bash
@@ -279,27 +279,27 @@
             chown root:root credentials
           fi
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
-    - name: /symbios/services/turn/genpw.sh shebang
+    - name: "/symbios/services/turn/genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/{{ service_name }}/genpw.sh"
-        insertbefore: BOF
+        insertbefore: "BOF"
         line: "#!/bin/bash"
 
-    - name: Render turnserver.conf with the generated secret
-      ansible.builtin.shell: /symbios/services/turn/genpw.sh
+    - name: "Render turnserver.conf with the generated secret"
+      ansible.builtin.shell: "/symbios/services/turn/genpw.sh"
       args:
         creates: "/symbios/services/{{ service_name }}/coturn/turnserver.conf"
 
     # /symbios/services/turn/get-cert.sh (fetch the ACME cert from Traefik)
-    - name: /symbios/services/turn/get-cert.sh (fetch the ACME cert from Traefik)
+    - name: "/symbios/services/turn/get-cert.sh (fetch the ACME cert from Traefik)"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/get-cert.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           #!/bin/bash
@@ -332,28 +332,28 @@
           # Restart coturn so the new certificate is loaded
           docker compose restart turn
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
-    - name: /symbios/services/turn/get-cert.sh shebang
+    - name: "/symbios/services/turn/get-cert.sh shebang"
       ansible.builtin.lineinfile:
         path: "/symbios/services/{{ service_name }}/get-cert.sh"
-        insertbefore: BOF
+        insertbefore: "BOF"
         line: "#!/bin/bash"
 
     # The coturn image appends --external-ip from DETECT_EXTERNAL_IP, so it
     # is only set when no static address is configured (single-line: no {% %} in block:).
-    - name: Render coturn external-IP detection line
+    - name: "Render coturn external-IP detection line"
       ansible.builtin.set_fact:
         turn_detect_env_line: "{{ 'DETECT_EXTERNAL_IP: \"yes\"' if not turn_external_ip | trim else '' }}"
 
     # /symbios/services/turn/docker-compose.yml Container Configuration
-    - name: /symbios/services/turn/docker-compose.yml Container Configuration
+    - name: "/symbios/services/turn/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
         path: "/symbios/services/{{ service_name }}/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           name: ""
@@ -362,9 +362,9 @@
 
             # Main coturn server
             {{ service_name }}:
-              image: coturn/coturn:latest
+              image: "coturn/coturn:latest"
               container_name: {{ service_name }}
-              restart: unless-stopped
+              restart: "unless-stopped"
               # The image appends --external-ip from this variable, so it is
               # only set when no address is configured in the config file.
               environment:
@@ -379,19 +379,19 @@
                 - "5349:5349/udp"
                 - "{{ turn_min_port }}-{{ turn_max_port }}:{{ turn_min_port }}-{{ turn_max_port }}/udp"
               networks:
-                - symbios_services
+                - "symbios_services"
 
             # nginx sidecar: gives Traefik a hostname so the ACME certificate
             # for the TURN hostname can be issued. Serves no real content.
             {{ service_name }}--ssl:
-              image: nginx:latest
+              image: "nginx:latest"
               container_name: {{ service_name }}--ssl
-              restart: unless-stopped
+              restart: "unless-stopped"
               volumes:
                 - ./htdocs:/usr/share/nginx/html:ro
                 - /etc/localtime:/etc/localtime:ro
               networks:
-                - symbios_services
+                - "symbios_services"
 
           networks:
             symbios_services:
@@ -403,20 +403,20 @@
     # deliberately stays open: external TURN clients depend on its certificate
     # and never reach the HTTP backend.
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for turn"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
     # /symbios/base-services/traefik/providers/turn.yml Traefik File Provider
-    - name: /symbios/base-services/traefik/providers/turn.yml Traefik File Provider
+    - name: "/symbios/base-services/traefik/providers/turn.yml Traefik File Provider"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.blockinfile:
         path: "/symbios/base-services/traefik/providers/{{ service_name }}.yml"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           http:
@@ -440,12 +440,12 @@
         backup: true
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure turn is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     # The certificate can only be fetched once the Traefik router above exists
     # and Traefik has issued a certificate for the TURN hostname.
-    - name: Get letsencrypt cert from traefik
-      ansible.builtin.shell: /symbios/services/turn/get-cert.sh
+    - name: "Get letsencrypt cert from traefik"
+      ansible.builtin.shell: "/symbios/services/turn/get-cert.sh"
       args:
         creates: "/symbios/services/{{ service_name }}/coturn/cert.pem"
       async: 900
@@ -453,15 +453,15 @@
       no_log: true
 
     - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
-        service_name: turn
+        service_name: "turn"
         check_desc: "Verifies that the turn (coturn) container is running. A missing container marks the check as failed."
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart turn"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"

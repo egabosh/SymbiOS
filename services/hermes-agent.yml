@@ -69,11 +69,11 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy Hermes Agent"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "hermes-agent.yml"
-    service_name: hermes-agent
+    service_name: "hermes-agent"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     authelia_domain: "auth.{{ base_domain }}"
     hermes_agent_image: "nousresearch/hermes-agent:latest"
@@ -82,54 +82,54 @@
     hermes_llm_provider: "local-llm"
     hermes_llm_model: "llamacpp-default"
     secret_vars:
-      - ai_apikey
+      - "ai_apikey"
 
   pre_tasks:
     - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
-      ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
+      ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
-    - name: Create /symbios/services/hermes-agent dir
+    - name: "Create /symbios/services/hermes-agent dir"
       ansible.builtin.file:
-        path: /symbios/services/hermes-agent
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/hermes-agent"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
     # hermes home (/opt/data): the image runs as UID 10000 (HERMES_UID/HERMES_GID
     # below pin it), and its stage2 hook chowns the volume to that user on boot.
-    - name: Create /symbios/services/hermes-agent/data dir (hermes home, UID 10000)
+    - name: "Create /symbios/services/hermes-agent/data dir (hermes home, UID 10000)"
       ansible.builtin.file:
-        path: /symbios/services/hermes-agent/data
+        path: "/symbios/services/hermes-agent/data"
         owner: "10000"
-        group: docker
-        state: directory
-        mode: '0770'
+        group: "docker"
+        state: "directory"
+        mode: 0770
 
     # Gateway API key (port 8642, not exposed via Traefik): generated once and
     # reused. Hex only, so Compose needs no escaping. The gateway api_server
     # refuses to start without a strong key (>=16 chars).
-    - name: Generate hermes gateway API key
+    - name: "Generate hermes gateway API key"
       ansible.builtin.set_fact:
         hermes_api_key: "{{ lookup('password', '/symbios/services/hermes-agent/.api-key length=64 chars=hexdigits') }}"
       no_log: true
 
-    - name: Secure the generated hermes API key file
+    - name: "Secure the generated hermes API key file"
       ansible.builtin.file:
-        path: /symbios/services/hermes-agent/.api-key
-        owner: root
-        group: root
-        mode: '0600'
+        path: "/symbios/services/hermes-agent/.api-key"
+        owner: "root"
+        group: "root"
+        mode: 0600
 
-    - name: /symbios/services/hermes-agent/docker-compose.yml Container Configuration
+    - name: "/symbios/services/hermes-agent/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: /symbios/services/hermes-agent/docker-compose.yml
+        path: "/symbios/services/hermes-agent/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           name: ""
@@ -138,17 +138,17 @@
 
             hermes-agent:
               image: {{ hermes_agent_image }}
-              container_name: symbios-hermes-agent
-              restart: unless-stopped
+              container_name: "symbios-hermes-agent"
+              restart: "unless-stopped"
               # The gateway is the container's main program (long-running);
               # without a command the image falls back to a bare `hermes`
               # bootstrap that exits after ~1 min and takes the container down.
               # The web dashboard runs as a supervised s6 service alongside it.
-              command: gateway run
+              command: "gateway run"
               deploy:
                 resources:
                   limits:
-                    memory: 1536m
+                    memory: "1536m"
                     cpus: "1.5"
                     pids: 200
               volumes:
@@ -158,7 +158,7 @@
                 # Web dashboard (SPA + JSON-RPC/WS gateway) on port 9119. The
                 # non-loopback bind engages the auth gate, which fails closed
                 # without a provider - the OIDC env below provides it.
-                - HERMES_DASHBOARD=true
+                - "HERMES_DASHBOARD=true"
                 # Public URL behind Traefik: drives the OIDC callback
                 # construction and the Host/WebSocket-Origin guard.
                 - HERMES_DASHBOARD_PUBLIC_URL=https://{{ service_domain }}
@@ -167,15 +167,15 @@
                 # block in authelia). The callback is <public URL>/auth/callback.
                 - HERMES_DASHBOARD_OIDC_ISSUER=https://{{ authelia_domain }}
                 - HERMES_DASHBOARD_OIDC_CLIENT_ID={{ service_name }}
-                - HERMES_DASHBOARD_OIDC_SCOPES=openid profile email groups
+                - "HERMES_DASHBOARD_OIDC_SCOPES=openid profile email groups"
                 # Gateway API key: stage2 skips its own generation when the env
                 # carries one, so this value is the effective key.
-                - API_SERVER_ENABLED=true
-                - API_SERVER_HOST=0.0.0.0
+                - "API_SERVER_ENABLED=true"
+                - "API_SERVER_HOST=0.0.0.0"
                 - API_SERVER_KEY={{ hermes_api_key }}
                 # Pin the runtime user to the data dir ownership (stage2 remap).
-                - HERMES_UID=10000
-                - HERMES_GID=10000
+                - "HERMES_UID=10000"
+                - "HERMES_GID=10000"
               networks:
                 symbios_services: null
 
@@ -191,14 +191,14 @@
     # against the same Authelia, so an SSO user passes both gates without a
     # second password entry.
     - name: "INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for hermes-agent"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
       vars:
         traefik_backend_url: "http://symbios-hermes-agent:9119"
 
     - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (hermes-agent-users / hermes-agent-admins)"
-      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     # Public PKCE client: the hermes dashboard is a browser SPA and holds no
     # secret. The redirect URI must match HERMES_DASHBOARD_PUBLIC_URL above.
@@ -206,16 +206,16 @@
     # 'id_token' claims policy copies name/preferred_username/groups into it,
     # which is what hermes reads for its session display name and org.
     - name: "INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for hermes-agent"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-oidc.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Hermes Agent"
         oidc_public_client: true
-        oidc_claims_policy: id_token
+        oidc_claims_policy: "id_token"
         oidc_redirect_uris:
           - "https://{{ service_domain }}/auth/callback"
 
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for hermes-agent group restriction"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:hermes-agent-users"
@@ -223,15 +223,15 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure hermes-agent is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     # Local LLM provider from Settings -> AI. The script compares the resolved
     # values and only rewrites on drift, so a second run is a no-op; a real
     # change recreates the container via the handler below.
-    - name: Configure local LLM provider in hermes (Settings -> AI)
+    - name: "Configure local LLM provider in hermes (Settings -> AI)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-hermes-agent-config.sh llm"
       environment:
         HERMES_LLM_BASE_URL: "{{ ai_server }}"
@@ -240,18 +240,18 @@
         HERMES_LLM_MODEL: "{{ hermes_llm_model }}"
         HERMES_LLM_CONTEXT_LENGTH: "128000"
         HERMES_LLM_TIMEOUT: "3600"
-      register: hermes_llm_result
+      register: "hermes_llm_result"
       changed_when: "'hermes-agent-llm-changed' in hermes_llm_result.stdout"
       no_log: true
-      when: ai_server | default('', true) | length > 0
+      when: "ai_server | default('', true) | length > 0"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart hermes-agent"
-      ansible.builtin.include_tasks: ../shared-tasks/compose-recreate.yml
+      ansible.builtin.include_tasks: "../shared-tasks/compose-recreate.yml"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"

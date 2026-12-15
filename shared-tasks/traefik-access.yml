@@ -20,8 +20,8 @@
 - name: Validate stored Traefik access modes for {{ service_name }}
   ansible.builtin.assert:
     that:
-      - (traefik_default_access | default('internet')) in ['internal', 'internet']
-      - (traefik_service_access | default({})).get(service_name, 'default') in ['default', 'internal', 'internet']
+      - "(traefik_default_access | default('internet')) in ['internal', 'internet']"
+      - "(traefik_service_access | default({})).get(service_name, 'default') in ['default', 'internal', 'internet']"
     fail_msg: >-
       Invalid Traefik access mode for {{ service_name }}:
       traefik_default_access={{ traefik_default_access | default('internet') }},
@@ -29,16 +29,16 @@
       Allowed values are default, internal, internet.
     quiet: true
   tags:
-    - traefik-route
+    - "traefik-route"
 
 - name: Resolve effective Traefik access mode for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_mode: "{{ (traefik_default_access | default('internet')) if ((traefik_service_access | default({})).get(service_name, 'default') == 'default') else ((traefik_service_access | default({})).get(service_name)) }}"
   tags:
-    - traefik-route
+    - "traefik-route"
 
 - name: Resolve Traefik access middlewares for {{ service_name }}
   ansible.builtin.set_fact:
     traefik_access_middlewares: "{{ ['allowlocalipsonly@file'] if (traefik_access_mode == 'internal') else [] }}"
   tags:
-    - traefik-route
+    - "traefik-route"

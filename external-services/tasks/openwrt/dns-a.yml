@@ -51,7 +51,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - dns-config"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -74,24 +74,24 @@
       - { key: "dhcp.host_{{ host_norm | replace('.', '_') }}.name", value: "{{ host_norm }}" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - state in ['present', 'absent']
-          - host is defined and (host | string | length > 0)
-          - state == 'absent' or (ip is defined and (ip | string | length > 0))
+          - "state in ['present', 'absent']"
+          - "host is defined and (host | string | length > 0)"
+          - "state == 'absent' or (ip is defined and (ip | string | length > 0))"
           # The names are embedded in shell commands on the target.
-          - host is match('^[A-Za-z0-9._-]+$')
-          - state == 'absent' or ip is match('^[0-9a-fA-F:.]+$')
+          - "host is match('^[A-Za-z0-9._-]+$')"
+          - "state == 'absent' or ip is match('^[0-9a-fA-F:.]+$')"
         fail_msg: "state must be present or absent; host is required, ip only for state=present."
         quiet: true
 
   tasks:
     # --- absent: remove the A record ----------------------------------------
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the DNS A record"
-      when: state == 'absent'
+      when: "state == 'absent'"
       block:
-        - name: Delete the IPv4 address of the host section
+        - name: "Delete the IPv4 address of the host section"
           ansible.builtin.raw: |
             # The section name derives from the original name, but a legacy
             # record may store a different spelling in .name (underscores are
@@ -124,28 +124,28 @@
             else
               echo unchanged
             fi
-          register: delete_result
+          register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: Reload DNS
-          ansible.builtin.raw: /etc/init.d/dnsmasq reload
-          when: delete_result is changed
+        - name: "Reload DNS"
+          ansible.builtin.raw: "/etc/init.d/dnsmasq reload"
+          when: "delete_result is changed"
 
         # A removal must not leave a stale entry in managed.json. The id was
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dns_a.yml/' ~ host_norm, 'openwrt_dns_a.yml/' ~ (host_norm | replace('_', '-')), 'openwrt_dns_a.yml/' ~ (host_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the record -------------------------------
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Configure the DNS A record"
-      when: state != 'absent'
+      when: "state != 'absent'"
       block:
-        - name: Set the uci values if needed
+        - name: "Set the uci values if needed"
           ansible.builtin.raw: |
             desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
             key=$(echo "{{ item.key }}" | sed 's/-/_/g' )
@@ -161,22 +161,22 @@
               echo "unchanged"
             fi
           loop: "{{ uci_vars }}"
-          register: uci_set_result
+          register: "uci_set_result"
           # A changed_when sees no register of its own loop, so the loop is
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
-        - name: Remember whether any uci value changed
+        - name: "Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-        - name: Apply the changes
+        - name: "Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/dnsmasq reload"
-          when: uci_changed | default(false) | bool
+          when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"

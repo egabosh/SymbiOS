@@ -18,7 +18,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - openvpn server for br-lan"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -31,16 +31,16 @@
     managed_ref: "lan_clients={{ lan_clients }}"
     managed_resource_type: "openvpn_lan"
     openwrt_packages:
-      - openvpn-mbedtls
-      - luci-app-openvpn
-      - luci-i18n-openvpn-de
-      - openvpn-easy-rsa
-      - openssh-keygen
+      - "openvpn-mbedtls"
+      - "luci-app-openvpn"
+      - "luci-i18n-openvpn-de"
+      - "openvpn-easy-rsa"
+      - "openssh-keygen"
 
     uci_delete_vars:
-      - openvpn.custom_config
-      - openvpn.sample_server
-      - openvpn.sample_client
+      - "openvpn.custom_config"
+      - "openvpn.sample_server"
+      - "openvpn.sample_client"
 
     uci_vars:
       # openvpn server
@@ -87,29 +87,29 @@
       - { key: "firewall.rule_allowopenvpn_lanvpn.target",    value: "ACCEPT" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - lan_clients is defined
+          - "lan_clients is defined"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
-    - name: hotplug skript if br-lan is restarted
+    - name: "hotplug skript if br-lan is restarted"
       ansible.builtin.raw: |
         cat << 'EOF' >/etc/hotplug.d/iface/99-openvpn-br-lan
         [ "$ACTION" = "ifup" -a "$INTERFACE" = "br-lan" ] && {
@@ -120,7 +120,7 @@
         chmod 644 /etc/hotplug.d/iface/99-openvpn-br-lan
       changed_when: false
 
-    - name: /etc/openvpn/lan-dev2bridge.sh
+    - name: "/etc/openvpn/lan-dev2bridge.sh"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/openvpn/lan-dev2bridge.sh
         #!/bin/bash
@@ -145,7 +145,7 @@
         chmod 500 /etc/openvpn/lan-dev2bridge.sh
       changed_when: false
 
-    - name: create script for easy-rsa pki and cronjob
+    - name: "create script for easy-rsa pki and cronjob"
       ansible.builtin.raw: |
         mkdir -p /etc/scripts
         cat << 'EOF' > /etc/scripts/openvpn-lan-easyrsa.sh
@@ -299,7 +299,7 @@
           REMOTE_SUM=$(ssh -o BatchMode=yes ${CLIENT_HOSTNAME} "md5sum /etc/openvpn/${CLIENT_NAME}.ovpn 2>/dev/null | cut -d' ' -f1")
           if [ "$LOCAL_SUM" = "$REMOTE_SUM" ]
           then
-            echo "client config up to date: ${CLIENT_HOSTNAME}"
+            echo "client config up to date: '${CLIENT_HOSTNAME}"'
             continue
           fi
           # copy openvpn client config
@@ -353,7 +353,7 @@
         grep -Fq "$cronjob" /etc/crontabs/root || echo "$cronjob" >>/etc/crontabs/root
       changed_when: false
 
-    - name: create script for add tap in bridge if not in
+    - name: "create script for add tap in bridge if not in"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/openvpn-lan-tap-in-bridge.sh
         #!/bin/bash
@@ -364,14 +364,14 @@
         # does dev exist?
         if ! ip link show "$DEV" >/dev/null 2>&1
         then
-          echo "Error: Device $DEV does not exist"
+          echo "Error: 'Device $DEV does not exist"'
           exit 1
         fi
 
         # does bridge exist?
         if ! brctl show "$BR" 2>/dev/null | grep -q "^$BR"
         then
-          echo "Error: Bridge $BR does not exist"
+          echo "Error: 'Bridge $BR does not exist"'
           exit 2
         fi
 
@@ -396,10 +396,10 @@
       changed_when: false
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: apply changes
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -407,8 +407,8 @@
             # other VPN tunnels on this host as well
             - "/etc/init.d/openvpn restart lanvpn"
             - "/etc/init.d/firewall reload"
-          when: uci_changed
+          when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

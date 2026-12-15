@@ -18,7 +18,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - send log to logserver"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -40,17 +40,17 @@
       - { key: "system.@system[0].log_size", value: "0" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - logserver is defined and (logserver | string | length) > 0
+          - "logserver is defined and (logserver | string | length) > 0"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: commit enable and restart
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "commit enable and restart"
       ansible.builtin.raw: "{{ item }}"
       loop:
         - "uci commit"
@@ -58,8 +58,8 @@
         # only takes effect after a cron restart
         - "/etc/init.d/cron restart"
         - "/etc/init.d/log restart"
-      when: uci_changed
+      when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

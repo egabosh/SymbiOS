@@ -98,14 +98,14 @@
         dest: "{{ docker_path }}/Dockerfile"
         owner: root
         group: docker
-        mode: "0440"
+        mode: 0440
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: docker-compose.yml
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/docker-compose.yml"
         create: true
-        mode: "0440"
+        mode: 0440
         owner: root
         group: docker
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
@@ -178,7 +178,7 @@
         state: directory
         owner: "10000"
         group: "10000"
-        mode: "0770"
+        mode: 0770
       loop:
         - ""
         - bootstrap
@@ -191,7 +191,7 @@
         dest: "{{ docker_path }}/webui/main/static/vendor/{{ item.path }}"
         owner: "10000"
         group: "10000"
-        mode: "0644"
+        mode: 0644
         checksum: "{{ item.checksum }}"
         # Pinning is in the URL; an existing file stays untouched so reinstalls
         # do not depend on jsDelivr being reachable.
@@ -233,7 +233,7 @@
         path: /root/.ssh/authorized_keys
         regexp: ".*symbios-base-webui$"
         line: '{{ symbios_ssh_pubkey }}'
-        mode: "0644"
+        mode: 0644
         create: true
 
     - name: /etc/cron.d/container-index_local
@@ -255,7 +255,7 @@
         owner: root
         group: root
         state: directory
-        mode: '0755'
+        mode: 0755
 
     - name: Install boot unlock Python server
       ansible.builtin.copy:
@@ -263,7 +263,7 @@
         dest: /usr/local/sbin/symbios-boot-unlock/unlock.py
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
 
     - name: Install boot unlock LUKS helper
       ansible.builtin.copy:
@@ -271,7 +271,7 @@
         dest: /usr/local/sbin/symbios-boot-unlock/symbios-boot-unlock-luks.sh
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
 
     - name: Create boot unlock static directories
       ansible.builtin.file:
@@ -279,7 +279,7 @@
         state: directory
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
       loop:
         - ""
         - bootstrap
@@ -294,7 +294,7 @@
         dest: /usr/local/sbin/symbios-boot-unlock/static/{{ item.path }}
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
         checksum: "{{ item.checksum }}"
         force: false
       loop: "{{ webui_vendor_assets }}"
@@ -314,7 +314,7 @@
         dest: /usr/local/sbin/symbios-after-mount.sh
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
         validate: /bin/bash -n %s
 
     - name: Create /etc/symbios boot config directory
@@ -322,7 +322,7 @@
         path: /etc/symbios
         owner: root
         group: root
-        mode: '0755'
+        mode: 0755
         state: directory
 
     - name: Install boot mount helper (rootfs, runs before /symbios is mounted)
@@ -331,7 +331,7 @@
         dest: /usr/local/sbin/symbios-boot-mount.sh
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
         validate: /bin/bash -n %s
 
     # Seed the manifest for existing installs. The disk setup scripts own it
@@ -415,7 +415,7 @@
         regexp: '^#!/bin/bash'
         line: '#!/bin/bash'
         create: true
-        mode: '0755'
+        mode: 0755
         insertbefore: BOF
 
     - name: Ensure rc.local ends with exit 0
@@ -464,7 +464,7 @@
         dest: /etc/systemd/system/rc-local.service
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
         content: |
           # SPDX-License-Identifier: LGPL-2.1-or-later
           [Unit]
@@ -496,7 +496,7 @@
         dest: /usr/local/sbin/symbios-boot-unlock/extract-le-cert.sh
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
 
     - name: "Cron: extract LE cert for boot unlock (every 5min)"
       ansible.builtin.cron:
@@ -510,7 +510,7 @@
         path: "{{ docker_path }}/config/inventory.yml"
         owner: "10000"
         group: "10000"
-        mode: "0640"
+        mode: 0640
 
     - name: Ensure symbios-ui container is running
       ansible.builtin.shell: docker compose up -d
@@ -524,7 +524,7 @@
         dest: /usr/share/icons/hicolor/scalable/apps/symbios.svg
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
 
     - name: Update icon cache
       ansible.builtin.command:
@@ -537,7 +537,7 @@
         dest: /usr/share/applications/symbios-webui.desktop
         owner: root
         group: root
-        mode: "0644"
+        mode: 0644
         content: |
           [Desktop Entry]
           Version=1.0
@@ -555,14 +555,14 @@
         state: directory
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
 
     - name: SymbiOS WebUI .desktop file for new users (skel)
       ansible.builtin.copy:
         dest: /etc/skel/Desktop/symbios-webui.desktop
         owner: root
         group: root
-        mode: "0755"
+        mode: 0755
         content: |
           [Desktop Entry]
           Version=1.0
@@ -580,7 +580,7 @@
         state: directory
         owner: "1000"
         group: "1000"
-        mode: "0755"
+        mode: 0755
       failed_when: false
 
     - name: SymbiOS WebUI .desktop file for symbios user
@@ -588,7 +588,7 @@
         dest: /home/symbios/Desktop/symbios-webui.desktop
         owner: "1000"
         group: "1000"
-        mode: "0755"
+        mode: 0755
         content: |
           [Desktop Entry]
           Version=1.0

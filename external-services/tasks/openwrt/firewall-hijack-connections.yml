@@ -38,7 +38,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - Hijack outgoing internet connections"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -64,22 +64,22 @@
       - { key: "firewall.redirect_hijack_{{ src }}_{{ redirect_name }}.dest_port", value: "{{ to_port }}" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - state in ['present', 'absent']
-          - redirect_name is defined and (redirect_name | string | length > 0)
-          - state == 'absent' or (from_port is defined and src is defined and to_port is defined)
-          - redirect_name is match('^[A-Za-z0-9._-]+$')
+          - "state in ['present', 'absent']"
+          - "redirect_name is defined and (redirect_name | string | length > 0)"
+          - "state == 'absent' or (from_port is defined and src is defined and to_port is defined)"
+          - "redirect_name is match('^[A-Za-z0-9._-]+$')"
         fail_msg: "state must be present or absent; redirect_name, src, from_port and to_port are required for present."
         quiet: true
 
   tasks:
     # --- absent: remove the redirect ----------------------------------------
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Remove the connection hijack"
-      when: state == 'absent'
+      when: "state == 'absent'"
       block:
-        - name: Delete the redirect section
+        - name: "Delete the redirect section"
           ansible.builtin.raw: |
             changed=0
             for s in $(uci -q show firewall | sed -n 's/^firewall\.\(redirect_hijack_[^.=]*\)=.*/\1/p')
@@ -99,15 +99,15 @@
             else
               echo unchanged
             fi
-          register: delete_result
+          register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
-        - name: Reload the firewall
-          ansible.builtin.raw: /etc/init.d/firewall reload
-          when: delete_result is changed
+        - name: "Reload the firewall"
+          ansible.builtin.raw: "/etc/init.d/firewall reload"
+          when: "delete_result is changed"
 
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids:
@@ -115,19 +115,19 @@
 
     # --- present: create or update the redirect ------------------------------
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Configure the connection hijack"
-      when: state != 'absent'
+      when: "state != 'absent'"
       block:
         - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-          ansible.builtin.include_tasks: uci-set.yml
-        - name: apply changes
+          ansible.builtin.include_tasks: "uci-set.yml"
+        - name: "apply changes"
           block:
-            - name: commit enable and restart
+            - name: "commit enable and restart"
               ansible.builtin.raw: "{{ item }}"
               loop:
                 - "uci commit"
                 - "/etc/init.d/firewall reload"
-              when: uci_changed
+              when: "uci_changed"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"

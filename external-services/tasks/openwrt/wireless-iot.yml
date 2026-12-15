@@ -26,7 +26,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - create iot WLAN"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -53,30 +53,30 @@
       - { key: "wireless.wifinet1.encryption", value: "sae-mixed" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - iot_wlan_key is defined
-          - iot_wlan_ssid is defined
+          - "iot_wlan_key is defined"
+          - "iot_wlan_ssid is defined"
         fail_msg: "Missing required parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
 
     - name: "INCLUDE packages.yml {{ l_playbookname }} - install wireless packages"
-      ansible.builtin.include_tasks: packages.yml
+      ansible.builtin.include_tasks: "packages.yml"
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: apply changes
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "wifi reload"
-          when: uci_changed
+          when: "uci_changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

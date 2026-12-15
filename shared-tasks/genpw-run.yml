@@ -6,7 +6,7 @@
 # Optional vars: genpw_creates (default: /symbios/services/<name>/env),
 #                genpw_script (default: ./genpw.sh)
 
-- name: Gen initial passwords if not exists
+- name: "Gen initial passwords if not exists"
   ansible.builtin.shell: "{{ genpw_script | default('./genpw.sh') }}"
   args:
     chdir: /symbios/services/{{ service_name }}

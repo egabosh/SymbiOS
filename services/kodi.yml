@@ -857,7 +857,7 @@
         owner: kodi
         group: kodi
         state: directory
-        mode: '0750'
+        mode: 0750
       loop:
         - /home/kodi/.kodi
         - /home/kodi/.kodi/userdata
@@ -871,7 +871,7 @@
         owner: root
         group: root
         state: directory
-        mode: '0750'
+        mode: 0750
 
     # The home dir lives below data_root and the source-built cores below
     # /symbios/services - both are 0750, so grant the kodi user traverse
@@ -907,7 +907,7 @@
         dest: /home/kodi/.kodi/userdata/guisettings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         force: false
         content: |
           <settings version="2">
@@ -936,7 +936,7 @@
         dest: /home/kodi/.kodi/userdata/
         owner: kodi
         group: kodi
-        mode: '0644'
+        mode: 0644
         directory_mode: '0755'
       when: not kodi_presets_seeded.stat.exists
 
@@ -952,7 +952,7 @@
         owner: kodi
         group: kodi
         state: directory
-        mode: '0750'
+        mode: 0750
 
     - name: Provide Estuary font fallbacks (notosans, notomono)
       ansible.builtin.file:
@@ -973,7 +973,7 @@
         dest: /home/kodi/.kodi/media/Fonts/roboto-thin.ttf
         owner: kodi
         group: kodi
-        mode: '0640'
+        mode: 0640
 
     # Media database backend (KodiDB/MariaDB): written only while a DB host is
     # configured, removed otherwise so Kodi falls back to its SQLite library.
@@ -982,7 +982,7 @@
         dest: /home/kodi/.kodi/userdata/advancedsettings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <advancedsettings>
             <videodatabase>
@@ -1036,7 +1036,7 @@
         dest: /home/kodi/.kodi/userdata/mediasources.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
       when: (kodi_options | default({})).sftp_server | default('') | length > 0
 
     - name: Write ~/.kodi/userdata/passwords.xml (SFTP credentials)
@@ -1045,7 +1045,7 @@
         dest: /home/kodi/.kodi/userdata/passwords.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
       when: (kodi_options | default({})).sftp_server | default('') | length > 0
 
     - name: Remove SFTP profile files (no SFTP configured)
@@ -1108,7 +1108,7 @@
         regexp: '^#?\s*user_allow_other\s*$'
         line: user_allow_other
         create: true
-        mode: '0644'
+        mode: 0644
       when: kodi_roms_needs_local
 
     # While the share is mounted the mount point reports the metadata of the
@@ -1121,7 +1121,7 @@
         owner: root
         group: root
         state: directory
-        mode: '0750'
+        mode: 0750
       when:
         - kodi_roms_needs_local
         - kodi_roms_mount not in ansible_facts.mounts | map(attribute='mount') | list
@@ -1143,7 +1143,7 @@
         dest: "/etc/systemd/system/{{ kodi_roms_mount_unit }}"
         owner: root
         group: root
-        mode: '0644'
+        mode: 0644
         content: |
           [Unit]
           Description=ROM share of the Kodi media center (sshfs)
@@ -1274,7 +1274,7 @@
         state: directory
         owner: kodi
         group: kodi
-        mode: '0755'
+        mode: 0755
       when:
         - kodi_roms_configured
         - kodi_roms_art_files | length > 0
@@ -1300,7 +1300,7 @@
         dest: "{{ kodi_roms_art_dir }}/{{ item | basename }}.png"
         owner: kodi
         group: kodi
-        mode: '0644'
+        mode: 0644
         timeout: 30
         checksum: "{{ ('sha256:' + ((lookup('file', kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') | trim).split() | first)) if (kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') is file else omit }}"
       loop: "{{ kodi_game_sources }}"
@@ -1335,7 +1335,7 @@
     - name: Attribute the downloaded artwork
       ansible.builtin.copy:
         dest: "{{ kodi_roms_art_dir }}/ATTRIBUTION.txt"
-        mode: '0644'
+        mode: 0644
         content: |
           System artwork in this directory comes from the RetroArch asset set
           {{ kodi_roms_art_source }}
@@ -1426,7 +1426,7 @@
         dest: /home/kodi/.kodi/userdata/sources.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
       register: kodi_sources
       when:
         - (kodi_options | default({})).sftp_server | default('') | length > 0 or kodi_roms_configured
@@ -1556,7 +1556,7 @@
         state: directory
         owner: kodi
         group: kodi
-        mode: "0750"
+        mode: 0750
       loop:
         - game.libretro.mupen64plus-nx
         - game.libretro.dosbox-pure
@@ -1581,7 +1581,7 @@
         dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.mupen64plus-nx/settings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <settings version="2">
               <setting id="mupen64plus-rdp-plugin">angrylion</setting>
@@ -1603,7 +1603,7 @@
         dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.snes9x2010/settings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <settings version="2">
               <setting id="snes9x_2010_mode7_hires">4x_hv</setting>
@@ -1627,7 +1627,7 @@
         dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.nestopia/settings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <settings version="2">
               <setting id="nestopia_blargg_ntsc_filter">rgb</setting>
@@ -1642,7 +1642,7 @@
         dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.genplus/settings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <settings version="2">
               <setting id="genesis_plus_gx_blargg_ntsc_filter">rgb</setting>
@@ -1657,7 +1657,7 @@
         dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.gambatte/settings.xml
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
         content: |
           <settings version="2">
               <setting id="gambatte_gb_colorization">auto</setting>
@@ -1690,7 +1690,7 @@
         force: false
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
       when:
         - kodi_roms_configured
         - kodi_game_cores_available | selectattr('addon', 'equalto', 'game.libretro.dosbox-pure') | list | length > 0
@@ -1703,7 +1703,7 @@
         insertbefore: '</settings>'
         owner: kodi
         group: kodi
-        mode: '0600'
+        mode: 0600
       when:
         - kodi_roms_configured
         - kodi_game_cores_available | selectattr('addon', 'equalto', 'game.libretro.dosbox-pure') | list | length > 0
@@ -1783,7 +1783,7 @@
         remote_src: true
         owner: kodi
         group: kodi
-        mode: '0644'
+        mode: 0644
       register: kodi_jellyfin_six
       when: kodi_jellyfin_configured
 
@@ -1792,7 +1792,7 @@
         url: "{{ kodi_jellyfin_repo_url }}"
         dest: /home/kodi/.kodi/addons/repository.jellyfin.kodi.zip
         checksum: "sha256:{{ kodi_jellyfin_repo_sha256 }}"
-        mode: "0644"
+        mode: 0644
         owner: kodi
         group: kodi
       when: kodi_jellyfin_configured
@@ -1812,7 +1812,7 @@
         url: "{{ kodi_jellyfin_addon_url }}"
         dest: "/home/kodi/.kodi/addons/{{ kodi_jellyfin_addon }}-{{ kodi_jellyfin_addon_version }}.zip"
         checksum: "sha256:{{ kodi_jellyfin_addon_sha256 }}"
-        mode: "0644"
+        mode: 0644
         owner: kodi
         group: kodi
       when: kodi_jellyfin_configured
@@ -1837,7 +1837,7 @@
         state: directory
         owner: kodi
         group: kodi
-        mode: "0750"
+        mode: 0750
       when: kodi_jellyfin_configured
 
     - name: Seed Jellyfin addon settings (first install only)
@@ -1845,7 +1845,7 @@
         dest: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         owner: kodi
         group: kodi
-        mode: "0600"
+        mode: 0600
         force: false
         content: |
           <settings version="2">
@@ -2024,7 +2024,7 @@
             dest: "{{ kodi_jellyfin_password_file }}"
             owner: root
             group: root
-            mode: "0600"
+            mode: 0600
           no_log: true
 
         - name: Authenticate the Jellyfin addon and store its device token
@@ -2147,14 +2147,14 @@
         owner: kodi
         group: kodi
         state: directory
-        mode: '0755'
+        mode: 0755
 
     - name: Install repository.kodi.community addon (official Kodi repository)
       ansible.builtin.copy:
         dest: /home/kodi/.kodi/addons/repository.kodi.community/addon.xml
         owner: kodi
         group: kodi
-        mode: '0644'
+        mode: 0644
         content: |
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
           <addon id="repository.kodi.community"
@@ -2192,7 +2192,7 @@
         dest: /etc/systemd/system/kodi-standalone.service
         owner: root
         group: root
-        mode: '0644'
+        mode: 0644
         content: |
           [Unit]
           Description=Kodi Media Center Standalone
@@ -2232,7 +2232,7 @@
         dest: /usr/local/sbin/switch-kodi-desk.sh
         owner: root
         group: root
-        mode: '0755'
+        mode: 0755
         src: kodi/files/switch-kodi-desk.sh
 
     - name: /etc/systemd/system/switch-kodi-desk.service
@@ -2240,7 +2240,7 @@
         dest: /etc/systemd/system/switch-kodi-desk.service
         owner: root
         group: root
-        mode: '0644'
+        mode: 0644
         content: |
           [Unit]
           Description=Switch between Kodi and Desktop
@@ -2304,7 +2304,7 @@
         dest: "{{ kodi_switcher_marker }}"
         owner: root
         group: root
-        mode: '0644'
+        mode: 0644
       when: not kodi_switcher_started.stat.exists
 
     # A profile that already exists keeps its own language (the seed above only
@@ -2426,7 +2426,7 @@
       ansible.builtin.blockinfile:
         path: /etc/rc.local
         create: true
-        mode: '0755'
+        mode: 0755
         insertbefore: 'exit 0'
         marker: "# {mark} SymbiOS Kodi"
         block: |
@@ -2489,7 +2489,7 @@
     - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-kodi.check"
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-kodi.check"
-        mode: "0400"
+        mode: 0400
         owner: root
         group: root
         create: true

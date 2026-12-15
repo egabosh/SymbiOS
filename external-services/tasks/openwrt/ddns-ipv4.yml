@@ -26,7 +26,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - ddns ipv4 desec.io"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -38,15 +38,15 @@
     managed_ref: "domainname={{ domainname }} localhostname={{ localhostname }}"
     managed_resource_type: "ddns_ipv4"
     openwrt_packages:
-      - ddns-scripts
-      - luci-app-ddns
+      - "ddns-scripts"
+      - "luci-app-ddns"
     # Digitalcourage DNS over port 53 here: ddns-scripts uses the address only
     # for its public-IP lookup URL, not as a system resolver.
     dns_server: "5.9.164.112"
 
     uci_delete_vars:
-      - ddns.myddns_ipv4
-      - ddns.myddns_ipv6 
+      - "ddns.myddns_ipv4"
+      - "ddns.myddns_ipv6"
 
     uci_vars:
       - { key: "ddns.dedyn_ipv4_{{ localhostname }}", value: "service" }
@@ -66,34 +66,34 @@
       - { key: "ddns.dedyn_ipv4_{{ localhostname }}.ip_url", value: "https://checkipv4.dedyn.io" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - apikey is defined and (apikey | string | length) > 0
-          - domainname is defined and (domainname | string | length) > 0
-          - localhostname is defined and (localhostname | string | length) > 0
-          - localhostname is match('^[A-Za-z0-9_-]+$')
+          - "apikey is defined and (apikey | string | length) > 0"
+          - "domainname is defined and (domainname | string | length) > 0"
+          - "localhostname is defined and (localhostname | string | length) > 0"
+          - "localhostname is match('^[A-Za-z0-9_-]+$')"
         fail_msg: "Missing or invalid parameter(s). Pass them with -e <name>=<value>."
         quiet: true
 
   tasks:
 
     - name: "INCLUDE packages.yml {{ l_playbookname }} - install ddns packages"
-      ansible.builtin.include_tasks: packages.yml
+      ansible.builtin.include_tasks: "packages.yml"
 
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
+      ansible.builtin.include_tasks: "uci-set.yml"
       vars:
         uci_secret: true
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/ddns restart"
-          when: uci_changed | default(false) | bool
+          when: "uci_changed | default(false) | bool"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

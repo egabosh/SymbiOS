@@ -68,51 +68,51 @@
 #
 ---
 - name: "{{ l_playbookname }} - Deploy OpenCode"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "opencode.yml"
-    service_name: opencode
+    service_name: "opencode"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     opencode_api_domain: "opencode-api.{{ base_domain }}"
     secret_vars:
-      - ai_apikey
+      - "ai_apikey"
 
   pre_tasks:
     - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
-      ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
+      ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
-    - name: Create /symbios/services/opencode dir
+    - name: "Create /symbios/services/opencode dir"
       ansible.builtin.file:
-        path: /symbios/services/opencode
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/opencode"
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
     # Generate once and reuse for the container env and the Traefik header.
     # Alphanumeric only, so neither Compose nor YAML needs escaping.
-    - name: Generate OpenCode server password
+    - name: "Generate OpenCode server password"
       ansible.builtin.set_fact:
         opencode_server_password: "{{ lookup('password', '/symbios/services/opencode/.server-password length=32 chars=ascii_letters,digits') }}"
       no_log: true
 
-    - name: Secure the generated OpenCode server password file
+    - name: "Secure the generated OpenCode server password file"
       ansible.builtin.file:
-        path: /symbios/services/opencode/.server-password
-        owner: root
-        group: root
-        mode: '0600'
+        path: "/symbios/services/opencode/.server-password"
+        owner: "root"
+        group: "root"
+        mode: 0600
 
-    - name: /symbios/services/opencode/docker-compose.yml Container Configuration
+    - name: "/symbios/services/opencode/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
-        path: /symbios/services/opencode/docker-compose.yml
+        path: "/symbios/services/opencode/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           name: ""
@@ -121,13 +121,13 @@
 
             opencode:
               build:
-                context: .
-                dockerfile: Dockerfile
-              container_name: opencode
-              restart: unless-stopped
+                context: "."
+                dockerfile: "Dockerfile"
+              container_name: "opencode"
+              restart: "unless-stopped"
               environment:
                 - OPENCODE_SERVER_PASSWORD={{ opencode_server_password }}
-                - OPENCODE_LOG_LEVEL=warn
+                - "OPENCODE_LOG_LEVEL=warn"
               volumes:
                 - /etc/localtime:/etc/localtime:ro
                 - ./projects:/projects:rw
@@ -149,9 +149,9 @@
 
           networks:
             opencode:
-              driver: bridge
+              driver: "bridge"
               driver_opts:
-                com.docker.network.bridge.name: br-opencode
+                com.docker.network.bridge.name: "br-opencode"
             symbios_services:
               external: true
         backup: true
@@ -159,28 +159,28 @@
       notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
     - name: "INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for opencode"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-access.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
-        - traefik-route
+        - "traefik-route"
 
-    - name: Render Traefik access middlewares for opencode
+    - name: "Render Traefik access middlewares for opencode"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         opencode_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
     # Authelia guards the public route; the OpenCode server itself also requires
     # basic auth in v2. Inject the same generated password here so the browser
     # does not get a second login prompt. Username is the server default.
-    - name: Traefik provider snippet for opencode
+    - name: "Traefik provider snippet for opencode"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.blockinfile:
-        path: /symbios/base-services/traefik/providers/opencode.yml
+        path: "/symbios/base-services/traefik/providers/opencode.yml"
         create: true
-        mode: "0440"
-        owner: root
-        group: docker
+        mode: 0440
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           http:
@@ -192,7 +192,7 @@
             routers:
               opencode:
                 rule: "Host(`{{ service_domain }}`)"
-                service: opencode
+                service: "opencode"
                 entryPoints:
                   - "https"
                 tls:
@@ -206,7 +206,7 @@
               # passes their Basic auth through to OpenCode and stays LAN/WG-only.
               opencode-api:
                 rule: "Host(`{{ opencode_api_domain }}`)"
-                service: opencode
+                service: "opencode"
                 entryPoints:
                   - "https"
                 tls:
@@ -222,13 +222,13 @@
         backup: true
       no_log: true
 
-    - name: /symbios/services/opencode/Dockerfile
+    - name: "/symbios/services/opencode/Dockerfile"
       ansible.builtin.blockinfile:
-        path: /symbios/services/opencode/Dockerfile
+        path: "/symbios/services/opencode/Dockerfile"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           FROM ghcr.io/egabosh/debian:latest
@@ -243,45 +243,45 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
-    - name: Create /symbios/services/opencode/ssh dir
+    - name: "Create /symbios/services/opencode/ssh dir"
       ansible.builtin.file:
-        path: /symbios/services/opencode/ssh
-        owner: root
-        group: root
-        state: directory
-        mode: '0700'
+        path: "/symbios/services/opencode/ssh"
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0700
 
-    - name: Generate ssh ed25519 keypair
-      ansible.builtin.shell: ssh-keygen -q -N "" -t ed25519 -f id_ed25519 -C opencode
+    - name: "Generate ssh ed25519 keypair"
+      ansible.builtin.shell: 'ssh-keygen -q -N "" -t ed25519 -f id_ed25519 -C opencode'
       args:
-        chdir: /symbios/services/opencode/ssh
-        creates: /symbios/services/opencode/ssh/id_ed25519
+        chdir: "/symbios/services/opencode/ssh"
+        creates: "/symbios/services/opencode/ssh/id_ed25519"
       notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
-    - name: Create /symbios/services/opencode/opencode-config dir
+    - name: "Create /symbios/services/opencode/opencode-config dir"
       ansible.builtin.file:
-        path: /symbios/services/opencode/opencode-config
-        owner: root
-        group: root
-        state: directory
-        mode: '0550'
+        path: "/symbios/services/opencode/opencode-config"
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0550
 
-    - name: Create AGENTS.md if not exists
+    - name: "Create AGENTS.md if not exists"
       ansible.builtin.copy:
         content: |
           # Coding Standards
 
           ## General
-          - All comments and variable names are in English
-          - Use gaboshlib (/etc/bash/gaboshlib) whenever sensible and available
-          - Use Ansible playbooks for installations and configurations by default
+          - "All comments and variable names are in English"
+          - "Use gaboshlib (/etc/bash/gaboshlib) whenever sensible and available"
+          - "Use Ansible playbooks for installations and configurations by default"
         dest: "/symbios/services/opencode/opencode-config/AGENTS.md"
-        mode: "0644"
+        mode: 0644
         force: false
 
     # Optional provider auth lines (single-line expressions: no {% %} flow
     # inside content:, see AGENTS.md).
-    - name: Render opencode provider auth lines
+    - name: "Render opencode provider auth lines"
       ansible.builtin.set_fact:
         opencode_base_url_line: "{{ '\"baseURL\": \"' + ai_server + '\",' if ai_server | default('', true) else '' }}"
         opencode_api_key_line: "{{ '\"apiKey\": \"' + ai_apikey + '\",' if (ai_server | default('', true)) and (ai_apikey | default('', true)) else '' }}"
@@ -303,7 +303,7 @@
     # body.reasoning_budget_tokens is a hard per-request cap on thinking tokens
     # (server default 1024). Ladder: none < low < medium < high (= xhigh, same
     # as Default which sends no field and gets the template's xhigh default).
-    - name: /symbios/services/opencode/opencode-config/opencode.json
+    - name: "/symbios/services/opencode/opencode-config/opencode.json"
       ansible.builtin.copy:
         content: |
           {
@@ -315,8 +315,8 @@
                 "settings": {
                   {{ opencode_base_url_line }}
                   {{ opencode_api_key_line }}
-                  "headerTimeout": 3600000,
-                  "timeout": 3600000,
+                  "headerTimeout": "3600000,"
+                  "timeout": "3600000,"
                   "chunkTimeout": 1800000
                 },
                 "models": {
@@ -328,17 +328,17 @@
                       "maxTokensField": "max_tokens"
                     },
                     "capabilities": {
-                      "tools": true,
+                      "tools": "true,"
                       "input": ["text", "image"],
                       "output":
                         - "text"
                     },
                     "limit": {
-                      "context": 160000,
+                      "context": "160000,"
                       "output": 8192
                     },
                     "body": {
-                      "temperature": 0.7,
+                      "temperature": "0.7,"
                       "top_p": 0.8
                     },
                     "variants": [
@@ -384,7 +384,7 @@
             "shell": "/bin/bash",
             "instructions": ["AGENTS.md"],
             "compaction": {
-              "auto": true,
+              "auto": "true,"
               "keep": {
                 "tokens": 15000
               }
@@ -393,10 +393,10 @@
               "todo": true
             }
           }
-        dest: /symbios/services/opencode/opencode-config/opencode.json
+        dest: "/symbios/services/opencode/opencode-config/opencode.json"
         mode: 0440
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         #backup: true
       no_log: true
       #args:
@@ -409,10 +409,10 @@
 ##################
 
     - name: "INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (opencode-users / opencode-admins)"
-      ansible.builtin.include_tasks: ../shared-tasks/oidc-groups.yml
+      ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
     - name: "INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for opencode group restriction"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:opencode-users"
@@ -420,20 +420,20 @@
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
-      ansible.builtin.include_tasks: ../shared-tasks/runcheck.yml
+      ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
 
     - name: "INCLUDE docker-start.yml {{ l_playbookname }} - Ensure opencode is running"
-      ansible.builtin.include_tasks: ../shared-tasks/docker-start.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart opencode"
-      ansible.builtin.shell: docker compose build --pull --no-cache --force-rm && docker compose up -d --force-recreate
+      ansible.builtin.shell: "docker compose build --pull --no-cache --force-rm && docker compose up -d --force-recreate"
       args:
-        chdir: /symbios/services/opencode
+        chdir: "/symbios/services/opencode"
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"

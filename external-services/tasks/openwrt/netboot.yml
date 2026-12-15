@@ -13,12 +13,12 @@
 #
 ---
 - name: "{{ l_playbookname }} - netboot via ipxe and netboot.xyz"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   pre_tasks:
     - name: "INCLUDE resolve-lan-ip.yml {{ l_playbookname }} - resolve LAN IPv4 for the PXE DHCP option"
-      ansible.builtin.include_tasks: resolve-lan-ip.yml
+      ansible.builtin.include_tasks: "resolve-lan-ip.yml"
 
   vars:
     l_playbookname: "netboot.yml"
@@ -39,7 +39,7 @@
 
   tasks:
 
-    - name: use local upstream dns
+    - name: "use local upstream dns"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/scripts/netboot.sh
         #!/bin/sh
@@ -56,9 +56,9 @@
       changed_when: false
 
     - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
-      ansible.builtin.include_tasks: uci-validate.yml
+      ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -78,19 +78,19 @@
           echo "unchanged"
         fi
       loop: "{{ uci_vars }}"
-      register: uci_set_result
+      register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/dnsmasq restart"
-          when: uci_set_result.changed
+          when: "uci_set_result.changed"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

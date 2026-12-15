@@ -50,7 +50,7 @@
 
 ---
 - name: "{{ l_playbookname }} - Configure Traefik reverse proxy"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -61,7 +61,7 @@
 
   pre_tasks:
     - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
-      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
   tasks:
 
@@ -70,8 +70,8 @@
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
         create: true
         mode: 0550
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           # Change to traefik configuration directory
@@ -102,17 +102,17 @@
           printf '%s' "$PASSWORD" | htpasswd -in "$USER" >providers/default-basic-auth.usersfile
 
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     - name: "{{ docker_path }}/default-basic-auth-genpw.sh shebang"
       ansible.builtin.lineinfile:
         path: "{{ docker_path }}/default-basic-auth-genpw.sh"
-        insertbefore: BOF
+        insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
     # Generate initial htpasswd if the users file does not exist yet
-    - name: Gen initial password if not exists
-      ansible.builtin.shell: ./default-basic-auth-genpw.sh
+    - name: "Gen initial password if not exists"
+      ansible.builtin.shell: "./default-basic-auth-genpw.sh"
       args:
         chdir: "{{ docker_path }}"
         creates: "{{ docker_path }}/providers/default-basic-auth.usersfile"
@@ -126,55 +126,55 @@
 
           services:
             traefik:
-              image: traefik:latest
+              image: "traefik:latest"
               command:
                 # Be careful in production as it exposes the traffic you might not want to expose.
-                - --log.level=ERROR
+                - "--log.level=ERROR"
                 # http -> https redirect
                 - --entrypoints.http.address=:80
-                - --entrypoints.http.http.redirections.entryPoint.to=https
-                - --entrypoints.http.http.redirections.entryPoint.scheme=https
-                - --entrypoints.http.http.redirections.entrypoint.permanent=true
+                - "--entrypoints.http.http.redirections.entryPoint.to=https"
+                - "--entrypoints.http.http.redirections.entryPoint.scheme=https"
+                - "--entrypoints.http.http.redirections.entrypoint.permanent=true"
                 # https
                 - --entrypoints.https.address=:443
-                - --entrypoints.https.http.encodedcharacters.allowencodedsemicolon=true
-                - --entrypoints.https.http.encodedcharacters.allowencodedpercent=true
-                - --entrypoints.https.http.encodedcharacters.allowencodedquestionmark=true
-                - --entrypoints.https.http.encodedcharacters.allowencodedhash=true
+                - "--entrypoints.https.http.encodedcharacters.allowencodedsemicolon=true"
+                - "--entrypoints.https.http.encodedcharacters.allowencodedpercent=true"
+                - "--entrypoints.https.http.encodedcharacters.allowencodedquestionmark=true"
+                - "--entrypoints.https.http.encodedcharacters.allowencodedhash=true"
                 # ldaps
                 - --entrypoints.ldaps.address=:636
                 # Traefik
-                - --api=true
-                - --api.dashboard=true
-                - --api.insecure=false
-                # LetsEncrypt 
-                - --certificatesResolvers.letsencrypt.acme.httpChallenge.entryPoint=http
+                - "--api=true"
+                - "--api.dashboard=true"
+                - "--api.insecure=false"
+                # LetsEncrypt
+                - "--certificatesResolvers.letsencrypt.acme.httpChallenge.entryPoint=http"
                 - --certificatesresolvers.letsencrypt.acme.email=ssl@{{ base_domain }}
-                - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+                - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
                 {{ '- --certificatesresolvers.letsencrypt.acme.caServer=' + acme_server if acme_server | default('') else '' }}
                 # non-docker services
-                - --providers.file=true
-                - --providers.file.directory=/etc/traefik/providers.local
-                - --providers.file.watch=true
+                - "--providers.file=true"
+                - "--providers.file.directory=/etc/traefik/providers.local"
+                - "--providers.file.watch=true"
                 # log
-                - --accesslog.filepath=/log/access.log
-                - --accesslog.format=json
+                - "--accesslog.filepath=/log/access.log"
+                - "--accesslog.format=json"
                 # Keep only the headers needed for GoAccess browser/referrer
                 # stats and for correlating auth failures per account. The
                 # default drops headers, so no other sensitive header reaches
                 # the log. Remote-User is a username, never a credential;
                 # Remote-Email/-Groups/-Name stay dropped.
-                - --accesslog.fields.headers.defaultmode=drop
-                - --accesslog.fields.headers.names.User-Agent=keep
-                - --accesslog.fields.headers.names.Referer=keep
-                - --accesslog.fields.headers.names.Remote-User=keep
-              container_name: symbios-base-traefik
-              restart: unless-stopped
+                - "--accesslog.fields.headers.defaultmode=drop"
+                - "--accesslog.fields.headers.names.User-Agent=keep"
+                - "--accesslog.fields.headers.names.Referer=keep"
+                - "--accesslog.fields.headers.names.Remote-User=keep"
+              container_name: "symbios-base-traefik"
+              restart: "unless-stopped"
               security_opt:
                 - no-new-privileges:true
               networks:
                 symbios_base_services:
-                  ipv4_address: 192.168.41.200
+                  ipv4_address: "192.168.41.200"
                 symbios_services: {}
               ports:
                 - 80:80
@@ -192,37 +192,37 @@
               external: true
           # END ANSIBLE MANAGED BLOCK
         dest: "{{ docker_path }}/docker-compose.yml"
-        mode: '0440'
-        owner: root
-        group: docker
+        mode: 0440
+        owner: "root"
+        group: "docker"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
 
-    - name: Create traefik dir
+    - name: "Create traefik dir"
       ansible.builtin.file:
         path: "{{ docker_path }}/providers"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0755'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0755
 
-    - name: Defaults for TLS,...
+    - name: "Defaults for TLS,..."
       ansible.builtin.blockinfile:
         path: "{{ docker_path }}/providers/_default.yml"
         create: true
         mode: 0444
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           ---
           tls:
             options:
               default:
-                minVersion: VersionTLS13
+                minVersion: "VersionTLS13"
                 cipherSuites:
-                  - TLS_AES_256_GCM_SHA384                  # TLS 1.3
-                  - TLS_CHACHA20_POLY1305_SHA256            # TLS 1.3
+                  - "TLS_AES_256_GCM_SHA384                  # TLS 1.3"
+                  - "TLS_CHACHA20_POLY1305_SHA256            # TLS 1.3"
                 # Keep curvePreferences unset: pinning only classic curves
                 # overrides Go's hybrid X25519MLKEM768 default and silently
                 # disables post-quantum key exchange for HTTPS.
@@ -268,23 +268,23 @@
                     - "::1/128"
               ratelimit:
                 rateLimit:
-                  average: 10       # max 10 req/s per IP
-                  burst: 20         # max 20
-                  period: 1s
+                  average: "10       # max 10 req/s per IP"
+                  burst: "20         # max 20"
+                  period: "1s"
                   sourceCriterion:
                     ipStrategy:
                       ipv6Subnet: 64
 
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
-    - name: Validate stored Traefik host access modes
+    - name: "Validate stored Traefik host access modes"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.assert:
         that:
-          - (traefik_default_access | default('internet')) in ['internal', 'internet']
-          - (traefik_service_access | default({})).get('symbios-ui', 'default') in ['default', 'internal', 'internet']
-          - (traefik_service_access | default({})).get('traefik-dashboard', 'default') in ['default', 'internal', 'internet']
+          - "(traefik_default_access | default('internet')) in ['internal', 'internet']"
+          - "(traefik_service_access | default({})).get('symbios-ui', 'default') in ['default', 'internal', 'internet']"
+          - "(traefik_service_access | default({})).get('traefik-dashboard', 'default') in ['default', 'internal', 'internet']"
         fail_msg: >-
           Invalid Traefik host access mode. Allowed values are default,
           internal, internet for traefik_default_access and the
@@ -295,43 +295,43 @@
     # upgrades: true = internet, false = internal. Only hosts without the
     # legacy key follow the global default; an explicit
     # traefik_service_access['symbios-ui'] always wins.
-    - name: Resolve WebUI Traefik host access mode
+    - name: "Resolve WebUI Traefik host access mode"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         traefik_ui_access_mode: "{{ (traefik_service_access | default({})).get('symbios-ui', 'default') if ((traefik_service_access | default({})).get('symbios-ui', 'default') != 'default') else ('internet' if (webui_public_access is defined and (webui_public_access | bool)) else ('internal' if (webui_public_access is defined) else (traefik_default_access | default('internet')))) }}"
 
-    - name: Resolve Traefik dashboard host access mode
+    - name: "Resolve Traefik dashboard host access mode"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.set_fact:
         traefik_dashboard_access_mode: "{{ (traefik_service_access | default({})).get('traefik-dashboard', 'default') if ((traefik_service_access | default({})).get('traefik-dashboard', 'default') != 'default') else (traefik_default_access | default('internet')) }}"
 
     - name: "{{ docker_path }}/providers/symbios-services.yml Routing Configuration"
       tags:
-        - traefik-route
+        - "traefik-route"
       ansible.builtin.template:
-        src: traefik-services.j2
+        src: "traefik-services.j2"
         dest: "{{ docker_path }}/providers/symbios-services.yml"
-        mode: "0444"
-        owner: root
-        group: docker
+        mode: 0444
+        owner: "root"
+        group: "docker"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # Debian cron ignores files with a dot in /etc/cron.d, so the old
     # *_check_local name never ran. Remove it once, then install the valid name.
-    - name: Remove obsolete dotted SSL Labs cron file
+    - name: "Remove obsolete dotted SSL Labs cron file"
       ansible.builtin.file:
-        path: /etc/cron.d/traefik-qualys-ssl-labs-check_local
-        state: absent
+        path: "/etc/cron.d/traefik-qualys-ssl-labs-check_local"
+        state: "absent"
 
-    - name: /etc/cron.d/traefik-qualys-ssl-labs-check
+    - name: "/etc/cron.d/traefik-qualys-ssl-labs-check"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/traefik-qualys-ssl-labs-check
+        path: "/etc/cron.d/traefik-qualys-ssl-labs-check"
         create: true
         mode: 0644
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
@@ -339,38 +339,38 @@
         backup: true
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow http from all clients"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '80'
 
     - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow https from all clients"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '443'
 
-    - name: Allow access from base-services to Docker-Host for services running without docker
+    - name: "Allow access from base-services to Docker-Host for services running without docker"
       community.general.ufw:
-        rule: allow
-        interface: base-services
-        direction: in
+        rule: "allow"
+        interface: "base-services"
+        direction: "in"
 
-    - name: Allow access from services to Docker-Host for services running without docker
+    - name: "Allow access from services to Docker-Host for services running without docker"
       community.general.ufw:
-        rule: allow
-        interface: services
-        direction: in
+        rule: "allow"
+        interface: "services"
+        direction: "in"
 
-    - name: Install GoAccess for Traefik access statistics
+    - name: "Install GoAccess for Traefik access statistics"
       ansible.builtin.apt:
-        name: goaccess
-        state: present
+        name: "goaccess"
+        state: "present"
         update_cache: false
         install_recommends: false
 
-    - name: Install logrotate for Traefik access log
+    - name: "Install logrotate for Traefik access log"
       ansible.builtin.copy:
-        dest: /etc/logrotate.d/traefik
-        mode: '0644' 
+        dest: "/etc/logrotate.d/traefik"
+        mode: 0644
         content: |
           {{ docker_path }}/log/access.log {
               daily
@@ -382,38 +382,38 @@
               copytruncate
           }
 
-    - name: /etc/cron.d/traefik-stats (build GoAccess report hourly)
+    - name: "/etc/cron.d/traefik-stats (build GoAccess report hourly)"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/traefik-stats
+        path: "/etc/cron.d/traefik-stats"
         create: true
         mode: 0644
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
           0 * * * * root PATH={{ git_root }}/scripts:$PATH && [[ -x {{ git_root }}/scripts/symbios-traefik-stats.sh ]] && symbios-traefik-stats.sh >/dev/null 2>&1
         backup: true
 
-    - name: Ensure ACME account directories exist
+    - name: "Ensure ACME account directories exist"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: directory
-        mode: '0700'
+        state: "directory"
+        mode: 0700
       loop:
         - "{{ docker_path }}/letsencrypt"
 
-    - name: Ensure ACME account files are not group/world readable
+    - name: "Ensure ACME account files are not group/world readable"
       # Traefik refuses to load acme.json unless its mode is 0600
       # ("permissions ... are too open, please use 600"). The files are written
       # at runtime with the host umask (0027 -> 0640), so this breaks TLS after
       # every Traefik restart. Re-assert 0600 as a safety net.
       ansible.builtin.file:
         path: "{{ item }}"
-        state: touch
-        modification_time: preserve
-        access_time: preserve
-        mode: '0600'
+        state: "touch"
+        modification_time: "preserve"
+        access_time: "preserve"
+        mode: 0600
       loop:
         - "{{ docker_path }}/letsencrypt/acme.json"
 
@@ -422,9 +422,9 @@
       # Traefik cannot start without these (compose declares them
       # external). Shared with base-services/docker.yml, the canonical
       # owner of the subnet definitions.
-      ansible.builtin.include_tasks: ../shared-tasks/docker-networks.yml
+      ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
 
-    - name: Ensure traefik is running
+    - name: "Ensure traefik is running"
       # A plain up keeps a stopped container as-is - including a stale
       # reference to a deleted/recreated network. Recreate once in that
       # case (down keeps volumes, so acme.json and logs survive).
@@ -432,10 +432,10 @@
         docker compose up -d || { docker compose down; docker compose up -d; }
       args:
         chdir: "{{ docker_path }}"
-      register: traefik_compose_up
+      register: "traefik_compose_up"
       changed_when: "'Started' in (traefik_compose_up.stdout + traefik_compose_up.stderr) or 'Created' in (traefik_compose_up.stdout + traefik_compose_up.stderr) or 'Recreated' in (traefik_compose_up.stdout + traefik_compose_up.stderr)"
 
-    - name: Generate initial Traefik access statistics report
+    - name: "Generate initial Traefik access statistics report"
       # The access log is created by the container, so this must run after
       # "Ensure traefik is running". The cron job refreshes it hourly.
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-traefik-stats.sh"
@@ -443,13 +443,13 @@
         creates: "{{ base_services_root }}/symbios-ui/log/traefik-stats/index.json"
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "traefik"
         state_playbook: "base-services/traefik.yml"
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart traefik"
-      ansible.builtin.shell: docker compose down && docker compose up -d
+      ansible.builtin.shell: "docker compose down && docker compose up -d"
       args:
         chdir: "{{ docker_path }}"

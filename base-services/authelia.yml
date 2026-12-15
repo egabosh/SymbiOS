@@ -56,7 +56,7 @@
 #     restart: docker compose -f /symbios/base-services/authelia/docker-compose.yml restart
 
 - name: "{{ l_playbookname }} - Configure Authelia SSO"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -68,14 +68,14 @@
     service_path: "{{ base_services_root }}/{{ service_name }}"
     ldap_service_path: "{{ base_services_root }}/ldap"
     secret_vars:
-      - smtp_password
+      - "smtp_password"
 
   pre_tasks:
     - name: "INCLUDE base-domain-guard.yml {{ l_playbookname }} - Fail if base_domain is not configured"
-      ansible.builtin.include_tasks: ../shared-tasks/base-domain-guard.yml
+      ansible.builtin.include_tasks: "../shared-tasks/base-domain-guard.yml"
 
     - name: "INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
-      ansible.builtin.include_tasks: ../shared-tasks/secret-resolve.yml
+      ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
@@ -83,70 +83,70 @@
     - name: "Create {{ service_path }} dir"
       ansible.builtin.file:
         path: "{{ service_path }}"
-        owner: root
-        group: docker
-        state: directory
-        mode: '0550'
+        owner: "root"
+        group: "docker"
+        state: "directory"
+        mode: 0550
 
     # Host-visible Authelia log on the encrypted data volume. The container
     # runs as root, so a root-owned directory is writable by Authelia.
     - name: "Create {{ service_path }}/log dir"
       ansible.builtin.file:
         path: "{{ service_path }}/log"
-        owner: root
-        group: root
-        state: directory
-        mode: '0755'
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0755
 
-    - name: Check if Authelia secrets exists
+    - name: "Check if Authelia secrets exists"
       ansible.builtin.stat:
         path: "{{ service_path }}/env"
-      register: authelia_conf_status
+      register: "authelia_conf_status"
 
-    - name: Generate Authelia secrets
-      when: not authelia_conf_status.stat.exists
+    - name: "Generate Authelia secrets"
+      when: "not authelia_conf_status.stat.exists"
       block:
 
         # Generate session secret via pwgen
-        - name: Generate a secure password using pwgen
-          ansible.builtin.command: pwgen -s 32 1
-          register: session_secret
+        - name: "Generate a secure password using pwgen"
+          ansible.builtin.command: "pwgen -s 32 1"
+          register: "session_secret"
           no_log: true
 
         # Generate encryption key via pwgen
-        - name: Generate a secure password using pwgen
-          ansible.builtin.command: pwgen -s 32 1
-          register: encryption_key
+        - name: "Generate a secure password using pwgen"
+          ansible.builtin.command: "pwgen -s 32 1"
+          register: "encryption_key"
           no_log: true
 
         # Save plaintext secrets to env file
-        - name: Save plaintext password to env file
+        - name: "Save plaintext password to env file"
           ansible.builtin.copy:
             content: |
               session_secret={{ session_secret.stdout }}
               encryption_key={{ encryption_key.stdout }}
             dest: "{{ service_path }}/env"
-            mode: '0440'
-            owner: docker
-            group: root
+            mode: 0440
+            owner: "docker"
+            group: "root"
           no_log: true
 
     # Read session secret from env file
-    - name: Get session_secret from file
+    - name: "Get session_secret from file"
       ansible.builtin.shell: "grep ^session_secret= {{ service_path }}/env | cut -d= -f2-"
-      register: session_secret
+      register: "session_secret"
       changed_when: false
       no_log: true
 
     # Read encryption key from env file
-    - name: Get encryption_key from file
+    - name: "Get encryption_key from file"
       ansible.builtin.shell: "grep ^encryption_key= {{ service_path }}/env | cut -d= -f2-"
-      register: encryption_key
+      register: "encryption_key"
       changed_when: false
       no_log: true
 
     # Ensure a Redis password exists in the env file (persistent session store)
-    - name: Ensure redis_password exists in env file
+    - name: "Ensure redis_password exists in env file"
       ansible.builtin.shell: |
         if ! grep -q '^redis_password=' "{{ service_path }}/env"
         then
@@ -156,20 +156,20 @@
       no_log: true
 
     # Read redis password from env file
-    - name: Get redis_password from file
+    - name: "Get redis_password from file"
       ansible.builtin.shell: "grep ^redis_password= {{ service_path }}/env | cut -d= -f2-"
-      register: redis_password
+      register: "redis_password"
       changed_when: false
       no_log: true
 
     # Read LDAP admin password from the OpenLDAP env file
-    - name: Get LDAP admin password from file
+    - name: "Get LDAP admin password from file"
       ansible.builtin.shell: "grep ^LDAP_ADMIN_PASSWORD= {{ ldap_service_path }}/env.openldap | cut -d= -f2-"
-      register: ldap_admin_password
+      register: "ldap_admin_password"
       changed_when: false
       no_log: true
 
-    - name: Check if admin user has mail attribute in LDAP
+    - name: "Check if admin user has mail attribute in LDAP"
       ansible.builtin.shell: >
         echo '{{ ldap_admin_password.stdout }}' |
         docker compose exec -T openldap
@@ -179,12 +179,12 @@
         | grep -q "^mail:"
       args:
         chdir: "{{ ldap_service_path }}"
-      register: admin_mail_check
+      register: "admin_mail_check"
       changed_when: false
       failed_when: false
       no_log: true
 
-    - name: Set admin_has_mail fact
+    - name: "Set admin_has_mail fact"
       ansible.builtin.set_fact:
         admin_has_mail: "{{ admin_mail_check.rc == 0 }}"
       changed_when: false
@@ -192,13 +192,13 @@
     # Service playbooks include shared-tasks/authelia-acl.yml in separate runs,
     # where set_fact is gone. Persist the result so their ACL policy matches
     # the central one (2FA without an admin mail cannot be enrolled).
-    - name: Persist admin-mail state for service access policies
+    - name: "Persist admin-mail state for service access policies"
       ansible.builtin.copy:
         content: "{{ 'true' if admin_has_mail | bool else 'false' }}\n"
         dest: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/authelia-admin-has-mail"
-        mode: '0644'
+        mode: 0644
 
-    - name: Ensure no2fa LDAP group exists
+    - name: "Ensure no2fa LDAP group exists"
       # Members of this group skip the second factor from anywhere (see
       # the no2fa rules in authelia-access-control.j2 and
       # authelia-oidc-policy.j2). The group is created empty on purpose -
@@ -208,14 +208,14 @@
       changed_when: false
       failed_when: false
 
-    - name: Compute extra session cookie domains
+    - name: "Compute extra session cookie domains"
       ansible.builtin.set_fact:
         # Extra domains Authelia may set session cookies for (e.g. protected
         # service sites on foreign domains like wp.olmusic.de)
         authelia_extra_cookie_domains: "{{ (([ddns_host] if (ddns_host is defined and ddns_host) else []) + (authelia_cookie_domains | default([]))) | unique | map('trim') | select() | reject('eq', base_domain) | list }}"
       changed_when: false
 
-    - name: Render Authelia extra cookie lines
+    - name: "Render Authelia extra cookie lines"
       ansible.builtin.set_fact:
         # Continuation lines need 4 spaces (list item col) / 6 spaces (mapping key col):
         # the blockinfile literal block strips 10 common spaces, so the rendered
@@ -226,26 +226,26 @@
     - name: "{{ service_path }}/authelia-data/configuration.yml"
       ansible.builtin.blockinfile:
         path: "{{ service_path }}/authelia-data/configuration.yml"
-        mode: "0600"
-        owner: root
-        group: root
+        mode: 0600
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           session:
             secret: "{{ session_secret.stdout }}"
             name: {{ authelia_domain }}_session
-            same_site: lax
-            expiration: 16h
-            inactivity: 4h
-            remember_me: 1M
+            same_site: "lax"
+            expiration: "16h"
+            inactivity: "4h"
+            remember_me: "1M"
             cookies:
               - domain: "{{ base_domain }}"
                 authelia_url: https://{{ authelia_domain }}
               {{ authelia_extra_cookie }}
 
             redis:
-              host: symbios-base-authelia-redis
+              host: "symbios-base-authelia-redis"
               port: 6379
               password: "{{ redis_password.stdout }}"
 
@@ -254,38 +254,38 @@
           # DEBUG is deliberately not enabled because successful logins are
           # reported from the local database instead.
           log:
-            level: info
-            format: text
-            file_path: /config/logs/authelia.log
+            level: "info"
+            format: "text"
+            file_path: "/config/logs/authelia.log"
             keep_stdout: true
 
           storage:
             local:
-              path: /config/db.sqlite3
+              path: "/config/db.sqlite3"
             encryption_key: "{{encryption_key.stdout}}"
 
           authentication_backend:
             password_reset:
               disable: true
             ldap:
-              implementation: custom
-              address: ldap://symbios-base-ldap:389
+              implementation: "custom"
+              address: "ldap://symbios-base-ldap:389"
               base_dn: "{{ldap_basedn}}"
               additional_users_dn: "ou=users"
               additional_groups_dn: "ou=groups"
               user: "cn=head-of-ldap,{{ldap_basedn}}"
               password: "{{ ldap_admin_password.stdout }}"
               attributes:
-                username: uid
-                display_name: cn
-                mail: mail
+                username: "uid"
+                display_name: "cn"
+                mail: "mail"
               users_filter: "(&({username_attribute}={input})(objectClass=posixAccount))"
               groups_filter: "(&(objectClass=posixGroup)(memberUid={input}))"
 
           totp:
             disable: {{ not (twofa_enabled | default(false) | bool and admin_has_mail | default(false) | bool) }}
             issuer: {{ authelia_domain }}
-            algorithm: sha1
+            algorithm: "sha1"
             digits: 6
             period: 30
             skew: 1
@@ -294,23 +294,23 @@
 
         backup: true
       notify:
-      - Restart authelia
+      - "Restart authelia"
 
 
-    - name: Check if mail settings are given (needed by 2FA)
+    - name: "Check if mail settings are given (needed by 2FA)"
       ansible.builtin.stat:
         path: "{{ base_services_root }}/_defaults/mailclient"
-      register: authelia_mail
+      register: "authelia_mail"
 
-    - name: generate authelia notifier dummy to notifications.txt
-      when: not authelia_mail.stat.exists
+    - name: "generate authelia notifier dummy to notifications.txt"
+      when: "not authelia_mail.stat.exists"
       block:
        - name: "{{ service_path }}/authelia-data/configuration.yml notifications.txt dummy notifier"
          ansible.builtin.blockinfile:
            path: "{{ service_path }}/authelia-data/configuration.yml"
-           mode: "0600"
-           owner: root
-           group: root
+           mode: 0600
+           owner: "root"
+           group: "root"
            create: true
            marker: "# {mark} ANSIBLE MANAGED BLOCK NOTIFICATION"
            block: |
@@ -318,15 +318,15 @@
              notifier:
                disable_startup_check: true
                filesystem:
-                 filename: /config/notifications.txt
+                 filename: "/config/notifications.txt"
 
            backup: true
          notify:
-         - Restart authelia
+         - "Restart authelia"
 
 
-    - name: generate authelia notifier mail
-      when: authelia_mail.stat.exists
+    - name: "generate authelia notifier mail"
+      when: "authelia_mail.stat.exists"
       block:
 
        - name: "{{ service_path }}/authelia-data/configuration.yml mail notifier"
@@ -335,9 +335,9 @@
          no_log: true
          ansible.builtin.blockinfile:
            path: "{{ service_path }}/authelia-data/configuration.yml"
-           mode: "0600"
-           owner: root
-           group: root
+           mode: 0600
+           owner: "root"
+           group: "root"
            create: true
            marker: "# {mark} ANSIBLE MANAGED BLOCK NOTIFICATION"
            block: |
@@ -355,7 +355,7 @@
                  subject: "[{{ authelia_domain }}] Notification"
                  startup_check_address: {{ smtp_from }}
                  identifier: "authelia"
-                 timeout: 15s
+                 timeout: "15s"
 
            backup: true
          notify: "HANDLER {{ l_playbookname }} - Restart authelia"
@@ -364,9 +364,9 @@
     - name: "{{ service_path }}/authelia-data/configuration.yml default domain"
       ansible.builtin.blockinfile:
         path: "{{ service_path }}/authelia-data/configuration.yml"
-        mode: "0600"
-        owner: root
-        group: root
+        mode: 0600
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         block: "{{ lookup('template', git_root + '/base-services/authelia-access-control.j2') }}"
@@ -377,13 +377,13 @@
     - name: "{{ service_path }}/authelia-data/configuration.yml traefik deny rule"
       ansible.builtin.blockinfile:
         path: "{{ service_path }}/authelia-data/configuration.yml"
-        mode: "0600"
-        owner: root
-        group: root
+        mode: 0600
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK TRAEFIK ACCESS CONTROL"
         block: |2
               - domain: "{{ traefik_domain }}"
-                policy: deny
+                policy: "deny"
 
         insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         backup: true
@@ -392,19 +392,19 @@
     # The log lives on the encrypted data volume now; the old /var/log
     # directory is auth history on the rootfs and gets removed.
     - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy Authelia logs from the root filesystem"
-      ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
+      ansible.builtin.include_tasks: "../shared-tasks/remove-legacy-logs.yml"
       vars:
-        legacy_logs: authelia
+        legacy_logs: "authelia"
 
     # Authelia keeps the log file open; copytruncate avoids signalling the
     # container from a host logrotate job. The file lives on the encrypted
     # data volume, where CrowdSec reads it (base-services/crowdsec.yml).
-    - name: Logrotate config for the Authelia auth log
+    - name: "Logrotate config for the Authelia auth log"
       ansible.builtin.copy:
-        dest: /etc/logrotate.d/authelia-auth
-        owner: root
-        group: root
-        mode: "0644"
+        dest: "/etc/logrotate.d/authelia-auth"
+        owner: "root"
+        group: "root"
+        mode: 0644
         backup: true
         content: |
           {{ service_path }}/log/authelia.log {
@@ -421,8 +421,8 @@
         path: "{{ service_path }}/docker-compose.yml"
         create: true
         mode: 0440
-        owner: root
-        group: docker
+        owner: "root"
+        group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           name: ""
@@ -430,14 +430,14 @@
           services:
 
             authelia:
-              image: authelia/authelia:latest
-              container_name: symbios-base-authelia
-              restart: unless-stopped
+              image: "authelia/authelia:latest"
+              container_name: "symbios-base-authelia"
+              restart: "unless-stopped"
               init: true
               depends_on:
-                - redis
+                - "redis"
               networks:
-                - symbios_base_services
+                - "symbios_base_services"
               volumes:
                 - ./authelia-data:/config
                 - {{ service_path }}/log:/config/logs
@@ -445,15 +445,15 @@
                 - /etc/hosts:/etc/hosts:ro
 
             redis:
-              image: redis:latest
-              container_name: symbios-base-authelia-redis
-              restart: unless-stopped
+              image: "redis:latest"
+              container_name: "symbios-base-authelia-redis"
+              restart: "unless-stopped"
               command: redis-server --requirepass {{ redis_password.stdout }} --appendonly yes
               volumes:
                 - ./redis-data:/data
                 - /etc/localtime:/etc/localtime:ro
               networks:
-                - symbios_base_services
+                - "symbios_base_services"
 
           networks:
             symbios_base_services:
@@ -466,17 +466,17 @@
     #### OIDC (Open ID Connect)
  
     # Generate RSA key pair for OIDC signing
-    - name: generate RSA key pair for OIDC
+    - name: "generate RSA key pair for OIDC"
       ansible.builtin.command: >
         docker run --rm -v "{{ service_path }}/authelia-data:/config" authelia/authelia:latest authelia crypto pair rsa generate --directory /config --file.private-key oidc.key --file.public-key oidc.pub
       args:
         creates: "{{ service_path }}/authelia-data/oidc.key"
 
     # Read OIDC private key (raw, no indent - handled by Jinja2 filter)
-    - name: OIDC Key aus Datei lesen
+    - name: "OIDC Key aus Datei lesen"
       ansible.builtin.command: >
         cat {{ service_path }}/authelia-data/oidc.key
-      register: oidc_key
+      register: "oidc_key"
       changed_when: false
       no_log: true
 
@@ -484,7 +484,7 @@
     # so re-runs are idempotent. A regenerated hash would rewrite
     # configuration.yml on every reapply and restart Authelia, wiping all
     # in-memory login sessions.
-    - name: Ensure oidc_client_secret exists in env file
+    - name: "Ensure oidc_client_secret exists in env file"
       ansible.builtin.shell: |
         if ! grep -q '^oidc_client_secret=' "{{ service_path }}/env"
         then
@@ -497,13 +497,13 @@
       no_log: true
 
     # Read OIDC client secret (argon2 hash) from env file
-    - name: Get oidc_client_secret from file
+    - name: "Get oidc_client_secret from file"
       ansible.builtin.shell: "grep ^oidc_client_secret= {{ service_path }}/env | cut -d= -f2-"
-      register: oidc_client_secret
+      register: "oidc_client_secret"
       changed_when: false
       no_log: true
 
-    - name: write OIDC config in configuration.yml
+    - name: "write OIDC config in configuration.yml"
       # The block contains the OIDC private key; keep it out of -vvv/--diff.
       no_log: true
       ansible.builtin.blockinfile:
@@ -555,7 +555,7 @@
         backup: true
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
-    - name: write OIDC clients config in configuration.yml
+    - name: "write OIDC clients config in configuration.yml"
       # The block contains the dummy client secret; keep it out of -vvv/--diff.
       no_log: true
       ansible.builtin.blockinfile:
@@ -572,9 +572,9 @@
     - name: "Script for generating oidc client secrets"
       ansible.builtin.blockinfile:
         path: "{{ service_path }}/gen-oidc-client-secret.sh"
-        mode: "0500"
-        owner: root
-        group: root
+        mode: 0500
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -610,29 +610,29 @@
           # Extract digest hash from output
           grep "^Digest:" "$g_tmp/output" | cut -d" " -f2 >"$f_client_digest_file"
         backup: true
-        validate: /bin/bash -n %s
+        validate: "/bin/bash -n %s"
 
     - name: "gen-oidc-client-secret.sh shebang"
       ansible.builtin.lineinfile:
         path: "{{ service_path }}/gen-oidc-client-secret.sh"
-        insertbefore: BOF
+        insertbefore: "BOF"
         line: "#!/bin/bash"
 
 
-    - name: Ensure authelia is running
-      ansible.builtin.shell: docker compose up -d
+    - name: "Ensure authelia is running"
+      ansible.builtin.shell: "docker compose up -d"
       args:
         chdir: "{{ service_path }}"
       changed_when: false
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "authelia"
         state_playbook: "base-services/authelia.yml"
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.shell: docker compose restart
+      ansible.builtin.shell: "docker compose restart"
       args: { chdir: "{{ service_path }}" }
 

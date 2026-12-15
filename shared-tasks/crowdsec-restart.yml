@@ -8,16 +8,16 @@
 # the CrowdSec stack (it is an opt-in base service) the restart is skipped
 # silently: the registration files simply stay inert until the engine exists.
 
-- name: Check CrowdSec installation for restart
+- name: "Check CrowdSec installation for restart"
   ansible.builtin.stat:
     path: "{{ base_services_root }}/crowdsec/docker-compose.yml"
-  register: crowdsec_restart_compose
+  register: "crowdsec_restart_compose"
 
-- name: Restart CrowdSec engine
-  ansible.builtin.shell: docker compose up -d --force-recreate
+- name: "Restart CrowdSec engine"
+  ansible.builtin.shell: "docker compose up -d --force-recreate"
   args:
     chdir: "{{ base_services_root }}/crowdsec"
   changed_when: false
   when:
-    - not ansible_check_mode | bool
-    - crowdsec_restart_compose.stat.exists
+    - "not ansible_check_mode | bool"
+    - "crowdsec_restart_compose.stat.exists"

@@ -37,16 +37,16 @@
 
 ---
 - name: "{{ l_playbookname }} - Backups"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "backup.yml"
   tasks:
-    - name: Install Packages
+    - name: "Install Packages"
       ansible.builtin.apt:
         name:
-          - restic
-          - openssl
+          - "restic"
+          - "openssl"
         update_cache: false
         install_recommends: false
 
@@ -60,15 +60,15 @@
     # it. A root:root mode here would make /config untraversable for the
     # container, so every page redirects to /setup/ (inventory unreadable).
     # The restic password file itself stays root-only via its own 0600 mode.
-    - name: Ensure restic password file directory exists
+    - name: "Ensure restic password file directory exists"
       ansible.builtin.file:
         path: "{{ base_services_root | default('/symbios/base-services') }}/symbios-ui/config"
         owner: "10000"
         group: "10000"
-        state: directory
-        mode: '0770'
+        state: "directory"
+        mode: 0770
 
-    - name: Create restic password file if missing
+    - name: "Create restic password file if missing"
       ansible.builtin.shell: |
         PWFILE="{{ base_services_root | default('/symbios/base-services') }}/symbios-ui/config/.backup_restic_password"
         if [ ! -s "$PWFILE" ]; then
@@ -80,18 +80,18 @@
       args:
         creates: "{{ base_services_root | default('/symbios/base-services') }}/symbios-ui/config/.backup_restic_password"
 
-    - name: Remove legacy backups dir /usr/local/sbin/backup.d
+    - name: "Remove legacy backups dir /usr/local/sbin/backup.d"
       ansible.builtin.file:
-        path: /usr/local/sbin/backup.d
-        state: absent
+        path: "/usr/local/sbin/backup.d"
+        state: "absent"
 
     - name: Create backups dir {{ data_root }}/backup.d
       ansible.builtin.file:
         path: "{{ data_root }}/backup.d"
-        owner: root
-        group: root
-        state: directory
-        mode: '0700'
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0700
 
     # Local restic repository for the backup engine
     # (scripts/symbios-backup.sh) when no backup server is configured. The
@@ -99,10 +99,10 @@
     - name: Create local restic repository dir {{ data_root }}/backup/restic
       ansible.builtin.file:
         path: "{{ data_root }}/backup/restic"
-        owner: root
-        group: root
-        state: directory
-        mode: '0700'
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: 0700
 
     # Scheduling lives in base-services/maintenance.yml: one cron job runs
     # backup.sh first, then autoupdate.sh. backup_enabled is read at runtime
@@ -112,7 +112,7 @@
     # up automatically (runchecks.sh scans the git tree).
 
     - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "backup"
         state_playbook: "base-services/backup.yml"

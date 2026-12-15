@@ -2,9 +2,9 @@
 # Usable both as a regular task and (via include_tasks) from handlers.
 # No vars required.
 
-- name: Restart authelia
-  ansible.builtin.shell: docker compose restart
+- name: "Restart authelia"
+  ansible.builtin.shell: "docker compose restart"
   args:
-    chdir: /symbios/base-services/authelia
+    chdir: "/symbios/base-services/authelia"
   changed_when: false
   failed_when: false

@@ -23,24 +23,24 @@
 
 - name: "write Authelia bypass resources rule for {{ service_name }} (top of rules, first-match-wins)"
   ansible.builtin.blockinfile:
-    path: /symbios/base-services/authelia/authelia-data/configuration.yml
+    path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK {{ service_name }} BYPASS RESOURCES"
     # YAML double-quote escapes produce the real newlines; the regex list is
     # JSON-encoded so Authelia's YAML parser reads it back as plain strings.
     block: "    - domain: \"{{ service_domain }}\"\n      resources: {{ authelia_bypass_resources | to_json }}\n      policy: bypass\n"
     insertafter: "^  rules:"
     backup: true
-  when: (authelia_bypass_resources | default([]) | length > 0)
-  notify: Restart authelia
+  when: "(authelia_bypass_resources | default([]) | length > 0)"
+  notify: "Restart authelia"
 
 # The admin-mail check is a runtime fact inside authelia.yml, not an inventory
 # key. Without it a service playbook would silently fall back to one_factor
 # and downgrade every service whenever 2FA is enabled. authelia.yml persists
 # the result before services run (symbios-playbooks-for-vars.sh ordering).
-- name: Read the admin-mail state persisted by authelia.yml
+- name: "Read the admin-mail state persisted by authelia.yml"
   ansible.builtin.slurp:
     src: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/authelia-admin-has-mail"
-  register: authelia_admin_mail_state
+  register: "authelia_admin_mail_state"
   changed_when: false
   failed_when: false
 
@@ -51,15 +51,15 @@
 
 - name: "write Authelia access_control for {{ service_name }} group restriction"
   ansible.builtin.blockinfile:
-    path: /symbios/base-services/authelia/authelia-data/configuration.yml
+    path: "/symbios/base-services/authelia/authelia-data/configuration.yml"
     marker: "# {mark} ANSIBLE MANAGED BLOCK {{ service_name }} ACCESS CONTROL"
     block: |2
           - domain: "{{ service_domain }}"
             policy: {{ authelia_effective_policy }}
             subject: {{ authelia_subjects | to_json }}
           - domain: "{{ service_domain }}"
-            policy: deny
+            policy: "deny"
 
     insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
     backup: true
-  notify: Restart authelia
+  notify: "Restart authelia"

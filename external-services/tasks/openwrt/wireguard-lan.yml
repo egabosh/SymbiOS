@@ -38,7 +38,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - wireguard server for br-lan"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -51,8 +51,8 @@
     managed_ref: ""
     managed_resource_type: "wireguard_lan"
     openwrt_packages:
-      - luci-proto-wireguard
-      - kmod-wireguard
+      - "luci-proto-wireguard"
+      - "kmod-wireguard"
 
     # Access policy of the tunnel (WebUI params). Empty = keep the value
     # stored on the target in /etc/wg_lan/access.conf; the client playbooks
@@ -137,44 +137,44 @@
       - { key: "network.wg_lan_v6def.table", value: "200" }
   
   tasks:
-    - name: update apk db
-      ansible.builtin.raw: apk update
+    - name: "update apk db"
+      ansible.builtin.raw: "apk update"
       changed_when: false
 
-    - name: check installed packages
-      ansible.builtin.raw: apk info
-      register: installed_packages
+    - name: "check installed packages"
+      ansible.builtin.raw: "apk info"
+      register: "installed_packages"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "install packages if needed"
       ansible.builtin.raw: apk add {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
     # --- access policy of the tunnel ----------------------------------------
-    - name: Read the stored access policy
-      ansible.builtin.raw: cat /etc/wg_lan/access.conf 2>/dev/null || true
-      register: access_conf
+    - name: "Read the stored access policy"
+      ansible.builtin.raw: "cat /etc/wg_lan/access.conf 2>/dev/null || true"
+      register: "access_conf"
       changed_when: false
 
-    - name: Validate the given access policy
+    - name: "Validate the given access policy"
       ansible.builtin.assert:
         that:
-          - wg_lan_networks_input is match('^[0-9./, ]*$')
-          - wg_lan_internet_input | lower in ['', 'yes', 'no']
+          - "wg_lan_networks_input is match('^[0-9./, ]*$')"
+          - "wg_lan_internet_input | lower in ['', 'yes', 'no']"
         fail_msg: "allowed_networks takes IPv4 addresses/networks separated by commas; internet takes yes or no (empty keeps the stored value)."
         quiet: true
 
     # Fallback for the first run: by default the clients reach the LAN that
     # this router serves, which keeps an existing setup working unchanged.
-    - name: Read the LAN network of the router
+    - name: "Read the LAN network of the router"
       ansible.builtin.raw: |
         eval "$(ipcalc.sh "$(uci -q get network.lan.ipaddr)" "$(uci -q get network.lan.netmask)")"
         echo "$NETWORK/$PREFIX"
-      register: lan_network
+      register: "lan_network"
       changed_when: false
 
-    - name: Resolve the access policy
+    - name: "Resolve the access policy"
       ansible.builtin.set_fact:
         access_networks_resolved: >-
           {{ (wg_lan_networks_input | replace(' ', '') | trim)
@@ -185,15 +185,15 @@
              or ((access_conf.stdout | regex_findall('(?m)^internet=(.*)$') | first | default('')) | lower | trim)
              or 'no' }}
 
-    - name: Validate the resolved access policy
+    - name: "Validate the resolved access policy"
       ansible.builtin.assert:
         that:
-          - access_networks_resolved is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?(,[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?)*$')
-          - access_internet_resolved in ['yes', 'no']
+          - "access_networks_resolved is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?(,[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?)*$')"
+          - "access_internet_resolved in ['yes', 'no']"
         fail_msg: "The access policy is invalid: allowed_networks must be a comma separated list of IPv4 addresses/networks, internet must be yes or no."
         quiet: true
 
-    - name: Write the access policy
+    - name: "Write the access policy"
       ansible.builtin.raw: |
         f=/etc/wg_lan/access.conf
         mkdir -p /etc/wg_lan
@@ -212,13 +212,13 @@
           mv "$f.tmp" "$f"
           echo changed
         fi
-      register: access_policy_result
+      register: "access_policy_result"
       changed_when: "access_policy_result.stdout | trim == 'changed'"
 
     # The lan zone forwards within itself, but not to other zones. Every
     # allowed network gets its own rule so a narrowed list also works for
     # networks outside the lan zone.
-    - name: Grant the tunnel clients access to the allowed networks
+    - name: "Grant the tunnel clients access to the allowed networks"
       ansible.builtin.raw: |
         changed=0
         i=0
@@ -258,13 +258,13 @@
         else
           echo unchanged
         fi
-      register: access_rules_result
+      register: "access_rules_result"
       changed_when: "access_rules_result.stdout | trim == 'changed'"
 
     - name: "INCLUDE uci-validate.yml {{ l_playbookname }} - Validate UCI keys and values"
-      ansible.builtin.include_tasks: uci-validate.yml
+      ansible.builtin.include_tasks: "uci-validate.yml"
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         k={{ item.key | quote }}
         current=$(uci get "$k" 2>/dev/null || echo "NOT_SET")
@@ -295,16 +295,16 @@
           echo "unchanged"
         fi
       loop: "{{ uci_vars + (internet_uci_vars if access_internet_resolved == 'yes' else []) }}"
-      register: uci_set_result
+      register: "uci_set_result"
       # A changed_when sees no register of its own loop, so the loop is
       # neutral and the aggregate decides whether a reload is needed.
       changed_when: false
 
-    - name: Remember whether any uci value changed
+    - name: "Remember whether any uci value changed"
       ansible.builtin.set_fact:
         uci_changed: "{{ uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0 }}"
 
-    - name: Remove the internet access rules
+    - name: "Remove the internet access rules"
       ansible.builtin.raw: |
         changed=0
         for s in firewall.wg_lan_internet firewall.wg_lan_internet6 firewall.wg_lan_internet6_masq network.wg_lan_v6rule network.wg_lan_v6def
@@ -324,22 +324,22 @@
         else
           echo unchanged
         fi
-      register: internet_remove_result
+      register: "internet_remove_result"
       changed_when: "internet_remove_result.stdout | trim == 'changed'"
-      when: access_internet_resolved != 'yes'
+      when: "access_internet_resolved != 'yes'"
 
     # NAT66 SNAT source must follow the router's br-lan GUA (inside the
     # delegated /56). pppoe-wan has no global IPv6, so MASQ cannot pick a
     # source and we SNAT to the router's own LAN GUA instead.
-    - name: Deploy hotplug script for wg_lan IPv6 NAT66
+    - name: "Deploy hotplug script for wg_lan IPv6 NAT66"
       ansible.builtin.raw: |
         printf '%s' 'IyEvYmluL3NoCiMgS2VlcCB3Z19sYW4gSVB2NiBpbnRlcm5ldCByb3V0aW5nIGluIHN5bmMgd2l0aCB0aGUgcm91dGVyIFdBTiAvIExBTiBHVUEuCiMgbmV0aWZkIGRvZXMgbm90IHJlbGlhYmx5IHJlLWluc3RhbGwgdGhlIHJvdXRlNiBpbiB0YWJsZSAyMDAgYWZ0ZXIgYSBXQU4KIyB1cGRhdGUsIHNvIHdlIHJlLWFzc2VydCB0aGUgcG9saWN5IHJ1bGUgYW5kIHJvdXRlIGhlcmUuIFRoZSBVTEEgc291cmNlCiMgKGZkYWE6YTE5MjpiMTY4OmNkNDQ6Oi82NCkgaXMgcmV3cml0dGVuIHRvIHRoZSByb3V0ZXIgYnItbGFuIEdVQSAoTkFUNjYpCiMgYmVjYXVzZSBwcHBvZS13YW4gaGFzIG5vIGdsb2JhbCBJUHY2IG9mIGl0cyBvd24uCiMgTWFuYWdlZCBieSBTeW1iaU9TIChvcGVud3J0IHdpcmVndWFyZC1sYW4gdGFzaykuCgpbICIkSU5URVJGQUNFIiA9ICJ3YW4iIF0gfHwgWyAiJElOVEVSRkFDRSIgPSAid2FuNiIgXSB8fCBbICIkSU5URVJGQUNFIiA9ICJsYW4iIF0gfHwgZXhpdCAwCmNhc2UgIiRBQ1RJT04iIGluCiAgaWZ1cHxpZnVwZGF0ZXxpZmFkZCkgOzsKICAqKSBleGl0IDAgOzsKZXNhYwoKdWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3EgPi9kZXYvbnVsbCAyPiYxIHx8IGV4aXQgMAoKIyBUaGUgV0FOIEwzIGRldmljZSAobm9ybWFsbHkgcHBwb2Utd2FuKSBjYXJyaWVzIHRoZSBkZWxlZ2F0ZWQgLzU2IHJvdXRlLgpmX3dhbl9kZXY9JChpZnN0YXR1cyB3YW4gMj4vZGV2L251bGwgfCBqc29uZmlsdGVyIC1lICdAWyJsM19kZXZpY2UiXScgMj4vZGV2L251bGwpClsgLW4gIiRmX3dhbl9kZXYiIF0gfHwgZl93YW5fZGV2PXBwcG9lLXdhbgoKIyBVTEEgc291cmNlIG5lZWRzIGl0cyBvd24gcm91dGluZyB0YWJsZTogdGhlIG1haW4gZGVmYXVsdCByb3V0ZSBpcwojIHNvdXJjZS1yZXN0cmljdGVkIHRvIHRoZSBkZWxlZ2F0ZWQgLzU2IGFuZCBkb2VzIG5vdCBtYXRjaCB0aGUgVUxBLgppcCAtNiBydWxlIHNob3cgfCBncmVwIC1xICdmcm9tIGZkYWE6YTE5MjpiMTY4OmNkNDQ6Oi82NCBsb29rdXAgMjAwJyB8fCB7CiAgaXAgLTYgcnVsZSBhZGQgZnJvbSBmZGFhOmExOTI6YjE2ODpjZDQ0OjovNjQgbG9va3VwIDIwMCBwcmlvcml0eSAxMDAwMAogIGxvZ2dlciAtdCB3Zy1sYW4taXB2NiAicmVzdG9yZWQgcnVsZSB0YWJsZSAyMDAiCn0KaXAgLTYgcm91dGUgc2hvdyB0YWJsZSAyMDAgfCBncmVwIC1xICdeZGVmYXVsdCcgfHwgewogIGlwIC02IHJvdXRlIGFkZCA6Oi8wIGRldiAiJGZfd2FuX2RldiIgdGFibGUgMjAwIG1ldHJpYyAxMDI0CiAgbG9nZ2VyIC10IHdnLWxhbi1pcHY2ICJyZXN0b3JlZCByb3V0ZSB0YWJsZSAyMDAgdmlhICRmX3dhbl9kZXYiCn0KCiMgS2VlcCB0aGUgTkFUNjYgU05BVCBzb3VyY2Ugb24gdGhlIGN1cnJlbnQgYnItbGFuIEdVQS4KZl9yb3V0ZXJfaXAoKSB7CiAgaXAgLTYgYWRkciBzaG93IGRldiBici1sYW4gc2NvcGUgZ2xvYmFsIDI+L2Rldi9udWxsIHwgYXdrICcvaW5ldDYgLyB7cHJpbnQgJDJ9JyB8IGN1dCAtZC8gLWYxIHwgZ3JlcCAtRSAnXlsyM10nIHwgaGVhZCAtMQp9CmZfc3JjPSQoZl9yb3V0ZXJfaXApClsgLW4gIiRmX3NyYyIgXSB8fCBleGl0IDAKZl9jdXJyZW50PSQodWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3Euc25hdF9pcCkKaWYgWyAiJGZfc3JjIiAhPSAiJGZfY3VycmVudCIgXTsgdGhlbgogIHVjaSBzZXQgZmlyZXdhbGwud2dfbGFuX2ludGVybmV0Nl9tYXNxLnNuYXRfaXA9IiRmX3NyYyIKICB1Y2kgY29tbWl0IGZpcmV3YWxsCiAgZnc0IHJlbG9hZAogIGxvZ2dlciAtdCB3Zy1sYW4taXB2NiAic25hdF9pcD0kZl9zcmMiCmZpCg==' | base64 -d > /etc/hotplug.d/iface/31-wg-lan-ipv6
         chmod 755 /etc/hotplug.d/iface/31-wg-lan-ipv6
         echo changed
       changed_when: false
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
-    - name: Set initial wg_lan NAT66 SNAT source
+    - name: "Set initial wg_lan NAT66 SNAT source"
       ansible.builtin.raw: |
         uci -q get firewall.wg_lan_internet6_masq >/dev/null 2>&1 || exit 0
         f_src=$(ip -6 addr show dev br-lan scope global 2>/dev/null | awk '/inet6 / {print $2}' | cut -d/ -f1 | grep -E '^[23]' | head -1)
@@ -348,13 +348,13 @@
         [ "$f_src" = "$f_current" ] && { echo unchanged; exit 0; }
         uci set firewall.wg_lan_internet6_masq.snat_ip="$f_src"
         echo changed
-      register: wg_lan_snat_ip_result
+      register: "wg_lan_snat_ip_result"
       changed_when: "wg_lan_snat_ip_result.stdout | trim == 'changed'"
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -371,13 +371,13 @@
     # The UCI route6 is not always re-installed into table 200 by netifd
     # after a WAN update. Run the deployed hotplug once so the rule, route
     # and SNAT source are correct immediately after a playbook run too.
-    - name: Re-assert wg_lan IPv6 routing after the network reload
+    - name: "Re-assert wg_lan IPv6 routing after the network reload"
       ansible.builtin.raw: |
         [ -x /etc/hotplug.d/iface/31-wg-lan-ipv6 ] || exit 0
         INTERFACE=wan ACTION=ifupdate /etc/hotplug.d/iface/31-wg-lan-ipv6
       changed_when: false
-      when: access_internet_resolved == 'yes'
+      when: "access_internet_resolved == 'yes'"
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

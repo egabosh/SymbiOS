@@ -87,7 +87,7 @@
     - name: Deploy GUA monitor service
       ansible.builtin.copy:
         dest: /etc/systemd/system/symbios-dedyn-monitor.service
-        mode: "0644"
+        mode: 0644
         owner: root
         group: root
         content: |
@@ -233,7 +233,7 @@
               # stable token IID stays the inbound target (dedyn.yml).
               net.ipv6.conf.all.use_tempaddr = 2
               net.ipv6.conf.default.use_tempaddr = 2
-            mode: '0644'
+            mode: 0644
           register: sysctl_privacy
 
         - name: Apply IPv6 privacy sysctls

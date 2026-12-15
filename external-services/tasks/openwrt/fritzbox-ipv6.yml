@@ -13,7 +13,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - FRITZ!Box IPv6 - ULA off, allow fritzbox LAN, prefix hotplug"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -101,15 +101,15 @@
 
   tasks:
     - name: "INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
-      ansible.builtin.include_tasks: uci-set.yml
-    - name: Clear stale dynamic FRITZ!Box IPv6 values
+      ansible.builtin.include_tasks: "uci-set.yml"
+    - name: "Clear stale dynamic FRITZ!Box IPv6 values"
       ansible.builtin.raw: |
         uci -q delete firewall.fritzbox_ipv6.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.snat_ip
       changed_when: false
 
-    - name: Remove legacy port-44 alias section
+    - name: "Remove legacy port-44 alias section"
       ansible.builtin.raw: |
         if uci -q get firewall.fritzbox_dev_alias44 >/dev/null 2>&1
         then
@@ -118,10 +118,10 @@
         else
           echo unchanged
         fi
-      register: alias_cleanup_result
-      changed_when: alias_cleanup_result.stdout | trim == 'changed'
+      register: "alias_cleanup_result"
+      changed_when: "alias_cleanup_result.stdout | trim == 'changed'"
 
-    - name: Remove local DNS overrides for symbios-dev hostnames
+    - name: "Remove local DNS overrides for symbios-dev hostnames"
       ansible.builtin.raw: |
         changed=0
         # deSEC holds the apex AAAA and a wildcard CNAME, so local CNAMEs for
@@ -137,15 +137,15 @@
           changed=1
         done
         [ "$changed" -eq 1 ] && echo changed || echo unchanged
-      register: local_dns_result
-      changed_when: local_dns_result.stdout | trim == 'changed'
+      register: "local_dns_result"
+      changed_when: "local_dns_result.stdout | trim == 'changed'"
 
     # netifd can leave a /64 address on br-lan when ip6assign was raised from
     # 64 to 60 in place. odhcpd derives its PD pool from the shortest global
     # address mask, so a stale /64 makes every downstream IA_PD fail with
     # NoPrefixAvail. Keep a /60 anchor address for the assigned LAN prefix;
     # it survives network reloads because netifd does not manage it.
-    - name: Ensure LAN has a global address with the assigned mask
+    - name: "Ensure LAN has a global address with the assigned mask"
       ansible.builtin.raw: |
         assign=$(uci get network.lan.ip6assign 2>/dev/null)
         prefix=$(ifstatus lan 2>/dev/null | jsonfilter -e '@["ipv6-prefix-assignment"][0].address' 2>/dev/null)
@@ -182,10 +182,10 @@
           changed=1
         fi
         [ "$changed" -eq 1 ] && echo "repaired" || echo "unchanged"
-      register: lan_addr_result
+      register: "lan_addr_result"
       changed_when: "'repaired' in lan_addr_result.stdout"
 
-    - name: deploy hotplug script 30-fritz-prefix
+    - name: "deploy hotplug script 30-fritz-prefix"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/hotplug.d/iface/30-fritz-prefix
         #!/bin/sh
@@ -297,15 +297,15 @@
         chmod +x /etc/hotplug.d/iface/30-fritz-prefix
       changed_when: false
 
-    - name: sync firewall dest_ip to LAN pool immediately
-      ansible.builtin.raw: INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix
+    - name: "sync firewall dest_ip to LAN pool immediately"
+      ansible.builtin.raw: "INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix"
       changed_when: false
 
-    - name: ensure bypass rules precede doh/tor blocks
+    - name: "ensure bypass rules precede doh/tor blocks"
       ansible.builtin.raw: |
         f=/etc/config/firewall
-        blk=$(grep -n "^config rule 'doh_ipv4_rule'" "$f" | head -1 | cut -d: -f1)
-        tcp=$(grep -n "^config rule 'fritz_lan_bypass_tcp'" "$f" | head -1 | cut -d: -f1)
+        blk=$(grep -n "^config rule 'doh_ipv4_rule'" "$f" | head -1 | cut -d: "-f1)"
+        tcp=$(grep -n "^config rule 'fritz_lan_bypass_tcp'" "$f" | head -1 | cut -d: "-f1)"
         if [ -n "$blk" ] && [ -n "$tcp" ] && [ "$tcp" -lt "$blk" ] 2>/dev/null; then
           echo "unchanged"
         else
@@ -314,25 +314,25 @@
           uci reorder firewall.fritz_lan_bypass_udp=$((doh_pos+1))
           echo "reorder"
         fi
-      register: reorder_result
+      register: "reorder_result"
       changed_when: "'reorder' in reorder_result.stdout"
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit and reload
+        - name: "commit and reload"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/firewall reload"
             - "/etc/init.d/network reload"
             - "/etc/init.d/odhcpd restart"
-          when: uci_changed or reorder_result.changed or lan_addr_result.changed or local_dns_result.changed or alias_cleanup_result.changed
+          when: "uci_changed or reorder_result.changed or lan_addr_result.changed or local_dns_result.changed or alias_cleanup_result.changed"
 
-    - name: restart dnsmasq after local DNS cleanup
-      ansible.builtin.raw: /etc/init.d/dnsmasq restart
-      when: local_dns_result.changed
+    - name: "restart dnsmasq after local DNS cleanup"
+      ansible.builtin.raw: "/etc/init.d/dnsmasq restart"
+      when: "local_dns_result.changed"
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-      ansible.builtin.include_tasks: ../../_managed-state.yml
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

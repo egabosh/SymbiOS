@@ -93,21 +93,21 @@
 
 ---
 - name: "{{ l_playbookname }} - Deploy SFTP share"
-  hosts: all
+  hosts: "all"
   gather_facts: false
   vars:
     l_playbookname: "sftp-share.yml"
-    service_name: sftp-share
+    service_name: "sftp-share"
     service_domain: "{{ service_name }}.{{ base_domain }}"
     # Shared media root exported read-write to every media group member.
     # Inside the container it is always /sftp-share (the chroot root);
     # the writable landing point is the inbox below it.
     sftp_share_datadir: "{{ media_root | default('/symbios/media') }}"
     # Group and gid that owns the share directory inside the container
-    sftp_share_group: media
+    sftp_share_group: "media"
     sftp_share_gid: "{{ media_gid | default(31000) }}"
     # LDAP group that defines which users may access the share
-    sftp_share_ldap_group: media
+    sftp_share_ldap_group: "media"
     # Manual extra mounts (container-only, no host binds): list of
     # {src, dest, mode}. Used for paths outside the media tree, e.g. web
     # staging dirs. WordPress instance mounts are added automatically
@@ -125,82 +125,82 @@
     # The bind password is authoritative in the central store. On hosts that
     # still have the legacy plaintext value, seed it once (the stat guard keeps
     # a rotation from being overwritten on the next run).
-    - name: Check whether the SFTP bind password is already stored
+    - name: "Check whether the SFTP bind password is already stored"
       ansible.builtin.stat:
         path: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/secrets/sftp-share/ldap_bindpw.age"
-      register: sftp_bindpw_stored
+      register: "sftp_bindpw_stored"
 
-    - name: Seed the SFTP LDAP bind password into the central secret store
+    - name: "Seed the SFTP LDAP bind password into the central secret store"
       ansible.builtin.shell:
         cmd: '"{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null && grep "^LDAP_READUSER_PASSWORD=" "{{ base_services_root }}/ldap/env.openldap" | cut -d= -f2- | "{{ git_root }}/scripts/symbios-secret.sh" put sftp-share/ldap_bindpw'
-      when: not sftp_bindpw_stored.stat.exists
+      when: "not sftp_bindpw_stored.stat.exists"
       changed_when: true
       no_log: true
 
-    - name: Read the SFTP LDAP bind password into a transient file
+    - name: "Read the SFTP LDAP bind password into a transient file"
       ansible.builtin.command:
         argv:
           - "{{ git_root }}/scripts/symbios-secret.sh"
-          - get
-          - sftp-share/ldap_bindpw
-      register: sftp_bindpw_get
+          - "get"
+          - "sftp-share/ldap_bindpw"
+      register: "sftp_bindpw_get"
       changed_when: false
       no_log: true
 
-    - name: Load the SFTP LDAP bind password and remove the transient file
+    - name: "Load the SFTP LDAP bind password and remove the transient file"
       block:
-        - name: Load the transient bind password
+        - name: "Load the transient bind password"
           ansible.builtin.slurp:
             src: "{{ sftp_bindpw_get.stdout | trim }}"
-          register: sftp_bindpw_bundle
+          register: "sftp_bindpw_bundle"
           changed_when: false
           no_log: true
 
-        - name: Set the resolved bind password fact
+        - name: "Set the resolved bind password fact"
           ansible.builtin.set_fact:
             sftp_ldap_readpw_value: "{{ sftp_bindpw_bundle.content | b64decode | trim }}"
           no_log: true
       always:
-        - name: Remove the transient bind password file
+        - name: "Remove the transient bind password file"
           ansible.builtin.command:
             argv:
               - "{{ git_root }}/scripts/symbios-secret.sh"
-              - cleanup
+              - "cleanup"
               - "{{ sftp_bindpw_get.stdout | trim }}"
           changed_when: false
 
   tasks:
 
-  - name: Read WordPress instance list for SFTP auto-exposure
+  - name: "Read WordPress instance list for SFTP auto-exposure"
     ansible.builtin.slurp:
       src: "{{ wp_instances_file }}"
-    register: sftp_wp_instances_slurp
+    register: "sftp_wp_instances_slurp"
     failed_when: false
 
-  - name: Set WordPress SFTP mounts from instances with sftp:true
+  - name: "Set WordPress SFTP mounts from instances with sftp:true"
     ansible.builtin.set_fact:
         wordpress_sftp_mounts: "{{ (sftp_wp_instances_slurp.content | default('') | b64decode | from_yaml | default([])) | selectattr('sftp', 'defined') | selectattr('sftp') | list }}"
-    when: sftp_wp_instances_slurp.content | default('') | length > 0
+    when: "sftp_wp_instances_slurp.content | default('') | length > 0"
 
-  - name: Read static web instance list for SFTP auto-exposure
+  - name: "Read static web instance list for SFTP auto-exposure"
     ansible.builtin.slurp:
       src: "{{ static_web_instances_file }}"
-    register: sftp_static_web_instances_slurp
+    register: "sftp_static_web_instances_slurp"
     failed_when: false
 
-  - name: Set static web SFTP mounts from the static web instances
+  - name: "Set static web SFTP mounts from the static web instances"
     ansible.builtin.set_fact:
         static_web_sftp_mounts: "{{ (sftp_static_web_instances_slurp.content | default('') | b64decode | from_yaml | default([])) }}"
-    when: sftp_static_web_instances_slurp.content | default('') | length > 0
+    when: "sftp_static_web_instances_slurp.content | default('') | length > 0"
 
   - name: "INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group {{ sftp_share_ldap_group }} for SFTP access control"
-    ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
+    ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
     vars:
-      service_name: sftp-share
+      service_name: "sftp-share"
       ldap_group_name: "{{ sftp_share_ldap_group }}"
       ldap_group_gid: "{{ sftp_share_gid }}"
 
-  - name: Deploy LDAP group-change hook (ensure chroot home dirs for new members)
+  - name: "Deploy LDAP group-change hook (ensure chroot home dirs for new members)"
     ansible.builtin.copy:
       dest: "{{ data_root }}/ldap-groups.d/sftp-share-homes.hook"
       content: |
@@ -216,65 +216,65 @@
         [[ "${1:-}" == "member-added" ]] || exit 0
         [[ "${2:-}" == "media" || "${2:-}" == shared-* ]] || exit 0
         exec "{{ git_root }}/scripts/symbios-sftp-share-homes.sh" "${3:-}"
-      mode: '0755'
-      owner: root
-      group: root
+      mode: 0755
+      owner: "root"
+      group: "root"
 
   - name: "INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow all access to tcp port 28"
-    ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+    ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
     vars:
       ufw_port: '28'
 
-  - name: Create /symbios/services/sftp-share dir
+  - name: "Create /symbios/services/sftp-share dir"
     ansible.builtin.file:
-      path: /symbios/services/sftp-share
-      owner: root
-      group: docker
-      state: directory
-      mode: '0550'
+      path: "/symbios/services/sftp-share"
+      owner: "root"
+      group: "docker"
+      state: "directory"
+      mode: 0550
 
-  - name: Ensure the share directory exists (owned by media.yml, never managed here)
+  - name: "Ensure the share directory exists (owned by media.yml, never managed here)"
     ansible.builtin.file:
       path: "{{ sftp_share_datadir }}"
-      state: directory
+      state: "directory"
 
   # The auth log lives on the encrypted data volume like every other relevant
   # log. The container writes to the bind mount and mirrors the lines to
   # stdout, which keeps the WebUI log view and sftp-auth check working;
   # CrowdSec parses the same file (registered below).
-  - name: Create SFTP auth log directory on the data volume
+  - name: "Create SFTP auth log directory on the data volume"
     ansible.builtin.file:
-      path: /symbios/services/sftp-share/log
-      owner: root
-      group: root
-      mode: '0755'
-      state: directory
+      path: "/symbios/services/sftp-share/log"
+      owner: "root"
+      group: "root"
+      mode: 0755
+      state: "directory"
 
-  - name: Create SFTP auth log file
+  - name: "Create SFTP auth log file"
     ansible.builtin.file:
-      path: /symbios/services/sftp-share/log/auth.log
-      owner: root
-      group: root
-      mode: '0640'
-      state: touch
-      modification_time: preserve
-      access_time: preserve
+      path: "/symbios/services/sftp-share/log/auth.log"
+      owner: "root"
+      group: "root"
+      mode: 0640
+      state: "touch"
+      modification_time: "preserve"
+      access_time: "preserve"
 
   # The log moved to the encrypted data volume (mount above); the old
   # /var/log/sftp-share dir and the rsyslog-written sftpaccess.log are dead.
   - name: "INCLUDE remove-legacy-logs.yml {{ l_playbookname }} - Remove legacy SFTP logs from the root filesystem"
-    ansible.builtin.include_tasks: ../shared-tasks/remove-legacy-logs.yml
+    ansible.builtin.include_tasks: "../shared-tasks/remove-legacy-logs.yml"
     vars:
       legacy_logs:
-        - sftpaccess.log*
-        - sftp-share
+        - "sftpaccess.log*"
+        - "sftp-share"
 
-  - name: Logrotate config for the SFTP auth log
+  - name: "Logrotate config for the SFTP auth log"
     ansible.builtin.copy:
-      dest: /etc/logrotate.d/sftp-share-auth
-      owner: root
-      group: root
-      mode: "0644"
+      dest: "/etc/logrotate.d/sftp-share-auth"
+      owner: "root"
+      group: "root"
+      mode: 0644
       backup: true
       content: |
         /symbios/services/sftp-share/log/auth.log {
@@ -296,21 +296,21 @@
   # there. The registration stays inert until the CrowdSec stack exists, so
   # this playbook can run before base-services/crowdsec.yml.
   - name: "INCLUDE crowdsec-source.yml {{ l_playbookname }} - Register SFTP log source with CrowdSec"
-    ansible.builtin.include_tasks: ../shared-tasks/crowdsec-source.yml
+    ansible.builtin.include_tasks: "../shared-tasks/crowdsec-source.yml"
     vars:
-      crowdsec_source_name: sftp
+      crowdsec_source_name: "sftp"
       crowdsec_sources:
         # The crowdsecurity/sshd collection parses these lines under the
         # "syslog" label; one source covers both credential attacks and
         # scanner noise on port 28.
         - filenames:
-            - /logs/sftp/auth.log
+            - "/logs/sftp/auth.log"
           labels:
-            type: syslog
+            type: "syslog"
       crowdsec_mounts:
-        - source: /symbios/services/sftp-share/log
-          target: /logs/sftp
-          type: bind
+        - source: "/symbios/services/sftp-share/log"
+          target: "/logs/sftp"
+          type: "bind"
           read_only: true
           bind:
             create_host_path: false
@@ -319,29 +319,29 @@
   # OpenSSH would otherwise generate a fresh key at build time, so clients'
   # known_hosts entries would break on every rebuild. The container serves
   # exactly this mounted key and nothing else (sftp-share.conf).
-  - name: Gen persistent sshd ed25519 host key
-    ansible.builtin.shell: ssh-keygen -q -N "" -t ed25519 -f ssh_host_ed25519_key
+  - name: "Gen persistent sshd ed25519 host key"
+    ansible.builtin.shell: 'ssh-keygen -q -N "" -t ed25519 -f ssh_host_ed25519_key'
     args:
-      chdir: /symbios/services/sftp-share
-      creates: /symbios/services/sftp-share/ssh_host_ed25519_key
+      chdir: "/symbios/services/sftp-share"
+      creates: "/symbios/services/sftp-share/ssh_host_ed25519_key"
 
-  - name: /symbios/services/sftp-share/docker-compose.yml
+  - name: "/symbios/services/sftp-share/docker-compose.yml"
     ansible.builtin.template:
-      src: sftp-share/templates/docker-compose.yml.j2
-      dest: /symbios/services/sftp-share/docker-compose.yml
-      mode: "0440"
-      owner: root
-      group: root
+      src: "sftp-share/templates/docker-compose.yml.j2"
+      dest: "/symbios/services/sftp-share/docker-compose.yml"
+      mode: 0440
+      owner: "root"
+      group: "root"
       backup: true
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
-  - name: /symbios/services/sftp-share/Dockerfile
+  - name: "/symbios/services/sftp-share/Dockerfile"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/Dockerfile
-      mode: "0440"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/Dockerfile"
+      mode: 0440
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
@@ -368,16 +368,16 @@
         ENTRYPOINT ["/docker-entrypoint.sh"]
       backup: true
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
   # nslcd.conf stays plaintext because nslcd cannot read the age identity.
   # It is a root-only derived artifact of the store value resolved above.
-  - name: /symbios/services/sftp-share/nslcd.conf (LDAP user/group resolution)
+  - name: "/symbios/services/sftp-share/nslcd.conf (LDAP user/group resolution)"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/nslcd.conf
-      mode: "0600"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/nslcd.conf"
+      mode: 0600
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
@@ -397,30 +397,30 @@
       backup: true
     no_log: true
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
-  - name: /symbios/services/sftp-share/nsswitch.conf (files + LDAP)
+  - name: "/symbios/services/sftp-share/nsswitch.conf (files + LDAP)"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/nsswitch.conf
-      mode: "0444"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/nsswitch.conf"
+      mode: 0444
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
-        passwd: files ldap
-        group: files ldap
-        shadow: files ldap
+        passwd: "files ldap"
+        group: "files ldap"
+        shadow: "files ldap"
       backup: true
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
-  - name: /symbios/services/sftp-share/sftp-ldap-keys (pubkeys from LDAP for sshd)
+  - name: "/symbios/services/sftp-share/sftp-ldap-keys (pubkeys from LDAP for sshd)"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/sftp-ldap-keys
-      mode: "0555"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/sftp-ldap-keys"
+      mode: 0555
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
@@ -436,33 +436,33 @@
         ldapsearch -x -LLL -o ldif-wrap=no -H ldap://symbios-base-ldap \
           -D "${f_binddn}" -W \
           -b "ou=users,${f_base}" "(uid=${f_uid})" sshPublicKey 2>/dev/null \
-          <<< "${f_bindpw}" | sed -n 's/^sshPublicKey: //p'
+          <<< "${f_bindpw}" | sed -n 's/^sshPublicKey: "//p'"
       backup: true
-      validate: /bin/bash -n %s
+      validate: "/bin/bash -n %s"
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
-  - name: /symbios/services/sftp-share/sftp-ldap-keys shebang
+  - name: "/symbios/services/sftp-share/sftp-ldap-keys shebang"
     ansible.builtin.lineinfile:
-      path: /symbios/services/sftp-share/sftp-ldap-keys
-      insertbefore: BOF
+      path: "/symbios/services/sftp-share/sftp-ldap-keys"
+      insertbefore: "BOF"
       line: "#!/bin/bash"
 
-  - name: Create additional Config sftp-share-user.conf
+  - name: "Create additional Config sftp-share-user.conf"
     ansible.builtin.copy:
       content: ""
-      dest: /symbios/services/sftp-share/sftp-share-user.conf
+      dest: "/symbios/services/sftp-share/sftp-share-user.conf"
       force: false
-      group: root
-      owner: root
+      group: "root"
+      owner: "root"
       mode: 0600
 
-  - name: /symbios/services/sftp-share/docker-entrypoint.sh
+  - name: "/symbios/services/sftp-share/docker-entrypoint.sh"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/docker-entrypoint.sh
-      mode: "0555"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/docker-entrypoint.sh"
+      mode: 0555
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
@@ -488,7 +488,7 @@
         done
 
         # Landing dirs for every SFTP-eligible user (media + shared-* groups)
-        for g_user in $(getent passwd 2>/dev/null | cut -d: -f1)
+        for g_user in $(getent passwd 2>/dev/null | cut -d: "-f1)"
         do
           if ! id -nG "${g_user}" 2>/dev/null | tr ' ' '\n' | grep -qxE 'media|shared-.*'
           then
@@ -537,33 +537,33 @@
         tail -F -n 0 /var/log/sftp-share/auth.log &
         exec /usr/sbin/sshd -D -f /etc/sftp-share.conf -e 2> >(f_prefix_auth)
       backup: true
-      validate: /bin/bash -n %s
+      validate: "/bin/bash -n %s"
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
-  - name: /symbios/services/sftp-share/docker-entrypoint.sh shebang
+  - name: "/symbios/services/sftp-share/docker-entrypoint.sh shebang"
     ansible.builtin.lineinfile:
-      path: /symbios/services/sftp-share/docker-entrypoint.sh
-      insertbefore: BOF
+      path: "/symbios/services/sftp-share/docker-entrypoint.sh"
+      insertbefore: "BOF"
       line: "#!/bin/bash"
 
   # The host sshd validates this config, so select only KEX algorithms the
   # host actually offers. Classic curve25519 stays as fallback for old clients.
-  - name: Query supported SSH key exchange algorithms
-    ansible.builtin.command: ssh -Q kex
-    register: sftp_ssh_kex_support
+  - name: "Query supported SSH key exchange algorithms"
+    ansible.builtin.command: "ssh -Q kex"
+    register: "sftp_ssh_kex_support"
     changed_when: false
 
-  - name: Select hybrid SSH key exchange algorithms
+  - name: "Select hybrid SSH key exchange algorithms"
     ansible.builtin.set_fact:
       sftp_hybrid_kex: "{{ ['mlkem768x25519-sha256', 'sntrup761x25519-sha512@openssh.com'] | select('in', sftp_ssh_kex_support.stdout_lines) | list }}"
 
-  - name: /symbios/services/sftp-share/sftp-share.conf
+  - name: "/symbios/services/sftp-share/sftp-share.conf"
     ansible.builtin.blockinfile:
-      path: /symbios/services/sftp-share/sftp-share.conf
-      mode: "0500"
-      owner: root
-      group: root
+      path: "/symbios/services/sftp-share/sftp-share.conf"
+      mode: 0500
+      owner: "root"
+      group: "root"
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
@@ -623,38 +623,38 @@
         Match Group media
           ForceCommand internal-sftp -d /inbox -f AUTH -l INFO -u 0007
       backup: true
-      validate: /usr/sbin/sshd -T -f %s
+      validate: "/usr/sbin/sshd -T -f %s"
     notify:
-    - Restart sftp-share
+    - "Restart sftp-share"
 
   - name: "INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
-    ansible.builtin.include_tasks: ../shared-tasks/runcheck-docker.yml
+    ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
     vars:
-      service_name: sftp-share
+      service_name: "sftp-share"
 
   
-  - name: Ensure sftp-share is running
-    ansible.builtin.shell: docker compose up -d
+  - name: "Ensure sftp-share is running"
+    ansible.builtin.shell: "docker compose up -d"
     args:
-      chdir: /symbios/services/sftp-share
+      chdir: "/symbios/services/sftp-share"
     changed_when: false
 
-  - name: Ensure chroot home dirs for current media members
+  - name: "Ensure chroot home dirs for current media members"
     ansible.builtin.shell: "{{ git_root }}/scripts/symbios-sftp-share-homes.sh"
-    register: f_sftp_homes
+    register: "f_sftp_homes"
     changed_when: "'ensured' in f_sftp_homes.stdout"
     failed_when: false
 
   # Each registered Linux Mint system gets its own LDAP user, group and private
   # SFTP home, so its restic repository cannot be read or deleted by another
   # client. The helper is idempotent and prints one status line per system.
-  - name: Provision SFTP backup users for registered Linux Mint systems
+  - name: "Provision SFTP backup users for registered Linux Mint systems"
     ansible.builtin.command: "{{ git_root }}/scripts/symbios-sftp-backup-users.sh"
-    register: f_sftp_backup_users
+    register: "f_sftp_backup_users"
     changed_when: "'created' in f_sftp_backup_users.stdout"
 
   - name: "INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-    ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+    ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
@@ -665,11 +665,11 @@
         docker compose up -d
       fi
     args:
-      chdir: /symbios/services/sftp-share
+      chdir: "/symbios/services/sftp-share"
 
   # Notified by shared-tasks/crowdsec-source.yml when an acquisition or
   # mount block actually changed (the engine reads acquis.yaml at start
   # only). Skipped silently on hosts without the CrowdSec stack.
   - name: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
-    ansible.builtin.include_tasks: ../shared-tasks/crowdsec-restart.yml
+    ansible.builtin.include_tasks: "../shared-tasks/crowdsec-restart.yml"
 

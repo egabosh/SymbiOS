@@ -51,7 +51,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - dns-config ipv6"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -77,24 +77,24 @@
       - { key: "dhcp.host_{{ host_norm | replace('.', '_') }}.name", value: "{{ host_norm }}" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - state in ['present', 'absent']
-          - host is defined and (host | string | length > 0)
-          - state == 'absent' or (ip6 is defined and (ip6 | string | length > 0))
+          - "state in ['present', 'absent']"
+          - "host is defined and (host | string | length > 0)"
+          - "state == 'absent' or (ip6 is defined and (ip6 | string | length > 0))"
           # The names are embedded in shell commands on the target.
-          - host is match('^[A-Za-z0-9._-]+$')
-          - state == 'absent' or ip6 is match('^[0-9a-fA-F:.]+$')
+          - "host is match('^[A-Za-z0-9._-]+$')"
+          - "state == 'absent' or ip6 is match('^[0-9a-fA-F:.]+$')"
         fail_msg: "state must be present or absent; host is required, ip6 only for state=present."
         quiet: true
 
   tasks:
     # --- absent: remove the AAAA record -------------------------------------
     - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the DNS AAAA record"
-      when: state == 'absent'
+      when: "state == 'absent'"
       block:
-        - name: Delete the IPv6 address of the host section
+        - name: "Delete the IPv6 address of the host section"
           ansible.builtin.raw: |
             # The section name derives from the original name, but a legacy
             # record may store a different spelling in .name (underscores are
@@ -129,39 +129,39 @@
             else
               echo unchanged
             fi
-          register: delete_section_result
+          register: "delete_section_result"
           changed_when: "delete_section_result.stdout | trim == 'changed'"
 
         - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the dnsmasq AAAA override"
-          ansible.builtin.include_tasks: dns-aaaa-override.yml
+          ansible.builtin.include_tasks: "dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "{{ host_norm }}"
             dns_aaaa_override_ip6: "{{ ip6 | default('') }}"
-            dns_aaaa_override_state: absent
+            dns_aaaa_override_state: "absent"
 
-        - name: Commit the override removal
-          ansible.builtin.raw: uci commit dhcp
-          when: dns_aaaa_override_changed | bool
+        - name: "Commit the override removal"
+          ansible.builtin.raw: "uci commit dhcp"
+          when: "dns_aaaa_override_changed | bool"
 
-        - name: Reload DNS
-          ansible.builtin.raw: /etc/init.d/dnsmasq reload
-          when: delete_section_result is changed or (dns_aaaa_override_changed | bool)
+        - name: "Reload DNS"
+          ansible.builtin.raw: "/etc/init.d/dnsmasq reload"
+          when: "delete_section_result is changed or (dns_aaaa_override_changed | bool)"
 
         # A removal must not leave a stale entry in managed.json. The id was
         # recorded under the original spelling, while create rewrites
         # underscores to dashes in the stored name - drop every spelling the
         # row may carry (the list is deduplicated).
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids: "{{ ['openwrt_dns_aaaa.yml/' ~ host_norm, 'openwrt_dns_aaaa.yml/' ~ (host_norm | replace('_', '-')), 'openwrt_dns_aaaa.yml/' ~ (host_norm | replace('-', '_'))] | unique }}"
 
     # --- present: create or update the record -------------------------------
     - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the DNS AAAA record"
-      when: state != 'absent'
+      when: "state != 'absent'"
       block:
-        - name: Set the uci values if needed
+        - name: "Set the uci values if needed"
           ansible.builtin.raw: |
             desired=$(echo "{{ item.value }}" | sed 's/_/-/g')
             key=$(echo "{{ item.key }}" | sed 's/-/_/g' )
@@ -177,32 +177,32 @@
               echo "unchanged"
             fi
           loop: "{{ uci_vars }}"
-          register: uci_set_result
+          register: "uci_set_result"
           # A changed_when sees no register of its own loop, so the loop is
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
         - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the dnsmasq AAAA override is present"
-          ansible.builtin.include_tasks: dns-aaaa-override.yml
+          ansible.builtin.include_tasks: "dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "{{ host_norm }}"
             dns_aaaa_override_ip6: "{{ ip6 }}"
-            dns_aaaa_override_state: present
+            dns_aaaa_override_state: "present"
 
-        - name: Remember whether any uci value changed
+        - name: "Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: >-
               {{ (uci_set_result.results | map(attribute='stdout') | map('trim')
                   | select('equalto', 'changed') | list | length > 0)
                  or (dns_aaaa_override_changed | bool) }}
 
-        - name: Apply the changes
+        - name: "Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/dnsmasq reload"
-          when: uci_changed | default(false) | bool
+          when: "uci_changed | default(false) | bool"
 
         # Record this playbook's resources in /etc/symbios/managed.json.
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: ../../_managed-state.yml
+          ansible.builtin.include_tasks: "../../_managed-state.yml"

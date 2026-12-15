@@ -1,17 +1,17 @@
 ---
 - name: "{{ l_playbookname }} - ddns ipv6 desec.io"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
     l_playbookname: "ddns-ipv6.yml"
     openwrt_packages:
-      - ddns-scripts
-      - luci-app-ddns
+      - "ddns-scripts"
+      - "luci-app-ddns"
 
     uci_delete_vars:
-      - ddns.myddns_ipv4
-      - ddns.myddns_ipv6 
+      - "ddns.myddns_ipv4"
+      - "ddns.myddns_ipv6"
 
     uci_vars:
       - { key: "ddns.dedyn_ipv6_openwrt", value: "service" }
@@ -30,21 +30,21 @@
 
   tasks:
 
-    - name: update opkg db
-      ansible.builtin.raw: opkg update
-      changed_when: false
-  
-    - name: check installed packages
-      ansible.builtin.raw: opkg list-installed
-      register: installed_packages
+    - name: "update opkg db"
+      ansible.builtin.raw: "opkg update"
       changed_when: false
 
-    - name: install packages if needed
+    - name: "check installed packages"
+      ansible.builtin.raw: "opkg list-installed"
+      register: "installed_packages"
+      changed_when: false
+
+    - name: "install packages if needed"
       ansible.builtin.raw: opkg install {{ item }}
       loop: "{{ openwrt_packages }}"
-      when: item not in installed_packages.stdout
+      when: "item not in installed_packages.stdout"
 
-    - name: detele config defaults
+    - name: "detele config defaults"
       ansible.builtin.raw: |
         # detele default config indices
         while uci show | grep -q "^{{ item }}="
@@ -54,10 +54,10 @@
           uci delete {{ item }}
         done
       loop: "{{ uci_delete_vars }}"
-      register: uci_delete_result
+      register: "uci_delete_result"
       changed_when: "'changed' in uci_delete_result.stdout"
 
-    - name: set uci values if needed
+    - name: "set uci values if needed"
       ansible.builtin.raw: |
         current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
         desired="{{ item.value }}"
@@ -69,15 +69,15 @@
           echo "unchanged"
         fi
       loop: "{{ uci_vars }}"
-      register: uci_set_result
+      register: "uci_set_result"
       changed_when: "not 'unchanged' in uci_set_result.stdout"
 
-    - name: apply changes
+    - name: "apply changes"
       block:
-        - name: commit enable and restart
+        - name: "commit enable and restart"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
             - "/etc/init.d/ddns restart"
-          when: uci_set_result.changed
+          when: "uci_set_result.changed"
 

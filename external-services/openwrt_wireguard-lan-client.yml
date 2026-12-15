@@ -102,7 +102,7 @@
 #
 ---
 - name: "{{ l_playbookname }} - wireguard client for br-lan"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -143,18 +143,18 @@
       - { key: "dhcp.host_{{ client_name }}.name", value: "wglan-{{ client_name | replace('_', '-') }}.lan" }
 
   pre_tasks:
-    - name: Check required parameters
+    - name: "Check required parameters"
       ansible.builtin.assert:
         that:
-          - client_name is defined
-          - client_name is match('^[A-Za-z0-9_]+$')
-          - state in ['present', 'absent']
+          - "client_name is defined"
+          - "client_name is match('^[A-Za-z0-9_]+$')"
+          - "state in ['present', 'absent']"
         fail_msg: "client_name is required and must match ^[A-Za-z0-9_]+$ (letters, digits, underscore)."
         quiet: true
 
     # The section name goes into shell commands unquoted, so a name with
     # other characters must never reach the target.
-    - name: Read the segment addresses already in use
+    - name: "Read the segment addresses already in use"
       ansible.builtin.raw: |
         name="{{ client_name }}"
         want="{{ client_num }}"
@@ -193,97 +193,97 @@
           fi
         fi
         echo "$num"
-      register: client_num_result
+      register: "client_num_result"
       changed_when: false
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Read the public WireGuard endpoint domain
-      ansible.builtin.raw: uci -q get ddns.dedyn_ipv6_openwrt.domain
-      register: ddns_domain
+    - name: "Read the public WireGuard endpoint domain"
+      ansible.builtin.raw: "uci -q get ddns.dedyn_ipv6_openwrt.domain"
+      register: "ddns_domain"
       changed_when: false
       failed_when: false
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Require a configured public endpoint domain
+    - name: "Require a configured public endpoint domain"
       ansible.builtin.assert:
         that:
-          - ddns_domain.stdout | trim | length > 0
+          - "ddns_domain.stdout | trim | length > 0"
         fail_msg: "No DDNS domain configured (ddns.dedyn_ipv6_openwrt.domain) - the WireGuard client needs a reachable endpoint."
         quiet: true
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Use the given or the next free client number
+    - name: "Use the given or the next free client number"
       ansible.builtin.set_fact:
         client_num_resolved: "{{ client_num_result.stdout | trim }}"
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Validate the client number
+    - name: "Validate the client number"
       ansible.builtin.assert:
         that:
-          - client_num_resolved is match('^[0-9]+$')
-          - client_num_resolved | int >= 2
-          - client_num_resolved | int <= 254
+          - "client_num_resolved is match('^[0-9]+$')"
+          - "client_num_resolved | int >= 2"
+          - "client_num_resolved | int <= 254"
         fail_msg: "client_num must be a number between 2 and 254 (leave empty for the next free number)."
         quiet: true
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Read the access policy of the tunnel
-      ansible.builtin.raw: cat /etc/wg_lan/access.conf 2>/dev/null || true
-      register: access_conf
+    - name: "Read the access policy of the tunnel"
+      ansible.builtin.raw: "cat /etc/wg_lan/access.conf 2>/dev/null || true"
+      register: "access_conf"
       changed_when: false
-      when: state != 'absent'
+      when: "state != 'absent'"
 
     # Without a stored policy the clients reach the LAN the router serves.
-    - name: Read the LAN network of the router
+    - name: "Read the LAN network of the router"
       ansible.builtin.raw: |
         eval "$(ipcalc.sh "$(uci -q get network.lan.ipaddr)" "$(uci -q get network.lan.netmask)")"
         echo "$NETWORK/$PREFIX"
-      register: lan_network
+      register: "lan_network"
       changed_when: false
-      when: state != 'absent'
+      when: "state != 'absent'"
 
     # The DNS server of the LAN tunnel is the router on its LAN address, which
     # the tunnel reaches as soon as the LAN network is in AllowedIPs.
-    - name: Read the LAN address of the router
-      ansible.builtin.raw: uci -q get network.lan.ipaddr
-      register: lan_ipaddr
+    - name: "Read the LAN address of the router"
+      ansible.builtin.raw: "uci -q get network.lan.ipaddr"
+      register: "lan_ipaddr"
       changed_when: false
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Require a static LAN address on the router
+    - name: "Require a static LAN address on the router"
       ansible.builtin.assert:
         that:
-          - lan_ipaddr.stdout | trim is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}$')
+          - "lan_ipaddr.stdout | trim is match('^[0-9]{1,3}(\\\\.[0-9]{1,3}){3}$')"
         fail_msg: "The router has no static LAN address (network.lan.ipaddr) - the WireGuard LAN client needs it as its DNS server."
         quiet: true
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Resolve the access policy of the tunnel
+    - name: "Resolve the access policy of the tunnel"
       ansible.builtin.set_fact:
         client_access_networks: >-
           {{ (access_conf.stdout | regex_findall('(?m)^allowed_networks=(.*)$') | first | default('') | replace(' ', '') | trim)
              or (lan_network.stdout | trim) }}
         client_access_internet: >-
           {{ ((access_conf.stdout | regex_findall('(?m)^internet=(.*)$') | first | default('')) | lower | trim) == 'yes' }}
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Resolve the internet mode of this client
+    - name: "Resolve the internet mode of this client"
       ansible.builtin.set_fact:
         # The WebUI sends a real boolean, a standalone run may pass yes/no as
         # text. Empty or no = local-only (default, least privilege): the
         # client then only routes the tunnel's allowed networks.
         client_internet_resolved: "{{ (internet | string | trim | lower) in ('yes', 'true') }}"
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Require internet mode of the tunnel for internet clients
+    - name: "Require internet mode of the tunnel for internet clients"
       ansible.builtin.assert:
         that:
-          - not client_internet_resolved or client_access_internet
+          - "not client_internet_resolved or client_access_internet"
         fail_msg: "This client wants internet access, but the tunnel policy has internet=no - set internet=yes in the wireguard-lan service of openwrt_master.yml first."
         quiet: true
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Build the client configuration values
+    - name: "Build the client configuration values"
       ansible.builtin.set_fact:
         # A bare IP becomes a /32. The tunnel segment and the LAN address of
         # the router (the DNS server) are always routed through the tunnel.
@@ -300,32 +300,32 @@
                       | map('regex_replace', '^([0-9.]+)$', '\1/32') | list))
              | join(',') }}
         client_dns: "{{ lan_ipaddr.stdout | trim }}"
-      when: state != 'absent'
+      when: "state != 'absent'"
 
-    - name: Validate the resolved client routing
+    - name: "Validate the resolved client routing"
       ansible.builtin.assert:
         that:
-          - client_allowed_ips | length > 0
+          - "client_allowed_ips | length > 0"
           - "'' not in (client_allowed_ips | split(','))"
         fail_msg: "No usable AllowedIPs - set the allowed networks in the wireguard-lan service of openwrt_master.yml or give the router a static LAN address."
         quiet: true
-      when: state != 'absent'
+      when: "state != 'absent'"
 
   tasks:
     # --- absent: remove peer and DNS/DHCP record ----------------------------
     - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the WireGuard LAN client"
-      when: state == 'absent'
+      when: "state == 'absent'"
       block:
         # Read before deletion: the dnsmasq override is keyed by name+address
         # and the address is no longer in UCI once the host section is gone.
-        - name: Read the AAAA address of the client
+        - name: "Read the AAAA address of the client"
           ansible.builtin.raw: |
             uci -q get dhcp.host_{{ client_name }}.ip6 2>/dev/null \
               | tr ' ' '\n' | grep -oE '^[0-9a-fA-F:.]+$' | head -1
-          register: client_ip6_result
+          register: "client_ip6_result"
           changed_when: false
 
-        - name: Delete the client sections
+        - name: "Delete the client sections"
           ansible.builtin.raw: |
             changed=0
             for s in network.wg_lan_{{ client_name }} dhcp.host_{{ client_name }}
@@ -344,36 +344,36 @@
             else
               echo unchanged
             fi
-          register: delete_result
+          register: "delete_result"
           changed_when: "delete_result.stdout | trim == 'changed'"
 
         - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Remove the AAAA override of the client"
-          ansible.builtin.include_tasks: tasks/openwrt/dns-aaaa-override.yml
+          ansible.builtin.include_tasks: "tasks/openwrt/dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "wglan-{{ client_name | replace('_', '-') }}.lan"
             dns_aaaa_override_ip6: "{{ client_ip6_result.stdout | trim }}"
-            dns_aaaa_override_state: absent
-          when: client_ip6_result.stdout | trim | length > 0
+            dns_aaaa_override_state: "absent"
+          when: "client_ip6_result.stdout | trim | length > 0"
 
-        - name: Commit the AAAA override removal
-          ansible.builtin.raw: uci commit dhcp
-          when: dns_aaaa_override_changed | default(false) | bool
+        - name: "Commit the AAAA override removal"
+          ansible.builtin.raw: "uci commit dhcp"
+          when: "dns_aaaa_override_changed | default(false) | bool"
 
-        - name: Reload network and DNS
+        - name: "Reload network and DNS"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "/etc/init.d/network reload"
             - "/etc/init.d/dnsmasq reload"
             - "ifdown wg_lan 2>/dev/null || true"
             - "ifup wg_lan"
-          when: delete_result is changed or (dns_aaaa_override_changed | default(false) | bool)
+          when: "delete_result is changed or (dns_aaaa_override_changed | default(false) | bool)"
 
-        - name: Keep key material of the removed client
+        - name: "Keep key material of the removed client"
           ansible.builtin.debug:
             msg: "Removed client {{ client_name }}. The key files in /etc/wg_lan/{{ client_name }}_* are kept - delete them manually if the peer must not come back with the same identity."
 
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: _managed-state.yml
+          ansible.builtin.include_tasks: "_managed-state.yml"
           vars:
             managed_id: ""
             managed_remove_ids:
@@ -381,9 +381,9 @@
 
     # --- present: create or update the peer ---------------------------------
     - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Configure the WireGuard LAN client"
-      when: state != 'absent'
+      when: "state != 'absent'"
       block:
-        - name: Set the uci values if needed
+        - name: "Set the uci values if needed"
           ansible.builtin.raw: |
             current=$(uci get {{ item.key }} 2>/dev/null || echo "NOT_SET")
             desired="{{ item.value }}"
@@ -400,14 +400,14 @@
               echo "unchanged"
             fi
           loop: "{{ uci_vars }}"
-          register: uci_set_result
+          register: "uci_set_result"
           # A changed_when sees no register of its own loop, so the loop is
           # neutral and the aggregate decides whether a reload is needed.
           changed_when: false
 
         # Older revisions stored an endpoint on the server peer too. The
         # setter only adds values, so drop the stale pair explicitly.
-        - name: Drop stale server-side peer endpoint
+        - name: "Drop stale server-side peer endpoint"
           ansible.builtin.raw: |
             changed=0
             for k in endpoint_host endpoint_port
@@ -419,23 +419,23 @@
               fi
             done
             if [ "$changed" = 1 ]; then echo changed; else echo unchanged; fi
-          register: endpoint_cleanup_result
+          register: "endpoint_cleanup_result"
           changed_when: "endpoint_cleanup_result.stdout | trim == 'changed'"
 
         # The effective AAAA answer is a dnsmasq address list entry; option
         # ip6 alone is only metadata on OpenWrt 25.12.
         - name: "INCLUDE dns-aaaa-override.yml {{ l_playbookname }} - Ensure the AAAA override of the client"
-          ansible.builtin.include_tasks: tasks/openwrt/dns-aaaa-override.yml
+          ansible.builtin.include_tasks: "tasks/openwrt/dns-aaaa-override.yml"
           vars:
             dns_aaaa_override_name: "wglan-{{ client_name | replace('_', '-') }}.lan"
             dns_aaaa_override_ip6: "fdaa:a192:b168:cd44::{{ client_num_resolved }}"
-            dns_aaaa_override_state: present
+            dns_aaaa_override_state: "present"
 
-        - name: Remember whether any uci value changed
+        - name: "Remember whether any uci value changed"
           ansible.builtin.set_fact:
             uci_changed: "{{ (uci_set_result.results | map(attribute='stdout') | map('trim') | select('equalto', 'changed') | list | length > 0) or endpoint_cleanup_result.changed or (dns_aaaa_override_changed | bool) }}"
 
-        - name: Generate the client keys if missing
+        - name: "Generate the client keys if missing"
           ansible.builtin.raw: |
             if ! uci -q get network.wg_lan_{{ client_name }}.private_key > /dev/null
             then
@@ -452,10 +452,10 @@
             else
               echo unchanged
             fi
-          register: key_result
+          register: "key_result"
           changed_when: "key_result.stdout | trim == 'changed'"
 
-        - name: Write the client configuration file
+        - name: "Write the client configuration file"
           ansible.builtin.raw: |
             umask 077
             mkdir -p /etc/wg_lan
@@ -506,10 +506,10 @@
               mv "$conf.tmp" "$conf"
               echo changed
             fi
-          register: conf_result
+          register: "conf_result"
           changed_when: "conf_result.stdout | trim == 'changed'"
 
-        - name: Apply the changes
+        - name: "Apply the changes"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -517,7 +517,7 @@
             - "/etc/init.d/dnsmasq reload"
             - "ifdown wg_lan 2>/dev/null || true"
             - "ifup wg_lan"
-          when: key_result is changed or (uci_changed | default(false) | bool)
+          when: "key_result is changed or (uci_changed | default(false) | bool)"
 
         - name: "INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
-          ansible.builtin.include_tasks: _managed-state.yml
+          ansible.builtin.include_tasks: "_managed-state.yml"

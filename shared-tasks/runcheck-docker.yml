@@ -10,9 +10,9 @@
 - name: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
   ansible.builtin.blockinfile:
     path: "{{ data_root }}/runchecks.d/symbios-healthcheck-{{ service_name }}.check"
-    mode: "0400"
-    owner: root
-    group: root
+    mode: 0400
+    owner: "root"
+    group: "root"
     create: true
     marker: "# {mark} ANSIBLE MANAGED BLOCK"
     block: |
@@ -34,4 +34,4 @@
         g_echo_error "{{ check_error | default('Healthcheck failed for ' ~ service_name ~ ': container not running') }}"
       fi
     backup: true
-    validate: /bin/bash -n %s
+    validate: "/bin/bash -n %s"
