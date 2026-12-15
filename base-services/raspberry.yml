@@ -37,7 +37,7 @@
 
 ---
 - name: "{{ l_playbookname }} - Raspberry Debian Linux Setup"
-  hosts: all
+  hosts: "all"
   gather_facts: false
 
   vars:
@@ -49,7 +49,7 @@
     # code; exceptions need an explicit override. Variants like "us(intl)"
     # are reduced to their base layout first.
     wifi_country_overrides:
-      uk: GB
+      uk: "GB"
     wifi_country_base: "{{ keyboard.split('(')[0] }}"
     wifi_country_code: "{{ wifi_country_overrides.get(wifi_country_base, wifi_country_base) | upper }}"
     # The ASM105x SATA bridge (174c:55aa) of the USB system disk stalls under
@@ -69,8 +69,8 @@
     # catches manual runs.
     - name: "01/22 {{ l_playbookname }} - Guard - Detect Raspberry Pi hardware"
       ansible.builtin.stat:
-        path: /proc/device-tree/model
-      register: pi_device_tree
+        path: "/proc/device-tree/model"
+      register: "pi_device_tree"
       changed_when: false
 
     - name: "02/22 {{ l_playbookname }} - Guard - Abort on non-Pi hardware"
@@ -79,10 +79,10 @@
           - pi_device_tree.stat.exists
         fail_msg: >-
           raspberry.yml is Raspberry Pi specific (declares
-          applies_when: raspberry_pi); this host has no
+          applies_when: "raspberry_pi); this host has no"
           /proc/device-tree/model and is therefore no Pi. Install order
           and settings apply skip it there.
-      when: not pi_device_tree.stat.exists
+      when: "not pi_device_tree.stat.exists"
 
     - name: "03/22 {{ l_playbookname }} - Install packages for cinnamon, desktop-stuff and tools"
       ansible.builtin.apt:
@@ -146,8 +146,8 @@
 
     - name: "04/22 {{ l_playbookname }} - Purge RealVNC server (not needed, x11vnc or headless instead)"
       ansible.builtin.apt:
-        name: realvnc-vnc-server
-        state: absent
+        name: "realvnc-vnc-server"
+        state: "absent"
         purge: true
       failed_when: false
 
@@ -155,7 +155,7 @@
       ansible.builtin.command: grep -q "^{{ wifi_country_code }}\s" /usr/share/zoneinfo/iso3166.tab
       changed_when: false
       failed_when: false
-      register: wifi_country_valid
+      register: "wifi_country_valid"
 
     - name: "06/22 {{ l_playbookname }} - Warn if Wi-Fi country code could not be validated"
       ansible.builtin.debug:
@@ -164,7 +164,7 @@
           which is not a valid ISO 3166-1 alpha-2 code. Add an override in
           wifi_country_overrides in raspberry.yml, otherwise the Wi-Fi stays
           rfkill-blocked.
-      when: wifi_country_valid.rc != 0
+      when: "wifi_country_valid.rc != 0"
 
     - name: "07/22 {{ l_playbookname }} - Set raspi-config options"
       ansible.builtin.command: >
@@ -183,15 +183,15 @@
 
     - name: "08/22 {{ l_playbookname }} - lightdm config dir"
       ansible.builtin.file:
-        path: /etc/lightdm
-        state: directory
-        owner: root
-        group: root
+        path: "/etc/lightdm"
+        state: "directory"
+        owner: "root"
+        group: "root"
         mode: 0755
 
     - name: "09/22 {{ l_playbookname }} - lightdm config"
       community.general.ini_file:
-        path: /etc/lightdm/lightdm.conf
+        path: "/etc/lightdm/lightdm.conf"
         section: "Seat:*"
         option: "{{ item.option }}"
         value: "{{ item.value }}"
@@ -210,7 +210,7 @@
 
     - name: "10/22 {{ l_playbookname }} - Xorg vc4 OutputClass for X11 on Pi 5 (missing in Lite image)"
       ansible.builtin.copy:
-        dest: /etc/X11/xorg.conf.d/99-vc4.conf
+        dest: "/etc/X11/xorg.conf.d/99-vc4.conf"
         content: |
           Section "OutputClass"
             Identifier "vc4"
@@ -223,7 +223,7 @@
     - name: "11/22 {{ l_playbookname }} - Disable first-run wizard (language/user dialog)"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop:
         - /etc/xdg/autostart/cinnamon-first-run.desktop
         - /etc/xdg/autostart/raspi-config-autostart.desktop
@@ -243,7 +243,7 @@
     - name: "13/22 {{ l_playbookname }} - Add default user to docker group"
       ansible.builtin.user:
         name: "{{ default_user }}"
-        groups: docker
+        groups: "docker"
         append: true
 
     - name: "14/22 {{ l_playbookname }} - Create .xsessionrc"
@@ -334,17 +334,17 @@
     - name: "15/22 {{ l_playbookname }} - Check source authorized_keys exists"
       ansible.builtin.stat:
         path: "{{ default_user_home }}/.ssh/authorized_keys"
-      register: source_keys
+      register: "source_keys"
 
     - name: "16/22 {{ l_playbookname }} - Copy authorized_keys to root (only if source exists and dest not exists)"
       ansible.builtin.copy:
         src: "{{ default_user_home }}/.ssh/authorized_keys"
-        dest: /root/.ssh/authorized_keys
+        dest: "/root/.ssh/authorized_keys"
         mode: 0600
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         force: false
-      when: source_keys.stat.exists
+      when: "source_keys.stat.exists"
 
     - name: "17/22 {{ l_playbookname }} - Split current kernel command line into individual arguments (Raspberry Pi)"
       ansible.builtin.set_fact:
@@ -381,16 +381,16 @@
     # Write back only if changed (Raspberry Pi)
     - name: "20/22 {{ l_playbookname }} - Update /boot/firmware/cmdline.txt if necessary (Raspberry Pi)"
       ansible.builtin.copy:
-        dest: /boot/firmware/cmdline.txt
+        dest: "/boot/firmware/cmdline.txt"
         content: "{{ new_cmdline }}\n"
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         mode: 0644
       changed_when: false
 
     - name: "21/22 {{ l_playbookname }} - Replace /boot/firmware/config.txt with optimized config"
       ansible.builtin.copy:
-        dest: /boot/firmware/config.txt
+        dest: "/boot/firmware/config.txt"
         content: |
           # /boot/firmware/config.txt - Optimal Kodi KMS Configuration
 
@@ -418,7 +418,7 @@
           disable_fw_kms_setup=1
           
     - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "raspberry"
         state_playbook: "base-services/raspberry.yml"

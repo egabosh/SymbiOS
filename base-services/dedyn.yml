@@ -47,7 +47,7 @@
 
 ---
 - name: "{{ l_playbookname }} - Configure deSEC DynDNS"
-  hosts: all
+  hosts: "all"
   gather_facts: true
   vars:
     l_playbookname: "dedyn.yml"
@@ -61,11 +61,11 @@
 
     - name: "02/16 {{ l_playbookname }} - /etc/cron.d/dedyn_local"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/dedyn_local
+        path: "/etc/cron.d/dedyn_local"
         create: true
         mode: 0644
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
@@ -86,10 +86,10 @@
     # /symbios, so it must not be boot-enabled (registered via after-mount).
     - name: "03/16 {{ l_playbookname }} - Deploy GUA monitor service"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/symbios-dedyn-monitor.service
+        dest: "/etc/systemd/system/symbios-dedyn-monitor.service"
         mode: 0644
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         content: |
           [Unit]
           Description=SymbiOS deSEC GUA change monitor (triggers dedyn.sh on IPv6 prefix rotation)
@@ -113,17 +113,17 @@
       notify: "HANDLER {{ l_playbookname }} - Reload systemd and restart GUA monitor"
 
     - name: "04/16 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register GUA monitor for after-mount start"
-      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
-        after_mount_unit: symbios-dedyn-monitor.service
+        after_mount_unit: "symbios-dedyn-monitor.service"
 
     - name: "05/16 {{ l_playbookname }} - /etc/cron.d/host-ip"
       ansible.builtin.blockinfile:
-        path: /etc/cron.d/host-ip
+        path: "/etc/cron.d/host-ip"
         create: true
         mode: 0644
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
           SHELL=/bin/bash
@@ -145,15 +145,15 @@
       block:
         - name: "07/16 {{ l_playbookname }} - Check for NetworkManager"
           ansible.builtin.stat:
-            path: /usr/bin/nmcli
-          register: nmcli_binary
+            path: "/usr/bin/nmcli"
+          register: "nmcli_binary"
 
         - name: "08/16 {{ l_playbookname }} - Find active ethernet connection profiles"
-          ansible.builtin.command: nmcli -t -f NAME,DEVICE,TYPE con show --active
-          register: nm_active
+          ansible.builtin.command: "nmcli -t -f NAME,DEVICE,TYPE con show --active"
+          register: "nm_active"
           changed_when: false
           check_mode: false
-          when: nmcli_binary.stat.exists
+          when: "nmcli_binary.stat.exists"
 
         # Generate the per-host token once: three random 16-bit groups plus
         # the ':42' marker, e.g. ::89e:a0d6:a8e4:42 (NM stores exactly this
@@ -167,18 +167,18 @@
             r3=$(( (RANDOM << 1) | (RANDOM & 1) ))
             printf '::%x:%x:%x:42' "$r1" "$r2" "$r3"
           args:
-            executable: /bin/bash
-          register: nm_token_gen
+            executable: "/bin/bash"
+          register: "nm_token_gen"
           run_once: true
           changed_when: false
-          when: nmcli_binary.stat.exists
+          when: "nmcli_binary.stat.exists"
 
         - name: "10/16 {{ l_playbookname }} - Read current IPv6 token of ethernet profiles"
           ansible.builtin.command: nmcli -g ipv6.token con show "{{ item.split(':')[0] }}"
           loop: "{{ nm_active.stdout_lines | default([]) }}"
           loop_control:
             label: "{{ item.split(':')[0] }}"
-          register: nm_token_read
+          register: "nm_token_read"
           changed_when: false
           check_mode: false
           when:
@@ -200,12 +200,12 @@
         - name: "12/16 {{ l_playbookname }} - Force eui64 address generation and prefer temporary addresses"
           community.general.nmcli:
             conn_name: "{{ item.split(':')[0] }}"
-            type: ethernet
-            addr_gen_mode6: eui64
-            ip_privacy6: prefer-temp-addr
-            state: present
+            type: "ethernet"
+            addr_gen_mode6: "eui64"
+            ip_privacy6: "prefer-temp-addr"
+            state: "present"
           loop: "{{ nm_active.stdout_lines | default([]) }}"
-          register: nm_privacy_set
+          register: "nm_privacy_set"
           when:
             - nmcli_binary.stat.exists
             - item.split(':')[2] == '802-3-ethernet'
@@ -227,22 +227,22 @@
         # interfaces NM does not manage and before the profile is applied.
         - name: "14/16 {{ l_playbookname }} - IPv6 privacy sysctl drop-in"
           ansible.builtin.copy:
-            dest: /etc/sysctl.d/99-symbios-ipv6-privacy.conf
+            dest: "/etc/sysctl.d/99-symbios-ipv6-privacy.conf"
             content: |
               # SymbiOS: prefer temporary addresses for outbound traffic so the
               # stable token IID stays the inbound target (dedyn.yml).
               net.ipv6.conf.all.use_tempaddr = 2
               net.ipv6.conf.default.use_tempaddr = 2
             mode: 0644
-          register: sysctl_privacy
+          register: "sysctl_privacy"
 
         - name: "15/16 {{ l_playbookname }} - Apply IPv6 privacy sysctls"
-          ansible.builtin.command: sysctl -p /etc/sysctl.d/99-symbios-ipv6-privacy.conf
-          when: sysctl_privacy.changed
-      when: ansible_facts['os_family'] == 'Debian'
+          ansible.builtin.command: "sysctl -p /etc/sysctl.d/99-symbios-ipv6-privacy.conf"
+          when: "sysctl_privacy.changed"
+      when: "ansible_facts['os_family'] == 'Debian'"
 
     - name: "16/16 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "dedyn"
         state_playbook: "base-services/dedyn.yml"
@@ -254,6 +254,6 @@
     # after-mount registration keeps it out of boot autostart regardless.
     - name: "HANDLER {{ l_playbookname }} - Reload systemd and restart GUA monitor"
       ansible.builtin.systemd:
-        name: symbios-dedyn-monitor.service
-        state: restarted
+        name: "symbios-dedyn-monitor.service"
+        state: "restarted"
         daemon_reload: true

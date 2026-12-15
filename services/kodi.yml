@@ -249,11 +249,11 @@
 ---
 
 - name: "{{ l_playbookname }} - Deploy Kodi"
-  hosts: all
+  hosts: "all"
   gather_facts: true
   vars:
     l_playbookname: "kodi.yml"
-    service_name: kodi
+    service_name: "kodi"
     service_domain: "kodi.{{ base_domain }}"
     # Options are managed by the WebUI (Kodi Options tab) and stored in the
     # writable config dir, not in inventory.yml. One media center needs one
@@ -262,63 +262,63 @@
     kodi_options_file: "{{ config_dir | default('/symbios/base-services/symbios-ui/config') }}/services/kodi/instances.yml"
     # The one-time start marker lives in the service dir: the config dir for
     # Kodi Options is created only when the WebUI saves the first options row.
-    kodi_switcher_marker: /symbios/services/kodi/switch-kodi-desk.started
+    kodi_switcher_marker: "/symbios/services/kodi/switch-kodi-desk.started"
     # Mount point and unit of the SFTP ROM share for cores that cannot read a
     # Kodi VFS URL (catalog key "local", see kodi_game_cores). sshfs mounts
     # the same SFTP endpoint the media sources use, so no ROM data is copied
     # onto the host.
-    kodi_roms_mount: /symbios/services/kodi/roms
-    kodi_roms_mount_unit: symbios-services-kodi-roms.mount
+    kodi_roms_mount: "/symbios/services/kodi/roms"
+    kodi_roms_mount_unit: "symbios-services-kodi-roms.mount"
     # Home screen of the shipped skin (Estuary). Its games widget lists
     # standalone game add-ons instead of the game sources, so the widget is
     # repointed at the sources (see the patch below). The widget renders its
     # artwork through a skin variable that only knows icons, so the same patch
     # section teaches it the source thumbnail.
-    kodi_skin_home: /usr/share/kodi/addons/skin.estuary/xml/Home.xml
-    kodi_skin_variables: /usr/share/kodi/addons/skin.estuary/xml/Variables.xml
+    kodi_skin_home: "/usr/share/kodi/addons/skin.estuary/xml/Home.xml"
+    kodi_skin_variables: "/usr/share/kodi/addons/skin.estuary/xml/Variables.xml"
     # Display names of the standard system folder names (RetroPie/Recalbox
     # convention, "gb" instead of "Game Boy"): the source label is what the
     # Games window and the home widget list. A folder that is not listed keeps
     # its own name, so a custom tree needs no configuration.
     kodi_roms_labels:
-      amiga: Commodore Amiga
-      amstradcpc: Amstrad CPC
-      arcade: Arcade
-      atari2600: Atari 2600
-      atari5200: Atari 5200
-      atari7800: Atari 7800
-      atari800: Atari 800
-      atarijaguar: Atari Jaguar
-      atarilynx: Atari Lynx
-      c64: Commodore 64
-      dreamcast: Sega Dreamcast
-      fds: Famicom Disk System
-      gb: Game Boy
-      gba: Game Boy Advance
-      gbc: Game Boy Color
-      gamegear: Sega Game Gear
-      mastersystem: Sega Master System
-      megadrive: Sega Mega Drive
-      msx: MSX
-      n64: Nintendo 64
-      nds: Nintendo DS
-      neogeo: Neo Geo
-      nes: Nintendo NES
-      pc: PC (DOS)
-      pcengine: PC Engine
-      pcenginecd: PC Engine CD
-      psp: PlayStation Portable
-      psx: PlayStation
-      saturn: Sega Saturn
-      scummvm: ScummVM
-      sega32x: Sega 32X
-      sg-1000: Sega SG-1000
-      snes: Super Nintendo
-      vectrex: Vectrex
-      virtualboy: Virtual Boy
-      wonderswan: WonderSwan
-      wonderswancolor: WonderSwan Color
-      zxspectrum: ZX Spectrum
+      amiga: "Commodore Amiga"
+      amstradcpc: "Amstrad CPC"
+      arcade: "Arcade"
+      atari2600: "Atari 2600"
+      atari5200: "Atari 5200"
+      atari7800: "Atari 7800"
+      atari800: "Atari 800"
+      atarijaguar: "Atari Jaguar"
+      atarilynx: "Atari Lynx"
+      c64: "Commodore 64"
+      dreamcast: "Sega Dreamcast"
+      fds: "Famicom Disk System"
+      gb: "Game Boy"
+      gba: "Game Boy Advance"
+      gbc: "Game Boy Color"
+      gamegear: "Sega Game Gear"
+      mastersystem: "Sega Master System"
+      megadrive: "Sega Mega Drive"
+      msx: "MSX"
+      n64: "Nintendo 64"
+      nds: "Nintendo DS"
+      neogeo: "Neo Geo"
+      nes: "Nintendo NES"
+      pc: "PC (DOS)"
+      pcengine: "PC Engine"
+      pcenginecd: "PC Engine CD"
+      psp: "PlayStation Portable"
+      psx: "PlayStation"
+      saturn: "Sega Saturn"
+      scummvm: "ScummVM"
+      sega32x: "Sega 32X"
+      sg-1000: "Sega SG-1000"
+      snes: "Super Nintendo"
+      vectrex: "Vectrex"
+      virtualboy: "Virtual Boy"
+      wonderswan: "WonderSwan"
+      wonderswancolor: "WonderSwan Color"
+      zxspectrum: "ZX Spectrum"
     # System artwork becomes the source thumbnail, so the list shows a console
     # logo instead of the generic disk icon. Two sources, in this order: a file
     # named like the ROM folder and lying next to it (consoles/gb.png for
@@ -338,46 +338,46 @@
     # no download. The set names its files after the system, the logos are
     # trademarks of the console makers and used here only to label the ROM
     # folder of that very system.
-    kodi_roms_art_source: https://raw.githubusercontent.com/libretro/retroarch-assets/master/xmb/monochrome/png
+    kodi_roms_art_source: "https://raw.githubusercontent.com/libretro/retroarch-assets/master/xmb/monochrome/png"
     kodi_roms_art_files:
-      amiga: Commodore - Amiga.png
-      amstradcpc: Amstrad - CPC.png
-      arcade: Arcade Controller.png
-      atari2600: Atari - 2600.png
-      atari5200: Atari - 5200.png
-      atari7800: Atari - 7800.png
-      atari800: Atari - 800.png
-      atarijaguar: Atari - Jaguar.png
-      atarilynx: Atari - Lynx.png
-      c64: Commodore - 64.png
-      dreamcast: Sega - Dreamcast.png
-      fds: Nintendo - Family Computer Disk System.png
-      gb: Nintendo - Game Boy.png
-      gba: Nintendo - Game Boy Advance.png
-      gbc: Nintendo - Game Boy Color.png
-      gamegear: Sega - Game Gear.png
-      mastersystem: Sega - Master System - Mark III.png
-      megadrive: Sega - Mega Drive - Genesis.png
-      msx: Microsoft - MSX.png
-      n64: Nintendo - Nintendo 64.png
-      nds: Nintendo - Nintendo DS.png
-      neogeo: SNK - Neo Geo.png
-      nes: Nintendo - Nintendo Entertainment System.png
-      pc: DOS.png
-      pcengine: NEC - PC Engine - TurboGrafx 16.png
-      pcenginecd: NEC - PC Engine CD - TurboGrafx-CD.png
-      psp: Sony - PlayStation Portable.png
-      psx: Sony - PlayStation.png
-      saturn: Sega - Saturn.png
-      scummvm: ScummVM.png
-      sega32x: Sega - 32X.png
-      sg-1000: Sega - SG-1000.png
-      snes: Nintendo - Super Nintendo Entertainment System.png
-      vectrex: GCE - Vectrex.png
-      virtualboy: Nintendo - Virtual Boy.png
-      wonderswan: Bandai - WonderSwan.png
-      wonderswancolor: Bandai - WonderSwan Color.png
-      zxspectrum: Sinclair - ZX Spectrum +3.png
+      amiga: "Commodore - Amiga.png"
+      amstradcpc: "Amstrad - CPC.png"
+      arcade: "Arcade Controller.png"
+      atari2600: "Atari - 2600.png"
+      atari5200: "Atari - 5200.png"
+      atari7800: "Atari - 7800.png"
+      atari800: "Atari - 800.png"
+      atarijaguar: "Atari - Jaguar.png"
+      atarilynx: "Atari - Lynx.png"
+      c64: "Commodore - 64.png"
+      dreamcast: "Sega - Dreamcast.png"
+      fds: "Nintendo - Family Computer Disk System.png"
+      gb: "Nintendo - Game Boy.png"
+      gba: "Nintendo - Game Boy Advance.png"
+      gbc: "Nintendo - Game Boy Color.png"
+      gamegear: "Sega - Game Gear.png"
+      mastersystem: "Sega - Master System - Mark III.png"
+      megadrive: "Sega - Mega Drive - Genesis.png"
+      msx: "Microsoft - MSX.png"
+      n64: "Nintendo - Nintendo 64.png"
+      nds: "Nintendo - Nintendo DS.png"
+      neogeo: "SNK - Neo Geo.png"
+      nes: "Nintendo - Nintendo Entertainment System.png"
+      pc: "DOS.png"
+      pcengine: "NEC - PC Engine - TurboGrafx 16.png"
+      pcenginecd: "NEC - PC Engine CD - TurboGrafx-CD.png"
+      psp: "Sony - PlayStation Portable.png"
+      psx: "Sony - PlayStation.png"
+      saturn: "Sega - Saturn.png"
+      scummvm: "ScummVM.png"
+      sega32x: "Sega - 32X.png"
+      sg-1000: "Sega - SG-1000.png"
+      snes: "Nintendo - Super Nintendo Entertainment System.png"
+      vectrex: "GCE - Vectrex.png"
+      virtualboy: "Nintendo - Virtual Boy.png"
+      wonderswan: "Bandai - WonderSwan.png"
+      wonderswancolor: "Bandai - WonderSwan Color.png"
+      zxspectrum: "Sinclair - ZX Spectrum +3.png"
     # Path of the games source (set from the options below); empty while no
     # ROM path is configured.
     kodi_roms_games_source: ""
@@ -410,17 +410,17 @@
     # entered in Kodi Options, symbios-kodi-jellyfin-login.sh authenticates
     # with it and seeds addon_data/data.json; otherwise the first login still
     # happens once in the Kodi UI.
-    kodi_jellyfin_addon: plugin.video.jellyfin
+    kodi_jellyfin_addon: "plugin.video.jellyfin"
     # Legacy path-replacement root handed to the library seed script. Jellyfin
     # media is no longer mounted: stream mode plays every item over HTTP, so
     # these paths are inert and only kept as a native-mode fallback in data.json.
-    kodi_jellyfin_media_root: /symbios/services/kodi/media
+    kodi_jellyfin_media_root: "/symbios/services/kodi/media"
     kodi_jellyfin_addon_version: "2.2.0+py3"
     kodi_jellyfin_addon_url: "https://repo.jellyfin.org/releases/client/kodi/py3/plugin.video.jellyfin/plugin.video.jellyfin-2.2.0+py3.zip"
     kodi_jellyfin_addon_sha256: "58cc72c0eedc624a98a255f5c95c64b6e0f6f906c9666d0893fee152eb4fb8b1"
     # Transient root-only file used to hand the WebUI password to the login
     # helper without putting it in argv. Removed in an always block.
-    kodi_jellyfin_password_file: /run/symbios-kodi-jellyfin-password
+    kodi_jellyfin_password_file: "/run/symbios-kodi-jellyfin-password"
     kodi_jellyfin_repo_url: "https://kodi.jellyfin.org/repository.jellyfin.kodi.zip"
     kodi_jellyfin_repo_sha256: "7409807249c9cc43c6b3b0df3fb9baa380bc62afcc8ad464444a95261a437ba6"
     kodi_jellyfin_deps:
@@ -446,19 +446,19 @@
     # covers several systems anyway (PicoDrive), the catalog narrows its
     # wrapper to the system that has no other core ("extensions").
     kodi_game_cores:
-      - addon: game.libretro.gambatte
-        package: libretro-gambatte
-        core: gambatte_libretro.so
+      - addon: "game.libretro.gambatte"
+        package: "libretro-gambatte"
+        core: "gambatte_libretro.so"
         controllers:
           - game.controller.gameboy
-      - addon: game.libretro.mgba
-        package: libretro-mgba
-        core: mgba_libretro.so
+      - addon: "game.libretro.mgba"
+        package: "libretro-mgba"
+        core: "mgba_libretro.so"
         controllers:
           - game.controller.gba
-      - addon: game.libretro.nestopia
-        package: libretro-nestopia
-        core: nestopia_libretro.so
+      - addon: "game.libretro.nestopia"
+        package: "libretro-nestopia"
+        core: "nestopia_libretro.so"
         controllers:
           - game.controller.nes
       # SNES: the Debian package (Snes9x 1.63) advertises HD Mode 7 options in
@@ -468,19 +468,19 @@
       # Kodi wrapper whose option ids match the core. It replaces the packaged
       # core; the retired entry below removes the old client, otherwise both
       # claim .sfc and Kodi asks which one to use for every game.
-      - addon: game.libretro.snes9x2010
-        build: libretro/snes9x2010
-        makefile: Makefile.libretro
-        core: snes9x2010_libretro.so
+      - addon: "game.libretro.snes9x2010"
+        build: "libretro/snes9x2010"
+        makefile: "Makefile.libretro"
+        core: "snes9x2010_libretro.so"
         controllers:
           - game.controller.snes
           - game.controller.snes.mouse
           - game.controller.snes.multitap
           - game.controller.snes.super.scope
           - game.controller.konami.justifier.snes
-      - addon: game.libretro.genplus
-        package: libretro-genesisplusgx
-        core: genesis_plus_gx_libretro.so
+      - addon: "game.libretro.genplus"
+        package: "libretro-genesisplusgx"
+        core: "genesis_plus_gx_libretro.so"
         # needs a real local file path (addon.xml: supports_vfs=false)
         local: true
         controllers:
@@ -497,39 +497,39 @@
       # build reads Makefile.libretro in the repository root (the plain
       # Makefile there builds the SDL binary) and the CPU/mixer code lives in
       # five git submodules, so the clone has to recurse.
-      - addon: game.libretro.picodrive
-        build: libretro/picodrive
-        core: picodrive_libretro.so
-        makefile: Makefile.libretro
+      - addon: "game.libretro.picodrive"
+        build: "libretro/picodrive"
+        core: "picodrive_libretro.so"
+        makefile: "Makefile.libretro"
         submodules: true
         extensions: "32x"
         local: true
         controllers:
           - game.controller.genesis.3button
           - game.controller.genesis.6button
-      - addon: game.libretro.desmume
-        package: libretro-desmume
-        core: desmume_libretro.so
+      - addon: "game.libretro.desmume"
+        package: "libretro-desmume"
+        core: "desmume_libretro.so"
         local: true
         controllers:
           - game.controller.nds
-      - addon: game.libretro.beetle-wswan
-        package: libretro-beetle-wswan
-        core: mednafen_wswan_libretro.so
+      - addon: "game.libretro.beetle-wswan"
+        package: "libretro-beetle-wswan"
+        core: "mednafen_wswan_libretro.so"
         controllers:
           - game.controller.ws
-      - addon: game.libretro.beetle-vb
-        package: libretro-beetle-vb
-        core: mednafen_vb_libretro.so
+      - addon: "game.libretro.beetle-vb"
+        package: "libretro-beetle-vb"
+        core: "mednafen_vb_libretro.so"
         controllers:
           - game.controller.vb
       # N64: no Debian package in trixie or sid, so the core is built from
       # source (Mupen64Plus-Next, fully vendored, plain make); the wrapper
       # generator links the built .so directly.
-      - addon: game.libretro.mupen64plus-nx
-        build: libretro/mupen64plus-libretro-nx
-        core: mupen64plus_next_libretro.so
-        patch: mupen64plus-rsp-parallel-page-size.patch
+      - addon: "game.libretro.mupen64plus-nx"
+        build: "libretro/mupen64plus-libretro-nx"
+        core: "mupen64plus_next_libretro.so"
+        patch: "mupen64plus-rsp-parallel-page-size.patch"
         controllers:
           - game.controller.n64
       # Arcade (Neo Geo MVS/AES, CPS, classic boards): no Debian package and
@@ -548,11 +548,11 @@
       # Kodi's game.libretro wrapper answers the VFS request for every core,
       # but a seek through the handle it hands out fails, so unzOpen() aborts
       # and every zipped set logs "No romset found at ...".
-      - addon: game.libretro.fbneo
-        build: libretro/FBNeo
-        core: fbneo_libretro.so
-        core_path: src/burner/libretro/fbneo_libretro.so
-        patch: fbneo-frontend-vfs.patch
+      - addon: "game.libretro.fbneo"
+        build: "libretro/FBNeo"
+        core: "fbneo_libretro.so"
+        core_path: "src/burner/libretro/fbneo_libretro.so"
+        patch: "fbneo-frontend-vfs.patch"
         local: true
         controllers:
           - game.controller.arcade.neogeo
@@ -580,13 +580,13 @@
       # emulator when the auto started game ends" option never fire and a
       # finished game drops back into the start menu. The source patch keeps
       # the core's own monotonic clock when the frontend one does not tick.
-      - addon: game.libretro.dosbox-pure
-        build: schelling/dosbox-pure
-        url: https://codeberg.org/schelling/dosbox-pure
-        core: dosbox_pure_libretro.so
-        patch: dosbox-pure-perf-clock.patch
+      - addon: "game.libretro.dosbox-pure"
+        build: "schelling/dosbox-pure"
+        url: "https://codeberg.org/schelling/dosbox-pure"
+        core: "dosbox_pure_libretro.so"
+        patch: "dosbox-pure-perf-clock.patch"
         local: true
-        extensions: dosz|exe|com|bat|conf|ins|img|ima|vhd|jrc
+        extensions: "dosz|exe|com|bat|conf|ins|img|ima|vhd|jrc"
         controllers:
           - game.controller.keyboard
           - game.controller.mouse
@@ -594,9 +594,9 @@
     # claiming the same extension make Kodi open a selection dialog. "migrate_to"
     # carries the existing addon data and savestates over to the new client.
     kodi_game_cores_retired:
-      - addon: game.libretro.snes9x
-        package: libretro-snes9x
-        migrate_to: game.libretro.snes9x2010
+      - addon: "game.libretro.snes9x"
+        package: "libretro-snes9x"
+        migrate_to: "game.libretro.snes9x2010"
   tasks:
 
     # Load the options from the WebUI-managed config file. When the file does
@@ -605,13 +605,13 @@
     - name: "01/153 {{ l_playbookname }} - Read options config file"
       ansible.builtin.slurp:
         src: "{{ kodi_options_file }}"
-      register: kodi_options_slurp
+      register: "kodi_options_slurp"
       failed_when: false
 
     - name: "02/153 {{ l_playbookname }} - Set kodi_options from config file (first row)"
       ansible.builtin.set_fact:
         kodi_options: "{{ (kodi_options_slurp.content | default('') | b64decode) | from_yaml | default([]) | first | default({}) }}"
-      when: kodi_options_slurp.content | default('') | length > 0
+      when: "kodi_options_slurp.content | default('') | length > 0"
 
     # Game ROM source (optional): path_roms works like the other media paths -
     # a local directory or, without a leading slash and with an SFTP server
@@ -650,7 +650,7 @@
     - name: "06/153 {{ l_playbookname }} - Check which libretro core packages are available"
       ansible.builtin.command: apt-cache show {{ item }}
       loop: "{{ kodi_game_cores | selectattr('package', 'defined') | map(attribute='package') | unique | list }}"
-      register: kodi_core_packages_available
+      register: "kodi_core_packages_available"
       changed_when: false
       failed_when: false
 
@@ -677,7 +677,7 @@
     - name: "10/153 {{ l_playbookname }} - Resolve the game ROM source path"
       ansible.builtin.set_fact:
         kodi_roms_games_source: "{{ kodi_roms_mount ~ '/' if kodi_roms_needs_local else ('sftp://' ~ kodi_options.sftp_server ~ ':' ~ (kodi_options.sftp_port | default(28)) ~ '/' ~ kodi_options.path_roms ~ '/' if kodi_roms_is_sftp else kodi_options.path_roms ~ '/') }}"
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     # Kodi and its VFS/game/pvr addons; unzip for the addon installs below.
     # The font packages provide the targets of the Estuary skin's font symlinks
@@ -707,7 +707,7 @@
         name: "{{ kodi_game_cores_available | selectattr('package', 'defined') | map(attribute='package') | unique | list }}"
         update_cache: false
         install_recommends: false
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     # Build tools for the source-built cores: a bare media center carries no
     # compiler chain by default.
@@ -764,8 +764,8 @@
         echo patched
       loop: "{{ kodi_game_cores_available | selectattr('patch', 'defined') | list }}"
       args:
-        executable: /bin/bash
-      register: kodi_core_patches
+        executable: "/bin/bash"
+      register: "kodi_core_patches"
       changed_when: "'patched' in kodi_core_patches.stdout"
       when:
         - kodi_roms_configured
@@ -782,7 +782,7 @@
       loop: "{{ kodi_game_cores_available | selectattr('build', 'defined') | list }}"
       args:
         creates: /symbios/services/kodi/src/{{ (item.build | split('/'))[-1] }}/{{ item.core_path | default(item.core) }}
-        executable: /bin/bash
+        executable: "/bin/bash"
       when:
         - kodi_roms_configured
         - kodi_game_cores_available | selectattr('build', 'defined') | list | length > 0
@@ -794,21 +794,21 @@
     - name: "16/153 {{ l_playbookname }} - Remove retired game addons"
       ansible.builtin.file:
         path: "/home/kodi/.kodi/addons/{{ item.addon }}"
-        state: absent
+        state: "absent"
       loop: "{{ kodi_game_cores_retired }}"
       loop_control:
         label: "{{ item.addon }}"
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     - name: "17/153 {{ l_playbookname }} - Remove retired libretro core packages"
       ansible.builtin.apt:
         name: "{{ item.package }}"
-        state: absent
+        state: "absent"
         update_cache: false
       loop: "{{ kodi_game_cores_retired | selectattr('package', 'defined') | list }}"
       loop_control:
         label: "{{ item.package }}"
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     # Saves live below the addon id. Copy them once to the replacement client
     # so an existing library does not lose its progress; an already migrated
@@ -829,11 +829,11 @@
       loop: "{{ kodi_game_cores_retired | selectattr('migrate_to', 'defined') | list }}"
       loop_control:
         label: "{{ item.addon }}"
-      register: kodi_core_data_migration
+      register: "kodi_core_data_migration"
       changed_when: "'migrated' in kodi_core_data_migration.stdout"
       args:
-        executable: /bin/bash
-      when: kodi_roms_configured
+        executable: "/bin/bash"
+      when: "kodi_roms_configured"
 
     # Dedicated user for the Kodi session (media-center mode). The home dir
     # lives below /symbios/home, so the profile survives reboots on the LUKS
@@ -844,19 +844,19 @@
     # (/dev/input/* are root:input 660, /dev/snd/* are root:audio 660).
     - name: "19/153 {{ l_playbookname }} - Ensure the local kodi service user exists"
       ansible.builtin.user:
-        name: kodi
-        comment: Kodi media center
-        home: /home/kodi
-        shell: /bin/false
-        groups: render,video,input,audio
+        name: "kodi"
+        comment: "Kodi media center"
+        home: "/home/kodi"
+        shell: "/bin/false"
+        groups: "render,video,input,audio"
         append: true
 
     - name: "20/153 {{ l_playbookname }} - Create ~/.kodi directories"
       ansible.builtin.file:
         path: "{{ item }}"
-        owner: kodi
-        group: kodi
-        state: directory
+        owner: "kodi"
+        group: "kodi"
+        state: "directory"
         mode: 0750
       loop:
         - /home/kodi/.kodi
@@ -867,10 +867,10 @@
     # Service dir for generated secrets (web server password).
     - name: "21/153 {{ l_playbookname }} - Create /symbios/services/kodi dir"
       ansible.builtin.file:
-        path: /symbios/services/kodi
-        owner: root
-        group: root
-        state: directory
+        path: "/symbios/services/kodi"
+        owner: "root"
+        group: "root"
+        state: "directory"
         mode: 0750
 
     # The home dir lives below data_root and the source-built cores below
@@ -890,9 +890,9 @@
     # Generated once and kept in the service dir; the seed below bakes it into
     # guisettings.xml, the healthcheck reads it back.
     - name: "23/153 {{ l_playbookname }} - Generate Kodi web server password (first run only)"
-      ansible.builtin.shell: pwgen -s 24 1 > /symbios/services/kodi/.kodi_web_pw && chmod 0600 /symbios/services/kodi/.kodi_web_pw
+      ansible.builtin.shell: "pwgen -s 24 1 > /symbios/services/kodi/.kodi_web_pw && chmod 0600 /symbios/services/kodi/.kodi_web_pw"
       args:
-        creates: /symbios/services/kodi/.kodi_web_pw
+        creates: "/symbios/services/kodi/.kodi_web_pw"
 
     # Seed the Kodi profile settings on the very first run only (force: false).
     # After the first start Kodi owns guisettings.xml and keeps it updated.
@@ -904,9 +904,9 @@
     # English/8080 on every start.
     - name: "24/153 {{ l_playbookname }} - Seed ~/.kodi/userdata/guisettings.xml (first start only)"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/guisettings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/guisettings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         force: false
         content: |
@@ -927,18 +927,18 @@
     # the tree - the managed seed above owns that file.
     - name: "25/153 {{ l_playbookname }} - Check whether the Kodi presets were seeded already"
       ansible.builtin.stat:
-        path: /home/kodi/.kodi/userdata/addon_data
-      register: kodi_presets_seeded
+        path: "/home/kodi/.kodi/userdata/addon_data"
+      register: "kodi_presets_seeded"
 
     - name: "26/153 {{ l_playbookname }} - Seed the Kodi presets (first start only)"
       ansible.builtin.copy:
-        src: kodi/files/userdata/
-        dest: /home/kodi/.kodi/userdata/
-        owner: kodi
-        group: kodi
+        src: "kodi/files/userdata/"
+        dest: "/home/kodi/.kodi/userdata/"
+        owner: "kodi"
+        group: "kodi"
         mode: 0644
         directory_mode: '0755'
-      when: not kodi_presets_seeded.stat.exists
+      when: "not kodi_presets_seeded.stat.exists"
 
     # Estuary requests its fonts by lowercase-hyphenated names (notosans-regular.ttf,
     # roboto-thin.ttf, notomono-regular.ttf). The skin's own symlinks only resolve when
@@ -948,18 +948,18 @@
     # after the skin dir and matches file names case-insensitively.
     - name: "27/153 {{ l_playbookname }} - Create user font fallback dir"
       ansible.builtin.file:
-        path: /home/kodi/.kodi/media/Fonts
-        owner: kodi
-        group: kodi
-        state: directory
+        path: "/home/kodi/.kodi/media/Fonts"
+        owner: "kodi"
+        group: "kodi"
+        state: "directory"
         mode: 0750
 
     - name: "28/153 {{ l_playbookname }} - Provide Estuary font fallbacks (notosans, notomono)"
       ansible.builtin.file:
         path: "/home/kodi/.kodi/media/Fonts/{{ item.name }}"
-        owner: kodi
-        group: kodi
-        state: link
+        owner: "kodi"
+        group: "kodi"
+        state: "link"
         src: "{{ item.src }}"
       loop:
         - { name: notosans-regular.ttf, src: /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf }
@@ -969,19 +969,19 @@
     # Debian, so this path is the one Kodi actually loads for the clock font.
     - name: "29/153 {{ l_playbookname }} - Provide Estuary font fallback (roboto-thin)"
       ansible.builtin.copy:
-        src: /usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Thin.ttf
-        dest: /home/kodi/.kodi/media/Fonts/roboto-thin.ttf
-        owner: kodi
-        group: kodi
+        src: "/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Thin.ttf"
+        dest: "/home/kodi/.kodi/media/Fonts/roboto-thin.ttf"
+        owner: "kodi"
+        group: "kodi"
         mode: 0640
 
     # Media database backend (KodiDB/MariaDB): written only while a DB host is
     # configured, removed otherwise so Kodi falls back to its SQLite library.
     - name: "30/153 {{ l_playbookname }} - Write ~/.kodi/userdata/advancedsettings.xml (MySQL backend)"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/advancedsettings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/advancedsettings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <advancedsettings>
@@ -1006,13 +1006,13 @@
               <importresumepoint>true</importresumepoint>
             </videolibrary>
           </advancedsettings>
-      when: (kodi_options | default({})).db_host | default('') | length > 0
+      when: "(kodi_options | default({})).db_host | default('') | length > 0"
 
     - name: "31/153 {{ l_playbookname }} - Remove ~/.kodi/userdata/advancedsettings.xml (no DB configured)"
       ansible.builtin.file:
-        path: /home/kodi/.kodi/userdata/advancedsettings.xml
-        state: absent
-      when: (kodi_options | default({})).db_host | default('') | length == 0
+        path: "/home/kodi/.kodi/userdata/advancedsettings.xml"
+        state: "absent"
+      when: "(kodi_options | default({})).db_host | default('') | length == 0"
 
     # The switcher parks advancedsettings.xml as advancedsettings.xml.db-off
     # while the database is unreachable (local library fallback). A playbook
@@ -1020,8 +1020,8 @@
     # switcher recreates it on the next start if the database is still down.
     - name: "32/153 {{ l_playbookname }} - Remove the local-library fallback copy of advancedsettings.xml"
       ansible.builtin.file:
-        path: /home/kodi/.kodi/userdata/advancedsettings.xml.db-off
-        state: absent
+        path: "/home/kodi/.kodi/userdata/advancedsettings.xml.db-off"
+        state: "absent"
 
     # SFTP media sources (vfs.sftp): written while a server is configured,
     # removed otherwise. Only categories with a set path get a source entry.
@@ -1032,37 +1032,37 @@
     # same file are written below, after the ROM share is mounted.
     - name: "33/153 {{ l_playbookname }} - Write ~/.kodi/userdata/mediasources.xml (SFTP media source)"
       ansible.builtin.template:
-        src: kodi/templates/mediasources.xml.j2
-        dest: /home/kodi/.kodi/userdata/mediasources.xml
-        owner: kodi
-        group: kodi
+        src: "kodi/templates/mediasources.xml.j2"
+        dest: "/home/kodi/.kodi/userdata/mediasources.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
-      when: (kodi_options | default({})).sftp_server | default('') | length > 0
+      when: "(kodi_options | default({})).sftp_server | default('') | length > 0"
 
     - name: "34/153 {{ l_playbookname }} - Write ~/.kodi/userdata/passwords.xml (SFTP credentials)"
       ansible.builtin.template:
-        src: kodi/templates/passwords.xml.j2
-        dest: /home/kodi/.kodi/userdata/passwords.xml
-        owner: kodi
-        group: kodi
+        src: "kodi/templates/passwords.xml.j2"
+        dest: "/home/kodi/.kodi/userdata/passwords.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
-      when: (kodi_options | default({})).sftp_server | default('') | length > 0
+      when: "(kodi_options | default({})).sftp_server | default('') | length > 0"
 
     - name: "35/153 {{ l_playbookname }} - Remove SFTP profile files (no SFTP configured)"
       ansible.builtin.file:
         path: "{{ item }}"
-        state: absent
+        state: "absent"
       loop:
         - /home/kodi/.kodi/userdata/mediasources.xml
         - /home/kodi/.kodi/userdata/passwords.xml
-      when: (kodi_options | default({})).sftp_server | default('') | length == 0
+      when: "(kodi_options | default({})).sftp_server | default('') | length == 0"
 
     # sources.xml also carries the game ROM source, so it is removed only
     # when neither SFTP nor a ROM path are configured.
     - name: "36/153 {{ l_playbookname }} - Remove ~/.kodi/userdata/sources.xml (no SFTP, no ROM path)"
       ansible.builtin.file:
-        path: /home/kodi/.kodi/userdata/sources.xml
-        state: absent
+        path: "/home/kodi/.kodi/userdata/sources.xml"
+        state: "absent"
       when:
         - (kodi_options | default({})).sftp_server | default('') | length == 0
         - not kodi_roms_configured
@@ -1071,14 +1071,14 @@
     # with it (the SFTP server side carries the public key, e.g. via the LDAP
     # sshPublicKey of the SFTP user). Generated once.
     - name: "37/153 {{ l_playbookname }} - Generate SSH keypair for kodi (SFTP access)"
-      ansible.builtin.shell: ssh-keygen -t ed25519 -f /home/kodi/.ssh/id_ed25519 -N "" -C "kodi@symbios" -q && chown -R kodi:kodi /home/kodi/.ssh
+      ansible.builtin.shell: 'ssh-keygen -t ed25519 -f /home/kodi/.ssh/id_ed25519 -N "" -C "kodi@symbios" -q && chown -R kodi:kodi /home/kodi/.ssh'
       args:
-        creates: /home/kodi/.ssh/id_ed25519
+        creates: "/home/kodi/.ssh/id_ed25519"
 
     - name: "38/153 {{ l_playbookname }} - Show kodi SFTP public key (register it on the SFTP server)"
       ansible.builtin.debug:
         msg: "Kodi SFTP public key (add it to the SFTP user, e.g. LDAP sshPublicKey): {{ lookup('file', '/home/kodi/.ssh/id_ed25519.pub') | trim }}"
-      when: (kodi_options | default({})).sftp_server | default('') | length > 0
+      when: "(kodi_options | default({})).sftp_server | default('') | length > 0"
 
     # Record the SFTP server host keys so vfs.sftp never prompts. The file
     # converges to the sorted unique set of known + scanned keys.
@@ -1087,7 +1087,7 @@
         { cat /home/kodi/.ssh/known_hosts 2>/dev/null; ssh-keyscan -p {{ kodi_options.sftp_port | default(28) }} {{ kodi_options.sftp_server }} 2>/dev/null; } | sort -u > /home/kodi/.ssh/known_hosts
         chown kodi:kodi /home/kodi/.ssh/known_hosts
       changed_when: false
-      when: (kodi_options | default({})).sftp_server | default('') | length > 0
+      when: "(kodi_options | default({})).sftp_server | default('') | length > 0"
 
     # sshfs mount of the ROM share for cores that need a real local path (see
     # kodi_roms_needs_local). Read-only: Kodi only reads ROMs, savestates stay
@@ -1096,20 +1096,20 @@
     # (Wants=) after rc.local started the switcher post-mount.
     - name: "40/153 {{ l_playbookname }} - Install sshfs for the local ROM mount"
       ansible.builtin.apt:
-        name: sshfs
+        name: "sshfs"
         update_cache: false
         install_recommends: false
-      when: kodi_roms_needs_local
+      when: "kodi_roms_needs_local"
 
     # sshfs mounts as root; allow_other lets the kodi user read the files.
     - name: "41/153 {{ l_playbookname }} - Allow other users on FUSE mounts (sshfs ROM share)"
       ansible.builtin.lineinfile:
-        path: /etc/fuse.conf
+        path: "/etc/fuse.conf"
         regexp: '^#?\s*user_allow_other\s*$'
-        line: user_allow_other
+        line: "user_allow_other"
         create: true
         mode: 0644
-      when: kodi_roms_needs_local
+      when: "kodi_roms_needs_local"
 
     # While the share is mounted the mount point reports the metadata of the
     # remote directory, so a chown/chmod/setfacl below would hit a read-only
@@ -1118,9 +1118,9 @@
     - name: "42/153 {{ l_playbookname }} - Create the ROM share mount point"
       ansible.builtin.file:
         path: "{{ kodi_roms_mount }}"
-        owner: root
-        group: root
-        state: directory
+        owner: "root"
+        group: "root"
+        state: "directory"
         mode: 0750
       when:
         - kodi_roms_needs_local
@@ -1141,8 +1141,8 @@
     - name: "44/153 {{ l_playbookname }} - /etc/systemd/system/{{ kodi_roms_mount_unit }} (sshfs ROM share)"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/{{ kodi_roms_mount_unit }}"
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         mode: 0644
         content: |
           [Unit]
@@ -1156,8 +1156,8 @@
           Type=fuse.sshfs
           Options=port={{ kodi_options.sftp_port | default(28) }},IdentityFile=/home/kodi/.ssh/id_ed25519,UserKnownHostsFile=/home/kodi/.ssh/known_hosts,StrictHostKeyChecking=yes,ConnectTimeout=10,ServerAliveInterval=15,ServerAliveCountMax=3,reconnect,ro,allow_other,uid=kodi,gid=kodi,AddressFamily=inet
           TimeoutSec=30
-      register: kodi_roms_mount_unit_file
-      when: kodi_roms_needs_local
+      register: "kodi_roms_mount_unit_file"
+      when: "kodi_roms_needs_local"
 
     - name: "45/153 {{ l_playbookname }} - Reload systemd and mount the ROM share (unit changed)"
       ansible.builtin.shell: systemctl daemon-reload && systemctl restart {{ kodi_roms_mount_unit }}
@@ -1172,15 +1172,15 @@
     - name: "46/153 {{ l_playbookname }} - Remove the ROM share mount unit (not needed)"
       ansible.builtin.file:
         path: "/etc/systemd/system/{{ kodi_roms_mount_unit }}"
-        state: absent
-      register: kodi_roms_mount_unit_removed
-      when: not kodi_roms_needs_local
+        state: "absent"
+      register: "kodi_roms_mount_unit_removed"
+      when: "not kodi_roms_needs_local"
 
     - name: "47/153 {{ l_playbookname }} - Unmount the ROM share and reload systemd (unit removed)"
       ansible.builtin.shell: umount {{ kodi_roms_mount }} 2>/dev/null; systemctl daemon-reload
       changed_when: true
       failed_when: false
-      when: kodi_roms_mount_unit_removed is changed
+      when: "kodi_roms_mount_unit_removed is changed"
 
     # The Games window has no default source: Kodi's GetDefaultSource knows
     # programmes/files/music/pictures only, so ActivateWindow(Games) (the
@@ -1200,8 +1200,8 @@
       ansible.builtin.find:
         paths: "{{ kodi_roms_root }}"
         recurse: false
-        file_type: directory
-      register: kodi_roms_console_dirs
+        file_type: "directory"
+      register: "kodi_roms_console_dirs"
       when:
         - kodi_roms_configured
         - kodi_roms_root is defined
@@ -1222,9 +1222,9 @@
       ansible.builtin.find:
         paths: "{{ kodi_roms_root }}/{{ item }}"
         recurse: false
-        file_type: any
+        file_type: "any"
       loop: "{{ kodi_roms_groups }}"
-      register: kodi_roms_group_entries
+      register: "kodi_roms_group_entries"
       when:
         - kodi_roms_configured
         - kodi_roms_root is defined
@@ -1271,9 +1271,9 @@
     - name: "55/153 {{ l_playbookname }} - Create the directory for the downloaded system artwork"
       ansible.builtin.file:
         path: "{{ kodi_roms_art_dir }}"
-        state: directory
-        owner: kodi
-        group: kodi
+        state: "directory"
+        owner: "kodi"
+        group: "kodi"
         mode: 0755
       when:
         - kodi_roms_configured
@@ -1287,7 +1287,7 @@
       loop: "{{ kodi_game_sources }}"
       loop_control:
         label: "{{ item | basename }}"
-      register: kodi_roms_art_checksum_stats
+      register: "kodi_roms_art_checksum_stats"
       when:
         - kodi_roms_configured
         - kodi_game_sources is not string
@@ -1298,15 +1298,15 @@
       ansible.builtin.get_url:
         url: "{{ kodi_roms_art_source }}/{{ kodi_roms_art_files[item | basename | lower] | urlencode }}"
         dest: "{{ kodi_roms_art_dir }}/{{ item | basename }}.png"
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         mode: 0644
         timeout: 30
         checksum: "{{ ('sha256:' + ((lookup('file', kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') | trim).split() | first)) if (kodi_roms_art_dir + '/' + (item | basename) + '.png.sha256') is file else omit }}"
       loop: "{{ kodi_game_sources }}"
       loop_control:
         label: "{{ item | basename }}"
-      register: kodi_roms_art_download
+      register: "kodi_roms_art_download"
       failed_when: false
       when:
         - kodi_roms_configured
@@ -1319,7 +1319,7 @@
         set -euo pipefail
         sha256sum "{{ kodi_roms_art_dir }}/{{ item | basename }}.png" | awk '{print $1}' > "{{ kodi_roms_art_dir }}/{{ item | basename }}.png.sha256"
       args:
-        executable: /bin/bash
+        executable: "/bin/bash"
         creates: "{{ kodi_roms_art_dir }}/{{ item | basename }}.png.sha256"
       loop: "{{ kodi_game_sources }}"
       loop_control:
@@ -1340,8 +1340,8 @@
           System artwork in this directory comes from the RetroArch asset set
           {{ kodi_roms_art_source }}
           (repository https://github.com/libretro/retroarch-assets),
-          author: RetroArch contributors (libretro),
-          license: Creative Commons Attribution 4.0 International (CC BY 4.0),
+          author: "RetroArch contributors (libretro),"
+          license: "Creative Commons Attribution 4.0 International (CC BY 4.0),"
           https://creativecommons.org/licenses/by/4.0/
 
           The icons carry the names and logos of the console makers. Those are
@@ -1362,7 +1362,7 @@
       loop: "{{ kodi_game_sources | product(kodi_roms_art_extensions) | list }}"
       loop_control:
         label: "{{ item.0 | basename }}.{{ item.1 }}"
-      register: kodi_roms_art_stat
+      register: "kodi_roms_art_stat"
       when:
         - kodi_roms_configured
         - kodi_game_sources is not string
@@ -1374,7 +1374,7 @@
       loop: "{{ kodi_game_sources }}"
       loop_control:
         label: "{{ item | basename }}"
-      register: kodi_roms_art_download_stat
+      register: "kodi_roms_art_download_stat"
       when:
         - kodi_roms_configured
         - kodi_roms_art_files | length > 0
@@ -1403,8 +1403,8 @@
       ansible.builtin.find:
         paths: "{{ kodi_roms_games_source }}"
         recurse: false
-        file_type: any
-      register: kodi_roms_entries
+        file_type: "any"
+      register: "kodi_roms_entries"
       when:
         - kodi_roms_configured
         - kodi_roms_games_source is match('^/')
@@ -1418,16 +1418,16 @@
         msg: >-
           {{ kodi_roms_games_source }} is empty - the ROM share is probably not
           mounted. Keeping the existing sources.xml.
-      when: not kodi_roms_source_readable
+      when: "not kodi_roms_source_readable"
 
     - name: "66/153 {{ l_playbookname }} - Write ~/.kodi/userdata/sources.xml (SFTP + game sources)"
       ansible.builtin.template:
-        src: kodi/templates/sources.xml.j2
-        dest: /home/kodi/.kodi/userdata/sources.xml
-        owner: kodi
-        group: kodi
+        src: "kodi/templates/sources.xml.j2"
+        dest: "/home/kodi/.kodi/userdata/sources.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
-      register: kodi_sources
+      register: "kodi_sources"
       when:
         - (kodi_options | default({})).sftp_server | default('') | length > 0 or kodi_roms_configured
         - kodi_roms_source_readable
@@ -1443,7 +1443,7 @@
     - name: "67/153 {{ l_playbookname }} - Look up the home screen of the Kodi skin"
       ansible.builtin.stat:
         path: "{{ kodi_skin_home }}"
-      register: kodi_skin_home_file
+      register: "kodi_skin_home_file"
       changed_when: false
 
     - name: "68/153 {{ l_playbookname }} - List the game sources in the games home widget"
@@ -1451,7 +1451,7 @@
         path: "{{ kodi_skin_home }}"
         regexp: 'addons://sources/game/'
         replace: 'sources://games/'
-      register: kodi_skin_games_widget
+      register: "kodi_skin_games_widget"
       when:
         - kodi_roms_configured
         - kodi_skin_home_file.stat.exists
@@ -1465,13 +1465,13 @@
     - name: "69/153 {{ l_playbookname }} - Look up the skin variables file"
       ansible.builtin.stat:
         path: "{{ kodi_skin_variables }}"
-      register: kodi_skin_variables_file
+      register: "kodi_skin_variables_file"
       changed_when: false
 
     - name: "70/153 {{ l_playbookname }} - Read the skin variables (the artwork patch is not idempotent by itself)"
       ansible.builtin.slurp:
         src: "{{ kodi_skin_variables }}"
-      register: kodi_skin_variables_content
+      register: "kodi_skin_variables_content"
       when:
         - kodi_roms_configured
         - kodi_skin_variables_file.stat.exists
@@ -1481,7 +1481,7 @@
         path: "{{ kodi_skin_variables }}"
         regexp: '(<variable name="InfoWallThumbVar">[\s\S]*?)\n\t\t<value>\$INFO\[ListItem\.Icon\]</value>\n\t</variable>'
         replace: '\1\n\t\t<value condition="!String.IsEmpty(ListItem.Thumb)">$INFO[ListItem.Thumb]</value>\n\t\t<value>$INFO[ListItem.Icon]</value>\n\t</variable>'
-      register: kodi_skin_thumb_var
+      register: "kodi_skin_thumb_var"
       when:
         - kodi_roms_configured
         - kodi_skin_variables_file.stat.exists
@@ -1496,9 +1496,9 @@
     # next run.
     - name: "72/153 {{ l_playbookname }} - Restart the Kodi session to apply the new sources and skin"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-restart.sh"
-      register: kodi_restart_sources
+      register: "kodi_restart_sources"
       changed_when: "'kodi-session-restarted' in kodi_restart_sources.stdout"
-      when: kodi_sources is changed or kodi_skin_games_widget is changed or kodi_skin_thumb_var is changed
+      when: "kodi_sources is changed or kodi_skin_games_widget is changed or kodi_skin_thumb_var is changed"
 
     # Automatic addon installation on first run: fetch the latest version from
     # the mirrors.kodi.tv omega repository index (the last listed zip is the
@@ -1526,16 +1526,16 @@
     - name: "74/153 {{ l_playbookname }} - Generate the game addon wrappers from Debian packages"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-game-addon.sh install {{ item.addon }} {{ item.core }} {{ item.package }}"
       loop: "{{ kodi_game_cores_available | selectattr('package', 'defined') | list }}"
-      register: kodi_game_addon_result
+      register: "kodi_game_addon_result"
       changed_when: "'kodi-game-addon-installed' in (kodi_game_addon_result.stdout | default(''))"
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     - name: "75/153 {{ l_playbookname }} - Generate the game addon wrappers from source builds"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-game-addon.sh install {{ item.addon }} {{ item.core }} /symbios/services/kodi/src/{{ (item.build | split('/'))[-1] }}/{{ item.core_path | default(item.core) }}{{ (' ' ~ item.extensions) if item.extensions is defined else '' }}"
       loop: "{{ kodi_game_cores_available | selectattr('build', 'defined') | list }}"
-      register: kodi_game_addon_build_result
+      register: "kodi_game_addon_build_result"
       changed_when: "'kodi-game-addon-installed' in (kodi_game_addon_build_result.stdout | default(''))"
-      when: kodi_roms_configured
+      when: "kodi_roms_configured"
 
     # Kodi reads the addon list at start, so a freshly generated wrapper only
     # reaches the Games window after a restart (switch-kodi-desk enables it on
@@ -1543,9 +1543,9 @@
     # restart while a game or a video is playing.
     - name: "76/153 {{ l_playbookname }} - Restart the Kodi session to register the new game addon"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-restart.sh"
-      register: kodi_restart_game_addon
+      register: "kodi_restart_game_addon"
       changed_when: "'kodi-session-restarted' in kodi_restart_game_addon.stdout"
-      when: kodi_game_addon_result is changed or kodi_game_addon_build_result is changed
+      when: "kodi_game_addon_result is changed or kodi_game_addon_build_result is changed"
 
     # Kodi creates addon profiles only when an addon is first used. The core
     # settings below are written before that can happen, so create the two
@@ -1553,9 +1553,9 @@
     - name: "77/153 {{ l_playbookname }} - Create addon profiles for game core settings"
       ansible.builtin.file:
         path: "/home/kodi/.kodi/userdata/addon_data/{{ item }}"
-        state: directory
-        owner: kodi
-        group: kodi
+        state: "directory"
+        owner: "kodi"
+        group: "kodi"
         mode: 0750
       loop:
         - game.libretro.mupen64plus-nx
@@ -1578,9 +1578,9 @@
     # every option value at init and picks it up from there.
     - name: "78/153 {{ l_playbookname }} - Select the angrylion software RDP for the N64 core"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.mupen64plus-nx/settings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.mupen64plus-nx/settings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <settings version="2">
@@ -1600,9 +1600,9 @@
     # the wrapper's settings.xml.
     - name: "79/153 {{ l_playbookname }} - Enable HD Mode 7 for the SNES core"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.snes9x2010/settings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.snes9x2010/settings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <settings version="2">
@@ -1624,9 +1624,9 @@
     # written here; the wrappers fill in the rest from their own definitions.
     - name: "80/153 {{ l_playbookname }} - Use a sharp NTSC filter and pixel aspect for NES"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.nestopia/settings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.nestopia/settings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <settings version="2">
@@ -1639,9 +1639,9 @@
 
     - name: "81/153 {{ l_playbookname }} - Use a sharp NTSC filter and pixel aspect for Mega Drive"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.genplus/settings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.genplus/settings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <settings version="2">
@@ -1654,9 +1654,9 @@
 
     - name: "82/153 {{ l_playbookname }} - Use colourised palettes for Game Boy games"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.gambatte/settings.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.gambatte/settings.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         content: |
           <settings version="2">
@@ -1683,13 +1683,13 @@
     # is managed by lineinfile.
     - name: "83/153 {{ l_playbookname }} - Create the DOSBox Pure addon settings file"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/userdata/addon_data/game.libretro.dosbox-pure/settings.xml
+        dest: "/home/kodi/.kodi/userdata/addon_data/game.libretro.dosbox-pure/settings.xml"
         content: |
           <settings version="2">
           </settings>
         force: false
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
       when:
         - kodi_roms_configured
@@ -1697,12 +1697,12 @@
 
     - name: "84/153 {{ l_playbookname }} - Return to Kodi when a DOS game ends"
       ansible.builtin.lineinfile:
-        path: /home/kodi/.kodi/userdata/addon_data/game.libretro.dosbox-pure/settings.xml
+        path: "/home/kodi/.kodi/userdata/addon_data/game.libretro.dosbox-pure/settings.xml"
         regexp: '^\s*<setting id="dosbox_pure_menu_time">.*</setting>\s*$'
         line: '    <setting id="dosbox_pure_menu_time">0</setting>'
         insertbefore: '</settings>'
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
       when:
         - kodi_roms_configured
@@ -1713,7 +1713,7 @@
     # a missing pack stays a no-op instead of failing the install.
     - name: "85/153 {{ l_playbookname }} - Look up the language addon {{ kodi_language }} on mirrors.kodi.tv"
       ansible.builtin.shell: wget -q https://mirrors.kodi.tv/addons/omega/{{ kodi_language }}/ -O - | egrep "{{ kodi_language }}-.+\.zip" | tail -n1 | cut -d\" -f2
-      register: kodi_language_zip
+      register: "kodi_language_zip"
       changed_when: false
       failed_when: false
 
@@ -1724,8 +1724,8 @@
         unzip -o "{{ kodi_language_zip.stdout }}"
       args:
         creates: /home/kodi/.kodi/addons/{{ kodi_language }}
-      register: kodi_language_install
-      when: kodi_language_zip.stdout | trim | length > 0
+      register: "kodi_language_install"
+      when: "kodi_language_zip.stdout | trim | length > 0"
 
     # Jellyfin for Kodi: optional addon connecting Kodi to a Jellyfin server.
     # The addon is not in the Kodi omega mirror, so it is fetched from the
@@ -1749,13 +1749,13 @@
         kodi_jellyfin_media_mounts_retired:
           - name: "90/153 {{ l_playbookname }} - movies"
             local: "{{ kodi_jellyfin_media_root }}/movies"
-            unit: symbios-services-kodi-media-movies.mount
+            unit: "symbios-services-kodi-media-movies.mount"
           - name: "91/153 {{ l_playbookname }} - tvshows"
             local: "{{ kodi_jellyfin_media_root }}/tvshows"
-            unit: symbios-services-kodi-media-tvshows.mount
+            unit: "symbios-services-kodi-media-tvshows.mount"
           - name: "92/153 {{ l_playbookname }} - audio"
             local: "{{ kodi_jellyfin_media_root }}/audio"
-            unit: symbios-services-kodi-media-audio.mount
+            unit: "symbios-services-kodi-media-audio.mount"
 
     - name: "93/153 {{ l_playbookname }} - Collect local mount units required by Kodi"
       ansible.builtin.set_fact:
@@ -1771,41 +1771,41 @@
       loop: "{{ kodi_jellyfin_deps }}"
       args:
         creates: "/home/kodi/.kodi/addons/{{ item }}"
-      when: kodi_jellyfin_configured
+      when: "kodi_jellyfin_configured"
 
     # python-dateutil 2.8.2 imports six at runtime but does not declare the
     # dependency in its Kodi addon.xml. Without this copy the Jellyfin service
     # dies with ModuleNotFoundError before it can read the saved token.
     - name: "95/153 {{ l_playbookname }} - Copy six.py into the dateutil addon"
       ansible.builtin.copy:
-        src: /home/kodi/.kodi/addons/script.module.six/lib/six.py
-        dest: /home/kodi/.kodi/addons/script.module.dateutil/lib/six.py
+        src: "/home/kodi/.kodi/addons/script.module.six/lib/six.py"
+        dest: "/home/kodi/.kodi/addons/script.module.dateutil/lib/six.py"
         remote_src: true
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         mode: 0644
-      register: kodi_jellyfin_six
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_six"
+      when: "kodi_jellyfin_configured"
 
     - name: "96/153 {{ l_playbookname }} - Download Jellyfin Kodi repository addon (pinned)"
       ansible.builtin.get_url:
         url: "{{ kodi_jellyfin_repo_url }}"
-        dest: /home/kodi/.kodi/addons/repository.jellyfin.kodi.zip
+        dest: "/home/kodi/.kodi/addons/repository.jellyfin.kodi.zip"
         checksum: "sha256:{{ kodi_jellyfin_repo_sha256 }}"
         mode: 0644
-        owner: kodi
-        group: kodi
-      when: kodi_jellyfin_configured
+        owner: "kodi"
+        group: "kodi"
+      when: "kodi_jellyfin_configured"
 
     - name: "97/153 {{ l_playbookname }} - Install Jellyfin Kodi repository addon (pinned)"
       ansible.builtin.unarchive:
-        src: /home/kodi/.kodi/addons/repository.jellyfin.kodi.zip
-        dest: /home/kodi/.kodi/addons
+        src: "/home/kodi/.kodi/addons/repository.jellyfin.kodi.zip"
+        dest: "/home/kodi/.kodi/addons"
         remote_src: true
-        owner: kodi
-        group: kodi
-        creates: /home/kodi/.kodi/addons/repository.jellyfin.kodi
-      when: kodi_jellyfin_configured
+        owner: "kodi"
+        group: "kodi"
+        creates: "/home/kodi/.kodi/addons/repository.jellyfin.kodi"
+      when: "kodi_jellyfin_configured"
 
     - name: "98/153 {{ l_playbookname }} - Download Jellyfin for Kodi addon (pinned)"
       ansible.builtin.get_url:
@@ -1813,20 +1813,20 @@
         dest: "/home/kodi/.kodi/addons/{{ kodi_jellyfin_addon }}-{{ kodi_jellyfin_addon_version }}.zip"
         checksum: "sha256:{{ kodi_jellyfin_addon_sha256 }}"
         mode: 0644
-        owner: kodi
-        group: kodi
-      when: kodi_jellyfin_configured
+        owner: "kodi"
+        group: "kodi"
+      when: "kodi_jellyfin_configured"
 
     - name: "99/153 {{ l_playbookname }} - Install Jellyfin for Kodi addon (pinned)"
       ansible.builtin.unarchive:
         src: "/home/kodi/.kodi/addons/{{ kodi_jellyfin_addon }}-{{ kodi_jellyfin_addon_version }}.zip"
-        dest: /home/kodi/.kodi/addons
+        dest: "/home/kodi/.kodi/addons"
         remote_src: true
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         creates: "/home/kodi/.kodi/addons/{{ kodi_jellyfin_addon }}"
-      register: kodi_jellyfin_addon_install
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_addon_install"
+      when: "kodi_jellyfin_configured"
 
     # Seed only the non-sensitive Jellyfin addon settings. Server/auth state
     # lives in addon_data/data.json and is seeded from the WebUI password when
@@ -1834,17 +1834,17 @@
     - name: "100/153 {{ l_playbookname }} - Create Jellyfin addon data directory"
       ansible.builtin.file:
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}"
-        state: directory
-        owner: kodi
-        group: kodi
+        state: "directory"
+        owner: "kodi"
+        group: "kodi"
         mode: 0750
-      when: kodi_jellyfin_configured
+      when: "kodi_jellyfin_configured"
 
     - name: "101/153 {{ l_playbookname }} - Seed Jellyfin addon settings (first install only)"
       ansible.builtin.copy:
         dest: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
-        owner: kodi
-        group: kodi
+        owner: "kodi"
+        group: "kodi"
         mode: 0600
         force: false
         content: |
@@ -1858,7 +1858,7 @@
               <setting id="limitIndex">100</setting>
               <setting id="limitThreads">1</setting>
           </settings>
-      when: kodi_jellyfin_configured
+      when: "kodi_jellyfin_configured"
 
     # set_addon_mode() asks about native mode only while SyncInstallRunDone is
     # false. Stream mode itself is pinned by useDirectPaths=0; both values are
@@ -1868,8 +1868,8 @@
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="SyncInstallRunDone"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>true\g<2>'
-      register: kodi_jellyfin_settings_prompt
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_settings_prompt"
+      when: "kodi_jellyfin_configured"
 
     # Stream mode (useDirectPaths=0) plays every video item through a
     # plugin:// URL and lets Jellyfin serve the file over HTTP: no local sshfs
@@ -1880,8 +1880,8 @@
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="useDirectPaths"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>0\g<2>'
-      register: kodi_jellyfin_settings_direct
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_settings_direct"
+      when: "kodi_jellyfin_configured"
 
     # A full music sync pages through 130k songs. The addon default of 15 items
     # per page turns that into nearly 9000 Jellyfin requests; 100 is the maximum
@@ -1892,8 +1892,8 @@
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="limitIndex"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>100\g<2>'
-      register: kodi_jellyfin_settings_limit
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_settings_limit"
+      when: "kodi_jellyfin_configured"
 
     # Parallel deep-pagination workers pile up in Jellyfin's .NET thread pool
     # and pin its CPU to 100% until the server stops answering mid-sync.
@@ -1904,8 +1904,8 @@
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="limitThreads"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>1\g<2>'
-      register: kodi_jellyfin_settings_threads
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_settings_threads"
+      when: "kodi_jellyfin_configured"
 
     # The addon only runs its fast startup sync when kodiCompanion is enabled.
     # services/jellyfin.yml installs the matching server plugin, so keep this
@@ -1916,8 +1916,8 @@
         path: "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}/settings.xml"
         regexp: '(<setting id="kodiCompanion"[^>]*>)[^<]*(</setting>)'
         replace: '\g<1>true\g<2>'
-      register: kodi_jellyfin_settings_companion
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_settings_companion"
+      when: "kodi_jellyfin_configured"
 
     # Kodi 21 does not deliver the addon's own NotifyAll(SyncLibrary) to the
     # running service, so the host writes one library id per line into
@@ -1925,7 +1925,7 @@
     # add_library() directly, which skips the GUI selection dialog.
     - name: "107/153 {{ l_playbookname }} - Add Jellyfin library sync queue to the addon service"
       ansible.builtin.blockinfile:
-        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/entrypoint/service.py
+        path: "/home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/entrypoint/service.py"
         marker: "# {mark} ANSIBLE MANAGED BLOCK symbios-kodi-jf-sync"
         insertafter: '^        while self\.running:$'
         block: |
@@ -1950,8 +1950,8 @@
                                                     xbmc.executebuiltin("Container.Refresh")
                                             except Exception as error:
                                                 LOG.exception(error)
-      register: kodi_jellyfin_sync_hook
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_sync_hook"
+      when: "kodi_jellyfin_configured"
 
     # The addon clamps every page to 50 items regardless of limitIndex, which
     # turns a 130k-song music library into roughly 2600 deep pagination
@@ -1959,11 +1959,11 @@
     # and halves the total time Jellyfin spends sorting the same list.
     - name: "108/153 {{ l_playbookname }} - Lift the Jellyfin addon page fetch cap"
       ansible.builtin.replace:
-        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/downloader.py
+        path: "/home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/downloader.py"
         regexp: '^(?P<indent>\s+)limit = min\(int\(settings\("limitIndex"\) or 50\), 50\)$'
         replace: '\g<indent>limit = min(int(settings("limitIndex") or 100), 200)'
-      register: kodi_jellyfin_page_cap
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_page_cap"
+      when: "kodi_jellyfin_configured"
 
     # A full music sync pages through 130k items. Jellyfin needs up to a minute
     # for one page, so the addon's 30s default aborts the initial sync with
@@ -1971,11 +1971,11 @@
     # the delay before it gives up on that library.
     - name: "109/153 {{ l_playbookname }} - Raise the Jellyfin addon HTTP timeout"
       ansible.builtin.replace:
-        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/jellyfin/configuration.py
+        path: "/home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/jellyfin/configuration.py"
         regexp: '^(DEFAULT_HTTP_TIMEOUT\s*=\s*)[0-9]+'
         replace: '\g<1>180'
-      register: kodi_jellyfin_http_timeout
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_http_timeout"
+      when: "kodi_jellyfin_configured"
 
     # Jellyfin's "Optimize database" task holds an exclusive SQLite lock for
     # minutes. During a large sync one GET then returns 500; the stock addon
@@ -1983,7 +1983,7 @@
     # server errors long enough to outlast the maintenance task.
     - name: "110/153 {{ l_playbookname }} - Retry transient Jellyfin HTTP 500 responses"
       ansible.builtin.replace:
-        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/jellyfin/http.py
+        path: "/home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/jellyfin/http.py"
         regexp: >-
           (?P<indent>\s+)elif r\.status_code == 500:\s+# log and ignore\.\n
           (?P=indent)\s+LOG\.error\("--\[ 500 response \] %s", error\)\n\n
@@ -1998,8 +1998,8 @@
           \g<indent>    retry -= 1
           \g<indent>    time.sleep(10)
           \g<indent>    continue
-      register: kodi_jellyfin_http_500
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_http_500"
+      when: "kodi_jellyfin_configured"
 
     # Jellyfin downloads are reached through Jellyfin itself, not through an
     # sshfs mount. The helper marks their /media/downloads paths with a
@@ -2007,23 +2007,23 @@
     # playback URL in Kodi's database instead of the unreachable server path.
     - name: "111/153 {{ l_playbookname }} - Use Jellyfin streaming for stream-only library paths"
       ansible.builtin.replace:
-        path: /home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/objects/tvshows.py
+        path: "/home/kodi/.kodi/addons/plugin.video.jellyfin/jellyfin_kodi/objects/tvshows.py"
         regexp: '(?P<indent>        )if self\.direct_path:\n\n(?P=indent)    if not validate\(obj\["Path"\]\):'
         replace: '\g<indent>if self.direct_path and not obj["Path"].startswith("stream://"):\n\n\g<indent>    # Stream-only paths have no local file; write a plugin:// URL.\n\g<indent>    if not validate(obj["Path"]):'
-      register: kodi_jellyfin_stream_paths
-      when: kodi_jellyfin_configured
+      register: "kodi_jellyfin_stream_paths"
+      when: "kodi_jellyfin_configured"
 
     # The password lives only in the transient root-only file; the helper
     # exchanges it for a device token and writes data.json as the kodi user.
     - name: "112/153 {{ l_playbookname }} - Seed Jellyfin addon login from Kodi Options"
-      when: kodi_jellyfin_login_configured
+      when: "kodi_jellyfin_login_configured"
       block:
         - name: "113/153 {{ l_playbookname }} - Write transient Jellyfin password for the login helper"
           ansible.builtin.copy:
             content: "{{ (kodi_options.jellyfin_password | default('')) | trim }}"
             dest: "{{ kodi_jellyfin_password_file }}"
-            owner: root
-            group: root
+            owner: "root"
+            group: "root"
             mode: 0600
           no_log: true
 
@@ -2039,18 +2039,18 @@
               - "{{ kodi_jellyfin_password_file }}"
               - "--data-dir"
               - "/home/kodi/.kodi/userdata/addon_data/{{ kodi_jellyfin_addon }}"
-          register: kodi_jellyfin_login
+          register: "kodi_jellyfin_login"
           changed_when: "'kodi-jellyfin-login-changed' in kodi_jellyfin_login.stdout"
       always:
         - name: "115/153 {{ l_playbookname }} - Remove transient Jellyfin password"
           ansible.builtin.file:
             path: "{{ kodi_jellyfin_password_file }}"
-            state: absent
+            state: "absent"
           no_log: true
 
     - name: "116/153 {{ l_playbookname }} - Restart the Kodi session to register the Jellyfin addon"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-restart.sh"
-      register: kodi_restart_jellyfin
+      register: "kodi_restart_jellyfin"
       changed_when: "'kodi-session-restarted' in kodi_restart_jellyfin.stdout"
       when: >-
         kodi_jellyfin_addon_install is changed or
@@ -2074,25 +2074,25 @@
     - name: "117/153 {{ l_playbookname }} - Unmount retired Jellyfin media shares"
       ansible.builtin.systemd:
         name: "{{ item.unit }}"
-        state: stopped
+        state: "stopped"
       loop: "{{ kodi_jellyfin_media_mounts_retired }}"
       loop_control:
         label: "{{ item.name }}"
-      when: item.local in ansible_facts.mounts | map(attribute='mount') | list
+      when: "item.local in ansible_facts.mounts | map(attribute='mount') | list"
 
     - name: "118/153 {{ l_playbookname }} - Remove retired Jellyfin media mount units"
       ansible.builtin.file:
         path: "/etc/systemd/system/{{ item.unit }}"
-        state: absent
+        state: "absent"
       loop: "{{ kodi_jellyfin_media_mounts_retired }}"
       loop_control:
         label: "{{ item.name }}"
-      register: kodi_jellyfin_media_unit_removals
+      register: "kodi_jellyfin_media_unit_removals"
 
     - name: "119/153 {{ l_playbookname }} - Reload systemd after removing retired Jellyfin media mounts"
       ansible.builtin.systemd:
         daemon_reload: true
-      when: kodi_jellyfin_media_unit_removals is changed
+      when: "kodi_jellyfin_media_unit_removals is changed"
 
     # Seed the addon's view database and queue a full sync without the GUI
     # library-selection dialog. The running (and freshly restarted) service
@@ -2102,9 +2102,9 @@
     - name: "120/153 {{ l_playbookname }} - Seed and sync Jellyfin libraries in Kodi"
       ansible.builtin.command:
         argv: "{{ [git_root ~ '/scripts/symbios-kodi-jellyfin-library.sh', '--data-dir', '/home/kodi/.kodi/userdata/addon_data/' ~ kodi_jellyfin_addon, '--database', '/home/kodi/.kodi/userdata/Database/jellyfin.db', '--media-root', kodi_jellyfin_media_root] + (['--force'] if (kodi_jellyfin_settings_direct is defined and kodi_jellyfin_settings_direct is changed) else []) }}"
-      register: kodi_jellyfin_library
+      register: "kodi_jellyfin_library"
       changed_when: "'kodi-jellyfin-library-triggered' in kodi_jellyfin_library.stdout"
-      when: kodi_jellyfin_configured
+      when: "kodi_jellyfin_configured"
 
     # The mediathekview repository is not in the official Kodi repository; pin
     # the zip from the project's own kodirepo.
@@ -2114,7 +2114,7 @@
         wget -q {{ kodi_addon_mediathekview_url }}
         unzip -o repository.mediathekview-1.0.0.zip
       args:
-        creates: /home/kodi/.kodi/addons/repository.mediathekview
+        creates: "/home/kodi/.kodi/addons/repository.mediathekview"
 
     # The MediathekView plugin itself lives in the repository installed above
     # (repo-matrix = Kodi >= 19). Fetch the newest zip of its index and unzip
@@ -2126,7 +2126,7 @@
         wget -q "{{ kodi_addon_mediathekview_index_url }}${zipname}"
         unzip -o "${zipname}"
       args:
-        creates: /home/kodi/.kodi/addons/plugin.video.mediathekview
+        creates: "/home/kodi/.kodi/addons/plugin.video.mediathekview"
 
     # The official Kodi community repository (mirrors.kodi.tv) ships no single
     # repository add-on of its own; addons are normally installed one by one
@@ -2143,17 +2143,17 @@
     # the broken 1.0.0 schema then repairs itself on the next Kodi start.
     - name: "123/153 {{ l_playbookname }} - Create the repository.kodi.community addon dir"
       ansible.builtin.file:
-        path: /home/kodi/.kodi/addons/repository.kodi.community
-        owner: kodi
-        group: kodi
-        state: directory
+        path: "/home/kodi/.kodi/addons/repository.kodi.community"
+        owner: "kodi"
+        group: "kodi"
+        state: "directory"
         mode: 0755
 
     - name: "124/153 {{ l_playbookname }} - Install repository.kodi.community addon (official Kodi repository)"
       ansible.builtin.copy:
-        dest: /home/kodi/.kodi/addons/repository.kodi.community/addon.xml
-        owner: kodi
-        group: kodi
+        dest: "/home/kodi/.kodi/addons/repository.kodi.community/addon.xml"
+        owner: "kodi"
+        group: "kodi"
         mode: 0644
         content: |
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -2177,7 +2177,7 @@
 
     # The zips unpack root-owned entries; hand the whole profile back to kodi.
     - name: "125/153 {{ l_playbookname }} - Fix ownership of ~/.kodi"
-      ansible.builtin.shell: chown -R kodi:kodi /home/kodi/.kodi
+      ansible.builtin.shell: "chown -R kodi:kodi /home/kodi/.kodi"
       changed_when: false
 
     # Kodi standalone session on tty7, running as the kodi user. Conflicts with
@@ -2189,9 +2189,9 @@
     # fails (the games stay unavailable, the media center works).
     - name: "126/153 {{ l_playbookname }} - /etc/systemd/system/kodi-standalone.service"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/kodi-standalone.service
-        owner: root
-        group: root
+        dest: "/etc/systemd/system/kodi-standalone.service"
+        owner: "root"
+        group: "root"
         mode: 0644
         content: |
           [Unit]
@@ -2229,17 +2229,17 @@
     # and force-kills Kodi if its shutdown hangs.
     - name: "127/153 {{ l_playbookname }} - /usr/local/sbin/switch-kodi-desk.sh"
       ansible.builtin.copy:
-        dest: /usr/local/sbin/switch-kodi-desk.sh
-        owner: root
-        group: root
+        dest: "/usr/local/sbin/switch-kodi-desk.sh"
+        owner: "root"
+        group: "root"
         mode: 0755
-        src: kodi/files/switch-kodi-desk.sh
+        src: "kodi/files/switch-kodi-desk.sh"
 
     - name: "128/153 {{ l_playbookname }} - /etc/systemd/system/switch-kodi-desk.service"
       ansible.builtin.copy:
-        dest: /etc/systemd/system/switch-kodi-desk.service
-        owner: root
-        group: root
+        dest: "/etc/systemd/system/switch-kodi-desk.service"
+        owner: "root"
+        group: "root"
         mode: 0644
         content: |
           [Unit]
@@ -2274,38 +2274,38 @@
         - switch-kodi-desk.service
 
     - name: "131/153 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register kodi-standalone for after-mount start"
-      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
-        after_mount_unit: kodi-standalone.service
+        after_mount_unit: "kodi-standalone.service"
 
     - name: "132/153 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register switch-kodi-desk for after-mount start"
-      ansible.builtin.include_tasks: ../shared-tasks/after-mount-unit.yml
+      ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"
       vars:
-        after_mount_unit: switch-kodi-desk.service
+        after_mount_unit: "switch-kodi-desk.service"
 
     - name: "133/153 {{ l_playbookname }} - Check whether the Kodi switcher was started once"
       ansible.builtin.stat:
         path: "{{ kodi_switcher_marker }}"
-      register: kodi_switcher_started
+      register: "kodi_switcher_started"
 
     # The unit stays disabled at boot (it reads /symbios), but a fresh install
     # must actually bring up Kodi on the TV. Start it once; later restarts stay
     # a manual action through the service buttons.
     - name: "134/153 {{ l_playbookname }} - Start switch-kodi-desk once after installation"
       ansible.builtin.systemd:
-        name: switch-kodi-desk.service
-        state: started
+        name: "switch-kodi-desk.service"
+        state: "started"
         enabled: false
-      when: not kodi_switcher_started.stat.exists
+      when: "not kodi_switcher_started.stat.exists"
 
     - name: "135/153 {{ l_playbookname }} - Record the one-time switcher start"
       ansible.builtin.copy:
         content: "started\n"
         dest: "{{ kodi_switcher_marker }}"
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         mode: 0644
-      when: not kodi_switcher_started.stat.exists
+      when: "not kodi_switcher_started.stat.exists"
 
     # A profile that already exists keeps its own language (the seed above only
     # applies on the very first start). Two paths converge it: a stopped Kodi
@@ -2315,8 +2315,8 @@
     # file while the session is stopped. Both paths end with a restart, so
     # the UI loads the new language right away.
     - name: "136/153 {{ l_playbookname }} - Check whether a Kodi session is running"
-      ansible.builtin.command: systemctl is-active kodi-standalone.service
-      register: kodi_running
+      ansible.builtin.command: "systemctl is-active kodi-standalone.service"
+      register: "kodi_running"
       changed_when: false
       failed_when: false
 
@@ -2324,22 +2324,22 @@
     # default to the compiled-in default (English) at load.
     - name: "137/153 {{ l_playbookname }} - Set the UI language in a stopped Kodi profile ({{ kodi_language }})"
       ansible.builtin.lineinfile:
-        path: /home/kodi/.kodi/userdata/guisettings.xml
+        path: "/home/kodi/.kodi/userdata/guisettings.xml"
         regexp: '^(\s*)<setting id="locale.language".*</setting>$'
         line: '\1<setting id="locale.language">{{ kodi_language }}</setting>'
         backrefs: true
-      when: kodi_running.stdout | trim != 'active'
+      when: "kodi_running.stdout | trim != 'active'"
 
     - name: "138/153 {{ l_playbookname }} - Read the UI language of the running Kodi session"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-language.sh get"
-      register: kodi_language_live
+      register: "kodi_language_live"
       changed_when: false
       failed_when: false
-      when: kodi_running.stdout | trim == 'active'
+      when: "kodi_running.stdout | trim == 'active'"
 
     - name: "139/153 {{ l_playbookname }} - Set the UI language of the running Kodi session ({{ kodi_language }})"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-language.sh set {{ kodi_language }}"
-      register: kodi_language_set
+      register: "kodi_language_set"
       changed_when: "'kodi-language-changed' in kodi_language_set.stdout"
       when:
         - kodi_running.stdout | trim == 'active'
@@ -2367,7 +2367,7 @@
 
     - name: "141/153 {{ l_playbookname }} - Set the UI language in the profile file ({{ kodi_language }})"
       ansible.builtin.lineinfile:
-        path: /home/kodi/.kodi/userdata/guisettings.xml
+        path: "/home/kodi/.kodi/userdata/guisettings.xml"
         regexp: '^(\s*)<setting id="locale.language".*</setting>$'
         line: '\1<setting id="locale.language">{{ kodi_language }}</setting>'
         backrefs: true
@@ -2394,7 +2394,7 @@
     # has no such line yet.
     - name: "143/153 {{ l_playbookname }} - Disable game rewind in the Kodi profile"
       ansible.builtin.lineinfile:
-        path: /home/kodi/.kodi/userdata/guisettings.xml
+        path: "/home/kodi/.kodi/userdata/guisettings.xml"
         regexp: '^\s*<setting id="gamesgeneral.enablerewind".*$'
         line: '    <setting id="gamesgeneral.enablerewind">false</setting>'
         insertbefore: '</settings>'
@@ -2405,14 +2405,14 @@
     # is playing.
     - name: "144/153 {{ l_playbookname }} - Read the game rewind setting of the running Kodi session"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-setting.sh get gamesgeneral.enablerewind"
-      register: kodi_rewind_live
+      register: "kodi_rewind_live"
       changed_when: false
       failed_when: false
-      when: kodi_running.stdout | trim == 'active'
+      when: "kodi_running.stdout | trim == 'active'"
 
     - name: "145/153 {{ l_playbookname }} - Disable game rewind in the running Kodi session"
       ansible.builtin.command: "{{ git_root }}/scripts/symbios-kodi-setting.sh set gamesgeneral.enablerewind false"
-      register: kodi_rewind_set
+      register: "kodi_rewind_set"
       changed_when: "'kodi-setting-changed' in kodi_rewind_set.stdout"
       when:
         - kodi_running.stdout | trim == 'active'
@@ -2424,7 +2424,7 @@
     # volume is mounted; it then brings up Kodi (media-center mode).
     - name: "146/153 {{ l_playbookname }} - Insert Kodi switcher into rc.local boot sequence"
       ansible.builtin.blockinfile:
-        path: /etc/rc.local
+        path: "/etc/rc.local"
         create: true
         mode: 0755
         insertbefore: 'exit 0'
@@ -2438,7 +2438,7 @@
     # Kodi Remote (JSON-RPC web server) on 8081: direct access LAN-only, the
     # global route runs through Authelia/Traefik below.
     - name: "147/153 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Kodi remote port 8081 from all IPv4/IPv6 private networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '8081'
         ufw_src: "{{ item }}"
@@ -2451,7 +2451,7 @@
     # JSON-RPC WebSocket on 9090 (the TCP API port): Home Assistant subscribes
     # to player events over it; without it, media state changes never reach HA.
     - name: "148/153 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow Kodi websocket port 9090 from all IPv4/IPv6 private networks"
-      ansible.builtin.include_tasks: ../shared-tasks/ufw-allow.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: '9090'
         ufw_src: "{{ item }}"
@@ -2466,7 +2466,7 @@
     # this host cannot resolve host.containers.internal). Traefik watches the
     # providers directory, so no reload is required.
     - name: "149/153 INCLUDE traefik-provider.yml {{ l_playbookname }} - /symbios/base-services/traefik/providers/kodi.yml Routing Configuration"
-      ansible.builtin.include_tasks: ../shared-tasks/traefik-provider.yml
+      ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
       tags:
         - traefik-route
       vars:
@@ -2474,11 +2474,11 @@
 
     # Create LDAP group for kodi access control (forward-auth)
     - name: "150/153 INCLUDE ldap-single-group.yml {{ l_playbookname }} - Create LDAP group for kodi access control"
-      ansible.builtin.include_tasks: ../shared-tasks/ldap-single-group.yml
+      ansible.builtin.include_tasks: "../shared-tasks/ldap-single-group.yml"
 
     # Write Authelia access_control for the kodi group restriction
     - name: "151/153 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for kodi group restriction"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-acl.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"
       vars:
         authelia_subjects:
           - "group:kodi"
@@ -2490,8 +2490,8 @@
       ansible.builtin.blockinfile:
         path: "{{ data_root }}/runchecks.d/symbios-healthcheck-kodi.check"
         mode: 0400
-        owner: root
-        group: root
+        owner: "root"
+        group: "root"
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
@@ -2515,7 +2515,7 @@
           f_pw=$(cat /symbios/services/kodi/.kodi_web_pw 2>/dev/null)
           if [ -z "$f_pw" ]
           then
-            g_echo_error "Healthcheck failed for Kodi: web server password file missing"
+            g_echo_error "Healthcheck failed for Kodi: 'web server password file missing"'
             return 1
           fi
           # The password goes through a 0600 netrc file: an Authorization
@@ -2524,23 +2524,23 @@
           chmod 0600 "$f_netrc"
           printf 'machine localhost login kodi password %s\n' "$f_pw" > "$f_netrc"
           f_resp=$(curl -fsS --basic --netrc-file "$f_netrc" \
-            -H "Content-Type: application/json" \
+            -H "Content-Type: 'application/json" \'
             --data-binary '{"jsonrpc":"2.0","id":1,"method":"Player.GetActivePlayers"}' \
             http://localhost:8081/jsonrpc 2>/dev/null)
           f_rpc_rc=$?
           shred -u "$f_netrc" 2>/dev/null || true
           if [[ $f_rpc_rc -ne 0 ]] || ! printf '%s' "$f_resp" | grep -q '"result"'
           then
-            g_echo_error "Healthcheck failed for Kodi: web server not responding on port 8081"
+            g_echo_error "Healthcheck failed for Kodi: 'web server not responding on port 8081"'
             return 1
           fi
 
     # Register playbook as installed in the state file
     - name: "153/153 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
-      ansible.builtin.include_tasks: ../shared-tasks/state-register.yml
+      ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:
 
     # Restart Authelia when the access_control block changes
     - name: "HANDLER {{ l_playbookname }} - Restart authelia"
-      ansible.builtin.include_tasks: ../shared-tasks/authelia-restart.yml
+      ansible.builtin.include_tasks: "../shared-tasks/authelia-restart.yml"
