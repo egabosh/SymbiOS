@@ -315,6 +315,8 @@
           fi
         done
         rm -f /etc/hotplug.d/iface/31-wg-lan-ipv6
+        ip -6 rule del from fdaa:a192:b168:cd44::/64 lookup 200 priority 10000 2>/dev/null
+        ip -6 route flush table 200 2>/dev/null
         if [ "$changed" = 1 ]
         then
           echo changed
@@ -330,7 +332,7 @@
     # source and we SNAT to the router's own LAN GUA instead.
     - name: Deploy hotplug script for wg_lan IPv6 NAT66
       ansible.builtin.raw: |
-        printf '%s' 'IyEvYmluL3NoCiMgS2VlcCB3Z19sYW4gTkFUNjYgU05BVCBzb3VyY2UgaW4gc3luYyB3aXRoIHRoZSByb3V0ZXIgYnItbGFuIEdVQS4KIyBUaGUgd2dfbGFuIFVMQSAoZmRhYTphMTkyOmIxNjg6Y2Q0NDo6LzY0KSBpcyBub3Qgcm91dGFibGUgb24gdGhlCiMgaW50ZXJuZXQ7IHdoZW4gaW50ZXJuZXQgbW9kZSBpcyBhY3RpdmUgd2UgU05BVCBpdCB0byB0aGUgcm91dGVyJ3MKIyBici1sYW4gR1VBLCB3aGljaCBzaXRzIGluc2lkZSB0aGUgZGVsZWdhdGVkIC81NiBwb2xpY3ktcm91dGVkIHRvCiMgcHBwb2Utd2FuLiBNYW5hZ2VkIGJ5IFN5bWJpT1MgKG9wZW53cnQgd2lyZWd1YXJkLWxhbiB0YXNrKS4KClsgIiRJTlRFUkZBQ0UiID0gIndhbiIgXSB8fCBbICIkSU5URVJGQUNFIiA9ICJ3YW42IiBdIHx8IFsgIiRJTlRFUkZBQ0UiID0gImxhbiIgXSB8fCBleGl0IDAKY2FzZSAiJEFDVElPTiIgaW4KICBpZnVwfGlmdXBkYXRlfGlmYWRkKSA7OwogICopIGV4aXQgMCA7Owplc2FjCgp1Y2kgLXEgZ2V0IGZpcmV3YWxsLndnX2xhbl9pbnRlcm5ldDZfbWFzcSA+L2Rldi9udWxsIDI+JjEgfHwgZXhpdCAwCgpmX3JvdXRlcl9pcCgpIHsKICBpcCAtNiBhZGRyIHNob3cgZGV2IGJyLWxhbiBzY29wZSBnbG9iYWwgMj4vZGV2L251bGwgfCBhd2sgJy9pbmV0NiAvIHtwcmludCAkMn0nIHwgY3V0IC1kLyAtZjEgfCBncmVwIC1FICdeWzIzXScgfCBoZWFkIC0xCn0KCmZfc3JjPSQoZl9yb3V0ZXJfaXApClsgLW4gIiRmX3NyYyIgXSB8fCBleGl0IDAKZl9jdXJyZW50PSQodWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3Euc25hdF9pcCkKWyAiJGZfc3JjIiA9ICIkZl9jdXJyZW50IiBdICYmIGV4aXQgMAp1Y2kgc2V0IGZpcmV3YWxsLndnX2xhbl9pbnRlcm5ldDZfbWFzcS5zbmF0X2lwPSIkZl9zcmMiCnVjaSBjb21taXQgZmlyZXdhbGwKZnc0IHJlbG9hZApsb2dnZXIgLXQgd2ctbGFuLWlwdjYgInNuYXRfaXA9JGZfc3JjIgo=' | base64 -d > /etc/hotplug.d/iface/31-wg-lan-ipv6
+        printf '%s' 'IyEvYmluL3NoCiMgS2VlcCB3Z19sYW4gSVB2NiBpbnRlcm5ldCByb3V0aW5nIGluIHN5bmMgd2l0aCB0aGUgcm91dGVyIFdBTiAvIExBTiBHVUEuCiMgbmV0aWZkIGRvZXMgbm90IHJlbGlhYmx5IHJlLWluc3RhbGwgdGhlIHJvdXRlNiBpbiB0YWJsZSAyMDAgYWZ0ZXIgYSBXQU4KIyB1cGRhdGUsIHNvIHdlIHJlLWFzc2VydCB0aGUgcG9saWN5IHJ1bGUgYW5kIHJvdXRlIGhlcmUuIFRoZSBVTEEgc291cmNlCiMgKGZkYWE6YTE5MjpiMTY4OmNkNDQ6Oi82NCkgaXMgcmV3cml0dGVuIHRvIHRoZSByb3V0ZXIgYnItbGFuIEdVQSAoTkFUNjYpCiMgYmVjYXVzZSBwcHBvZS13YW4gaGFzIG5vIGdsb2JhbCBJUHY2IG9mIGl0cyBvd24uCiMgTWFuYWdlZCBieSBTeW1iaU9TIChvcGVud3J0IHdpcmVndWFyZC1sYW4gdGFzaykuCgpbICIkSU5URVJGQUNFIiA9ICJ3YW4iIF0gfHwgWyAiJElOVEVSRkFDRSIgPSAid2FuNiIgXSB8fCBbICIkSU5URVJGQUNFIiA9ICJsYW4iIF0gfHwgZXhpdCAwCmNhc2UgIiRBQ1RJT04iIGluCiAgaWZ1cHxpZnVwZGF0ZXxpZmFkZCkgOzsKICAqKSBleGl0IDAgOzsKZXNhYwoKdWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3EgPi9kZXYvbnVsbCAyPiYxIHx8IGV4aXQgMAoKIyBUaGUgV0FOIEwzIGRldmljZSAobm9ybWFsbHkgcHBwb2Utd2FuKSBjYXJyaWVzIHRoZSBkZWxlZ2F0ZWQgLzU2IHJvdXRlLgpmX3dhbl9kZXY9JChpZnN0YXR1cyB3YW4gMj4vZGV2L251bGwgfCBqc29uZmlsdGVyIC1lICdAWyJsM19kZXZpY2UiXScgMj4vZGV2L251bGwpClsgLW4gIiRmX3dhbl9kZXYiIF0gfHwgZl93YW5fZGV2PXBwcG9lLXdhbgoKIyBVTEEgc291cmNlIG5lZWRzIGl0cyBvd24gcm91dGluZyB0YWJsZTogdGhlIG1haW4gZGVmYXVsdCByb3V0ZSBpcwojIHNvdXJjZS1yZXN0cmljdGVkIHRvIHRoZSBkZWxlZ2F0ZWQgLzU2IGFuZCBkb2VzIG5vdCBtYXRjaCB0aGUgVUxBLgppcCAtNiBydWxlIHNob3cgfCBncmVwIC1xICdmcm9tIGZkYWE6YTE5MjpiMTY4OmNkNDQ6Oi82NCBsb29rdXAgMjAwJyB8fCB7CiAgaXAgLTYgcnVsZSBhZGQgZnJvbSBmZGFhOmExOTI6YjE2ODpjZDQ0OjovNjQgbG9va3VwIDIwMCBwcmlvcml0eSAxMDAwMAogIGxvZ2dlciAtdCB3Zy1sYW4taXB2NiAicmVzdG9yZWQgcnVsZSB0YWJsZSAyMDAiCn0KaXAgLTYgcm91dGUgc2hvdyB0YWJsZSAyMDAgfCBncmVwIC1xICdeZGVmYXVsdCcgfHwgewogIGlwIC02IHJvdXRlIGFkZCA6Oi8wIGRldiAiJGZfd2FuX2RldiIgdGFibGUgMjAwIG1ldHJpYyAxMDI0CiAgbG9nZ2VyIC10IHdnLWxhbi1pcHY2ICJyZXN0b3JlZCByb3V0ZSB0YWJsZSAyMDAgdmlhICRmX3dhbl9kZXYiCn0KCiMgS2VlcCB0aGUgTkFUNjYgU05BVCBzb3VyY2Ugb24gdGhlIGN1cnJlbnQgYnItbGFuIEdVQS4KZl9yb3V0ZXJfaXAoKSB7CiAgaXAgLTYgYWRkciBzaG93IGRldiBici1sYW4gc2NvcGUgZ2xvYmFsIDI+L2Rldi9udWxsIHwgYXdrICcvaW5ldDYgLyB7cHJpbnQgJDJ9JyB8IGN1dCAtZC8gLWYxIHwgZ3JlcCAtRSAnXlsyM10nIHwgaGVhZCAtMQp9CmZfc3JjPSQoZl9yb3V0ZXJfaXApClsgLW4gIiRmX3NyYyIgXSB8fCBleGl0IDAKZl9jdXJyZW50PSQodWNpIC1xIGdldCBmaXJld2FsbC53Z19sYW5faW50ZXJuZXQ2X21hc3Euc25hdF9pcCkKaWYgWyAiJGZfc3JjIiAhPSAiJGZfY3VycmVudCIgXTsgdGhlbgogIHVjaSBzZXQgZmlyZXdhbGwud2dfbGFuX2ludGVybmV0Nl9tYXNxLnNuYXRfaXA9IiRmX3NyYyIKICB1Y2kgY29tbWl0IGZpcmV3YWxsCiAgZnc0IHJlbG9hZAogIGxvZ2dlciAtdCB3Zy1sYW4taXB2NiAic25hdF9pcD0kZl9zcmMiCmZpCg==' | base64 -d > /etc/hotplug.d/iface/31-wg-lan-ipv6
         chmod 755 /etc/hotplug.d/iface/31-wg-lan-ipv6
         echo changed
       changed_when: false
@@ -364,6 +366,16 @@
             or (access_rules_result is changed)
             or (internet_remove_result is changed)
             or (wg_lan_snat_ip_result is changed)
+
+    # The UCI route6 is not always re-installed into table 200 by netifd
+    # after a WAN update. Run the deployed hotplug once so the rule, route
+    # and SNAT source are correct immediately after a playbook run too.
+    - name: Re-assert wg_lan IPv6 routing after the network reload
+      ansible.builtin.raw: |
+        [ -x /etc/hotplug.d/iface/31-wg-lan-ipv6 ] || exit 0
+        INTERFACE=wan ACTION=ifupdate /etc/hotplug.d/iface/31-wg-lan-ipv6
+      changed_when: false
+      when: access_internet_resolved == 'yes'
 
     # Record this playbook's resources in /etc/symbios/managed.json.
     - name: Record managed state
