@@ -513,7 +513,7 @@
           Type=oneshot
           ExecStart=/usr/local/sbin/symbios-crowdsec-bouncer.sh poll
       notify:
-      - "Reload systemd unit definitions"
+      - "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
 
     - name: "24/28 {{ l_playbookname }} - Deploy CrowdSec bouncer timer"
       ansible.builtin.copy:
@@ -536,7 +536,7 @@
           [Install]
           WantedBy=timers.target
       notify:
-      - "Reload systemd unit definitions"
+      - "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
 
     # The bouncer needs the engine container, which only exists after /symbios
     # is mounted and docker started: no boot enablement, the dispatcher in

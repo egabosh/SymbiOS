@@ -334,7 +334,7 @@
       group: "root"
       backup: true
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "24/39 {{ l_playbookname }} - /symbios/services/sftp-share/Dockerfile"
     ansible.builtin.blockinfile:
@@ -368,7 +368,7 @@
         ENTRYPOINT ["/docker-entrypoint.sh"]
       backup: true
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   # nslcd.conf stays plaintext because nslcd cannot read the age identity.
   # It is a root-only derived artifact of the store value resolved above.
@@ -397,7 +397,7 @@
       backup: true
     no_log: true
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "26/39 {{ l_playbookname }} - /symbios/services/sftp-share/nsswitch.conf (files + LDAP)"
     ansible.builtin.blockinfile:
@@ -413,7 +413,7 @@
         shadow: "files ldap"
       backup: true
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "27/39 {{ l_playbookname }} - /symbios/services/sftp-share/sftp-ldap-keys (pubkeys from LDAP for sshd)"
     ansible.builtin.blockinfile:
@@ -440,7 +440,7 @@
       backup: true
       validate: "/bin/bash -n %s"
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "28/39 {{ l_playbookname }} - /symbios/services/sftp-share/sftp-ldap-keys shebang"
     ansible.builtin.lineinfile:
@@ -539,7 +539,7 @@
       backup: true
       validate: "/bin/bash -n %s"
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "31/39 {{ l_playbookname }} - /symbios/services/sftp-share/docker-entrypoint.sh shebang"
     ansible.builtin.lineinfile:
@@ -625,7 +625,7 @@
       backup: true
       validate: "/usr/sbin/sshd -T -f %s"
     notify:
-    - "Restart sftp-share"
+    - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 
   - name: "35/39 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
     ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"

@@ -766,7 +766,7 @@
           [Install]
           WantedBy=multi-user.target
       notify:
-      - "Reload systemd unit definitions"
+      - "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
 
     - name: "42/49 INCLUDE after-mount-unit.yml {{ l_playbookname }} - Register Mailcow log forwarder for after-mount start"
       ansible.builtin.include_tasks: "../shared-tasks/after-mount-unit.yml"

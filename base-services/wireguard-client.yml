@@ -148,7 +148,7 @@
           [[ -f "{{ l_wireguard_conf_dir }}/${f_tunnel}.conf" ]] || continue
           if ! f_out="$("{{ git_root }}/scripts/symbios-write-wireguard-config.sh" --render "${f_tunnel}" 2>&1)"
           then
-            echo "render failed: '${f_tunnel}: ${f_out}"'
+            echo "render failed: ${f_tunnel}: ${f_out}"
             g_rc=1
             continue
           fi

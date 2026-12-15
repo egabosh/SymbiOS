@@ -857,7 +857,7 @@
         if grep -q "openwrt-vm-masquerade" /etc/ufw/before.rules; then
           echo "nat-rule-exists"
         elif grep -q '^\*nat' /etc/ufw/before.rules; then
-          LAST_COMMIT=$(grep -n '^COMMIT' /etc/ufw/before.rules | tail -1 | cut -d: "-f1)"
+          LAST_COMMIT=$(grep -n '^COMMIT' /etc/ufw/before.rules | tail -1 | cut -d: -f1)
           if [ -n "$LAST_COMMIT" ]; then
             sed -i "${LAST_COMMIT}i ${MARKER}\n${RULE}" /etc/ufw/before.rules
             echo "nat-rule-added"

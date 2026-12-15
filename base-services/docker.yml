@@ -245,10 +245,10 @@
                 "com.docker.network.enable_ipv6": "true"
               }
             },
-            "ipv6": "true,"
+            "ipv6": true,
             "fixed-cidr-v6": "fdab::/64",
-            "experimental": "true,"
-            "ip6tables": "true,"
+            "experimental": true,
+            "ip6tables": true,
             "dns": ["{{ docker_bridge_ip }}", "127.0.0.2"]
           }
       register: "daemon_json"

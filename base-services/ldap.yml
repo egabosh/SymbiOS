@@ -375,7 +375,7 @@
           ENTRYPOINT ["/docker-entrypoint.sh"]
         backup: true
       notify:
-      - "Restart ldap"
+      - "HANDLER {{ l_playbookname }} - Restart ldap"
 
     - name: "22/60 {{ l_playbookname }} - {{ docker_path }}/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
@@ -426,7 +426,7 @@
         backup: true
         validate: "/bin/bash -n %s"
       notify:
-      - "Restart ldap"
+      - "HANDLER {{ l_playbookname }} - Restart ldap"
 
     - name: "23/60 {{ l_playbookname }} - {{ docker_path }}/docker-entrypoint.sh shebang"
       ansible.builtin.lineinfile:
@@ -434,7 +434,7 @@
         insertbefore: "BOF"
         line: "#!/bin/bash"
       notify:
-      - "Restart ldap"
+      - "HANDLER {{ l_playbookname }} - Restart ldap"
 
     - name: "24/60 {{ l_playbookname }} - {{ docker_path }}/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:

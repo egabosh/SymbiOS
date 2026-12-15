@@ -218,7 +218,7 @@
           ENTRYPOINT ["/docker-entrypoint.sh"]
         backup: true
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     # nslcd.conf stays plaintext because nslcd cannot read the age identity.
     # It is a root-only derived artifact of the store value resolved above.
@@ -247,7 +247,7 @@
         backup: true
       no_log: true
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     # LDAP first (real uidNumber for file ownership), winbind as fallback so
     # smbd can resolve accounts it authenticates through.
@@ -265,7 +265,7 @@
           shadow: "files ldap"
         backup: true
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     # The share config. smbd parses it at startup and exits with a clear
     # error on invalid input (the container then fails its healthcheck), so
@@ -312,7 +312,7 @@
             valid users = @{{ samba_share_ldap_group }}
         backup: true
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     - name: "16/21 {{ l_playbookname }} - /symbios/services/samba/docker-entrypoint.sh"
       ansible.builtin.blockinfile:
@@ -351,7 +351,7 @@
         backup: true
         validate: "/bin/bash -n %s"
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     - name: "17/21 {{ l_playbookname }} - /symbios/services/samba/docker-entrypoint.sh shebang"
       ansible.builtin.lineinfile:
@@ -368,7 +368,7 @@
         group: "root"
         backup: true
       notify:
-      - "Restart samba"
+      - "HANDLER {{ l_playbookname }} - Restart samba"
 
     - name: "19/21 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"

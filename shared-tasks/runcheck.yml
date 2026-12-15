@@ -36,7 +36,7 @@
       g_http_code=$(wget -q -O /dev/null --server-response --timeout=10 "$g_svc_url" 2>&1 | grep -oE "HTTP/[0-9.]+" | tail -1 | grep -oE "[0-9]+$")
       if [ -z "$g_http_code" ] || [ "$g_http_code" -ge 500 ]
       then
-        g_echo_error "Healthcheck failed for {{ service_name }}: 'HTTP $g_http_code from $g_svc_url"'
+        g_echo_error "Healthcheck failed for {{ service_name }}: HTTP $g_http_code from $g_svc_url"
       fi
     backup: true
     validate: "/bin/bash -n %s"

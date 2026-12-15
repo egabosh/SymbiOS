@@ -294,7 +294,7 @@
 
         backup: true
       notify:
-      - "Restart authelia"
+      - "HANDLER {{ l_playbookname }} - Restart authelia"
 
 
     - name: "22/41 {{ l_playbookname }} - Check if mail settings are given (needed by 2FA)"
@@ -322,7 +322,7 @@
 
            backup: true
          notify:
-         - "Restart authelia"
+         - "HANDLER {{ l_playbookname }} - Restart authelia"
 
 
     - name: "25/41 {{ l_playbookname }} - generate authelia notifier mail"

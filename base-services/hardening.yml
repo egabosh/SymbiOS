@@ -97,7 +97,7 @@
         backup: true
         validate: "/usr/sbin/sshd -T -f %s"
       notify:
-      - "Restart sshd"
+      - "HANDLER {{ l_playbookname }} - Restart sshd"
       when: "nocontainer.stat.exists == true"
 
     - name: "05/22 {{ l_playbookname }} - Disable external sftp-Subsystem"
@@ -108,7 +108,7 @@
         validate: "/usr/sbin/sshd -T -f %s"
         backup: true
       notify:
-      - "Restart sshd"
+      - "HANDLER {{ l_playbookname }} - Restart sshd"
       when: "nocontainer.stat.exists == true"
 
     # CrowdSec (base-services/crowdsec.yml) replaces fail2ban entirely, so
@@ -189,7 +189,7 @@
           [Install]
           WantedBy=multi-user.target
       notify:
-      - "Reload systemd unit definitions"
+      - "HANDLER {{ l_playbookname }} - Reload systemd unit definitions"
       when: "nocontainer.stat.exists == true"
 
     # The unit config lives on the rootfs, but its log target is below
@@ -272,7 +272,7 @@
         - "nocontainer.stat.exists == true"
         - "hardening_swap_uuid.stdout | default('') | length > 0"
       notify:
-      - "Reactivate swap"
+      - "HANDLER {{ l_playbookname }} - Reactivate swap"
 
     - name: "19/22 {{ l_playbookname }} - Point fstab swap at the encrypted mapper"
       ansible.builtin.replace:
@@ -284,7 +284,7 @@
         - "nocontainer.stat.exists == true"
         - "hardening_swap_uuid.stdout | default('') | length > 0"
       notify:
-      - "Reactivate swap"
+      - "HANDLER {{ l_playbookname }} - Reactivate swap"
 
     - name: "20/22 {{ l_playbookname }} - Verify swap runs on the encrypted mapper"
       ansible.builtin.shell: "swapon --show=NAME --noheadings 2>/dev/null | grep -q /dev/mapper/cryptswap && echo ENCRYPTED || echo PLAIN"
