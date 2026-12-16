@@ -236,6 +236,20 @@ memberUid: ${f_member}
       exit 1
     fi
 
+    # Playbooks call --add-user on every reapply, so an existing membership is
+    # the desired state, not an error (same guard as create): without it
+    # ldapmodify reports "Type or value exists (20)" and the notification
+    # daemon mails a spurious ERROR. Do not fire hooks or audit for a member
+    # that was not added now.
+    f_members="$(f_ldap_exec ldapsearch -x -H "${f_ldap_uri}" -D "${f_bind_dn}" -y "${f_ldap_pw_file}" \
+      -b "${f_group_dn}" "(objectClass=posixGroup)" memberUid 2>/dev/null \
+      | grep '^memberUid:' | awk '{print $2}' || true)"
+    if [[ " ${f_members} " == *" ${f_uid} "* ]]
+    then
+      g_echo_note "User '${f_uid}' is already a member of group '${f_name}', nothing to do"
+      exit 0
+    fi
+
     g_echo_note "Adding '${f_uid}' to group '${f_name}'"
 
     f_ldif="dn: ${f_group_dn}

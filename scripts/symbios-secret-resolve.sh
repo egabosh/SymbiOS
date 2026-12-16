@@ -116,9 +116,12 @@ do
     if [[ -n "${f_fallback}" && "${f_fallback}" != secret:* ]]
     then
       printf '%s' "${f_fallback}" > "${f_value_file}"
-      g_echo_error "warning: ${f_name} resolved from legacy inventory (store not seeded)"
+      # Non-fatal by design (the run continues with the fallback/empty value),
+      # so this is a warning, not an error - g_echo_error would mail a
+      # spurious ERROR subject for an expected state.
+      g_echo_warn "${f_name} resolved from legacy inventory (store not seeded)"
     else
-      g_echo_error "warning: secret not in store, leaving empty: ${f_name}"
+      g_echo_warn "secret not in store, leaving empty: ${f_name}"
       : > "${f_value_file}"
     fi
   fi
