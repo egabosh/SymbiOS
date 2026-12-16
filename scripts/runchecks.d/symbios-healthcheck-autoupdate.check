@@ -1,0 +1,37 @@
+CHECK_CATEGORY="services"
+CHECK_TITLE="Updates"
+CHECK_DESC="Reports a failed or stale automatic update run."
+CHECK_DETAIL="Reads the status JSON written by autoupdate.sh (nightly maintenance) and standalone symbios-update.sh runs.|Errors when the last run reported failed modules; the full playbook output is in the autoupdate log (Settings -> Logs).|Warns when no run is recorded for more than three days - the nightly maintenance should have run."
+
+# Status file written by autoupdate.sh after every dispatcher run, and by
+# symbios-update.sh itself on standalone runs (WebUI button, manual). This
+# file is sourced by runchecks.sh - use return, exit would kill the daemon.
+g_upd_status="${g_log_dir}/autoupdate-last.json"
+
+if [[ ! -r "${g_upd_status}" ]]
+then
+  g_echo_warn "No update run recorded yet - the nightly maintenance has not written ${g_log_dir}/autoupdate-last.json."
+  return 0
+fi
+
+# A failed module (e.g. symbios playbook runs) is the strongest signal.
+# Note: jq's // operator would replace a false .ok with the fallback, so
+# compare the raw value instead of using '.ok // true'.
+if [[ "$(jq -r '.ok' "${g_upd_status}" 2>/dev/null)" != "true" ]]
+then
+  g_upd_failed="$(jq -r '(.failed // []) | join(", ")' "${g_upd_status}" 2>/dev/null)"
+  g_echo_error "Last update run failed (${g_upd_failed:-unknown}) - open Settings -> Updates, the full output is in the autoupdate log."
+fi
+
+# Staleness: the nightly maintenance runs every day; three days of silence
+# means at least two missed runs (or a disabled maintenance cron).
+g_upd_last="$(jq -r '.last_run // ""' "${g_upd_status}" 2>/dev/null)"
+if [[ -n "${g_upd_last}" ]]
+then
+  g_upd_last_ts="$(date -u -d "${g_upd_last}" +%s 2>/dev/null || echo 0)"
+  g_upd_age_h=$(( ( $(date -u +%s) - g_upd_last_ts ) / 3600 ))
+  if [[ "${g_upd_age_h}" -ge 72 ]]
+  then
+    g_echo_warn "Last update run is ${g_upd_age_h} hours old (${g_upd_last}) - the nightly maintenance may not be running."
+  fi
+fi
