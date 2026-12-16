@@ -164,7 +164,7 @@
                   except Exception as e:
                       import traceback
                       traceback.print_exc()
-                      self._json(500, {'error': "str(e)})"
+                      self._json(500, {'error': str(e)})
 
           if __name__ == '__main__':
               HTTPServer(('0.0.0.0', PORT), TTSHandler).serve_forever()

@@ -168,7 +168,7 @@
 
 
           def _authorized(self):
-              """Require Authorization: 'Bearer <shared llama.cpp key>."""'
+              """Require Authorization: Bearer <shared llama.cpp key>."""
               header = self.headers.get("Authorization", "")
               if not header.startswith("Bearer "):
                   return False
@@ -233,7 +233,7 @@
                       f"{WHISPER_BACKEND}/inference",
                       data=body,
                       headers={
-                          "Content-Type": "content_type,"
+                          "Content-Type": content_type,
                           "Accept": "application/json",
                       },
                       method="POST",
@@ -242,15 +242,15 @@
                       with urllib.request.urlopen(req, timeout=BACKEND_TIMEOUT) as resp:
                           backend_data = json.loads(resp.read())
                   except urllib.error.HTTPError as e:
-                      self._json(e.code, {"error": "e.read().decode()})"
+                      self._json(e.code, {"error": e.read().decode()})
                       return
                   except Exception as e:
-                      self._json(500, {"error": "str(e)})"
+                      self._json(500, {"error": str(e)})
                       return
           
                   # whisper.cpp returns {"text": "..."} already
                   text = backend_data.get("text", "")
-                  self._json(200, {"text": "text})"
+                  self._json(200, {"text": text})
           
               def _json(self, status, data):
                   payload = json.dumps(data).encode()

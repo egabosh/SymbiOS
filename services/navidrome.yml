@@ -132,7 +132,7 @@
           # A username is required, everything else has defaults
           if [[ -z "$g_user" ]]
           then
-            echo "Usage: '$g_prog <username> [password]" >&2'
+            echo "Usage: $g_prog <username> [password]" >&2
             exit 2
           fi
 
@@ -162,9 +162,9 @@
               "https://{{ service_domain }}/rest/ping.view?v=1.16.1&c=navidrome-passwd&u=$g_user&p=$g_pw" \
               | grep -q 'status="ok"'
           then
-            echo "$g_user: '$g_pw"'
+            echo "$g_user: $g_pw"
           else
-            echo "$g_prog: 'password set but API verification failed" >&2'
+            echo "$g_prog: password set but API verification failed" >&2
             exit 1
           fi
         backup: true

@@ -176,60 +176,60 @@
             marker: "# {mark} ANSIBLE MANAGED BLOCK"
             block: |
               dn: {{ldap_basedn}}
-              objectClass: "top"
-              objectClass: "dcObject"
-              objectClass: "organization"
-              o: "symbios"
-              dc: "openldap"
+              objectClass: top
+              objectClass: dcObject
+              objectClass: organization
+              o: symbios
+              dc: openldap
 
               dn: cn=readuser,{{ldap_basedn}}
-              objectClass: "simpleSecurityObject"
-              objectClass: "organizationalRole"
-              cn: "readuser"
-              description: "LDAP Read-Only Service Account. Do not remove!"
+              objectClass: simpleSecurityObject
+              objectClass: organizationalRole
+              cn: readuser
+              description: LDAP Read-Only Service Account. Do not remove!
               userPassword: {{ldap_password_readuser_hash}}
 
               dn: ou=users,{{ldap_basedn}}
-              objectClass: "organizationalUnit"
-              ou: "users"
+              objectClass: organizationalUnit
+              ou: users
 
               dn: ou=groups,{{ldap_basedn}}
-              objectClass: "organizationalUnit"
-              ou: "groups"
+              objectClass: organizationalUnit
+              ou: groups
 
               dn: cn={{ service_name }}-admins,ou=groups,{{ldap_basedn}}
-              objectClass: "top"
-              objectClass: "posixGroup"
+              objectClass: top
+              objectClass: posixGroup
               cn: {{ service_name }}-admins
               gidNumber: 30000
-              memberUid: "admin"
+              memberUid: admin
 
               dn: cn={{ service_name }}-users,ou=groups,{{ldap_basedn}}
-              objectClass: "top"
-              objectClass: "posixGroup"
+              objectClass: top
+              objectClass: posixGroup
               cn: {{ service_name }}-users
               gidNumber: 30001
-              memberUid: "admin"
+              memberUid: admin
 
               dn: cn=media,ou=groups,{{ldap_basedn}}
-              objectClass: "top"
-              objectClass: "posixGroup"
-              cn: "media"
+              objectClass: top
+              objectClass: posixGroup
+              cn: media
               gidNumber: 31000
-              description: "Shared media access group with fixed GID (see mediapaths.md). Do not remove!"
+              description: Shared media access group with fixed GID (see mediapaths.md). Do not remove!
 
               dn: uid=admin,ou=users,{{ldap_basedn}}
-              objectClass: "top"
-              objectClass: "inetOrgPerson"
-              objectClass: "posixAccount"
-              objectClass: "shadowAccount"
-              cn: "admin"
-              sn: "Administrator"
-              uid: "admin"
+              objectClass: top
+              objectClass: inetOrgPerson
+              objectClass: posixAccount
+              objectClass: shadowAccount
+              cn: admin
+              sn: Administrator
+              uid: admin
               uidNumber: 30000
               gidNumber: 30001
-              homeDirectory: "/home/admin"
-              loginShell: "/bin/bash"
+              homeDirectory: /home/admin
+              loginShell: /bin/bash
               userPassword: {{ldap_password_hash}}
           no_log: true
 
@@ -338,9 +338,9 @@
           # On fresh installs it comes in via slapd.conf (see the
           # openssh-lpk.schema twin); this LDIF twin is live-added on
           # existing installs (see openssh-lpk task below).
-          dn: "cn=openssh-lpk,cn=schema,cn=config"
-          objectClass: "olcSchemaConfig"
-          cn: "openssh-lpk"
+          dn: cn=openssh-lpk,cn=schema,cn=config
+          objectClass: olcSchemaConfig
+          cn: openssh-lpk
           olcAttributeTypes: "( 1.3.6.1.4.1.24552.500.1.1.1.13 NAME 'sshPublicKey' DESC 'OpenSSH public key' EQUALITY octetStringMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.40 )"
           olcObjectClasses: "( 1.3.6.1.4.1.24552.500.1.1.2.0 NAME 'ldapPublicKey' DESC 'OpenSSH public key objectclass' SUP top AUXILIARY MUST ( uid ) MAY ( sshPublicKey ) )"
         backup: true
@@ -811,17 +811,17 @@
         content: |
           # /etc/nsswitch.conf - SymbiOS LDAP-aware variant
           # Activated by symbios-nsswitch-activate.sh after mount + nslcd ready.
-          passwd: "files ldap"
-          group: "files ldap"
-          shadow: "files ldap"
-          gshadow: "files ldap"
-          hosts: "files mdns4_minimal [NOTFOUND=return] dns"
-          networks: "files"
-          protocols: "db files"
-          services: "db files"
-          ethers: "db files"
-          rpc: "db files"
-          netgroup: "nis"
+          passwd: files ldap
+          group: files ldap
+          shadow: files ldap
+          gshadow: files ldap
+          hosts: files mdns4_minimal [NOTFOUND=return] dns
+          networks: files
+          protocols: db files
+          services: db files
+          ethers: db files
+          rpc: db files
+          netgroup: nis
 
     - name: "59/60 {{ l_playbookname }} - Install nsswitch activation helper (rootfs, boot policy)"
       ansible.builtin.copy:

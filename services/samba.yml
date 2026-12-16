@@ -260,9 +260,9 @@
         create: true
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
-          passwd: "files ldap winbind"
-          group: "files ldap winbind"
-          shadow: "files ldap"
+          passwd: files ldap winbind
+          group: files ldap winbind
+          shadow: files ldap
         backup: true
       notify:
       - "HANDLER {{ l_playbookname }} - Restart samba"

@@ -408,9 +408,9 @@
       create: true
       marker: "# {mark} ANSIBLE MANAGED BLOCK"
       block: |
-        passwd: "files ldap"
-        group: "files ldap"
-        shadow: "files ldap"
+        passwd: files ldap
+        group: files ldap
+        shadow: files ldap
       backup: true
     notify:
     - "HANDLER {{ l_playbookname }} - Restart sftp-share"

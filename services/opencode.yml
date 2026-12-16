@@ -272,9 +272,9 @@
           # Coding Standards
 
           ## General
-          - "All comments and variable names are in English"
-          - "Use gaboshlib (/etc/bash/gaboshlib) whenever sensible and available"
-          - "Use Ansible playbooks for installations and configurations by default"
+          - All comments and variable names are in English
+          - Use gaboshlib (/etc/bash/gaboshlib) whenever sensible and available
+          - Use Ansible playbooks for installations and configurations by default
         dest: "/symbios/services/opencode/opencode-config/AGENTS.md"
         mode: 0644
         force: false
@@ -315,8 +315,8 @@
                 "settings": {
                   {{ opencode_base_url_line }}
                   {{ opencode_api_key_line }}
-                  "headerTimeout": "3600000,"
-                  "timeout": "3600000,"
+                  "headerTimeout": 3600000,
+                  "timeout": 3600000,
                   "chunkTimeout": 1800000
                 },
                 "models": {
@@ -328,17 +328,16 @@
                       "maxTokensField": "max_tokens"
                     },
                     "capabilities": {
-                      "tools": "true,"
+                      "tools": true,
                       "input": ["text", "image"],
-                      "output":
-                        - "text"
+                      "output": ["text"]
                     },
                     "limit": {
-                      "context": "160000,"
+                      "context": 160000,
                       "output": 8192
                     },
                     "body": {
-                      "temperature": "0.7,"
+                      "temperature": 0.7,
                       "top_p": 0.8
                     },
                     "variants": [
@@ -384,7 +383,7 @@
             "shell": "/bin/bash",
             "instructions": ["AGENTS.md"],
             "compaction": {
-              "auto": "true,"
+              "auto": true,
               "keep": {
                 "tokens": 15000
               }

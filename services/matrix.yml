@@ -179,19 +179,19 @@
             public_base: "https://matrix-auth.{{ base_domain }}/"
             listeners:
               # Everything a browser or client talks to goes through Traefik.
-              - name: "12/59 {{ l_playbookname }} - web"
+              - name: web
                 resources:
-                  - name: "13/59 {{ l_playbookname }} - discovery"
-                  - name: "14/59 {{ l_playbookname }} - human"
-                  - name: "15/59 {{ l_playbookname }} - oauth"
-                  - name: "16/59 {{ l_playbookname }} - compat"
-                  - name: "17/59 {{ l_playbookname }} - graphql"
-                  - name: "18/59 {{ l_playbookname }} - assets"
+                  - name: discovery
+                  - name: human
+                  - name: oauth
+                  - name: compat
+                  - name: graphql
+                  - name: assets
                 binds:
                   - address: '[::]:8080'
-              - name: "19/59 {{ l_playbookname }} - internal"
+              - name: internal
                 resources:
-                  - name: "20/59 {{ l_playbookname }} - health"
+                  - name: health
                 binds:
                   - address: '[::]:8081'
           database:
@@ -626,10 +626,10 @@
                       "base_url": "https://vector.im"
                   }
               },
-              "disable_custom_urls": "true,"
-              "disable_guests": "true,"
-              "disable_login_language_selector": "true,"
-              "disable_3pid_login": "true,"
+              "disable_custom_urls": true,
+              "disable_guests": true,
+              "disable_login_language_selector": true,
+              "disable_3pid_login": true,
               "brand": "Element",
               "integrations_ui_url": "https://scalar.vector.im/",
               "integrations_rest_url": "https://scalar.vector.im/api",
@@ -641,9 +641,9 @@
                   "https://scalar-staging.riot.im/scalar/api"
               ],
               "default_country_code": "US",
-              "show_labs_settings": "false,"
+              "show_labs_settings": false,
               "features": {},
-              "default_federate": "true,"
+              "default_federate": true,
               "default_theme": "dark",
               "default_device_display_name" : "Matrix",
               "room_directory": {
@@ -661,7 +661,7 @@
               },
               "element_call": {
                   "url": "https://call.element.io",
-                  "participant_limit": "8,"
+                  "participant_limit": 8,
                   "brand": "Element Call"
               },
               "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx"
