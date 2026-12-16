@@ -75,4 +75,4 @@
     insertafter: "^# END ANSIBLE MANAGED BLOCK OIDC CLIENTS$"
     backup: true
     validate: "/usr/local/bin/yq e '.' %s"
-  notify: "Restart authelia"
+  notify: "HANDLER {{ l_playbookname }} - Restart authelia"

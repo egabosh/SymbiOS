@@ -86,7 +86,7 @@
         owner: "root"
         group: "{{ media_gid | default(31000) }}"
         state: "directory"
-        mode: 2770
+        mode: '2770'
 
     # /symbios/services/youtube-dl/Dockerfile
     - name: "03/08 {{ l_playbookname }} - /symbios/services/youtube-dl/Dockerfile"

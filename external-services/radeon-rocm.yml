@@ -42,7 +42,7 @@
         state: "directory"
         owner: "root"
         group: "root"
-        mode: 1777
+        mode: "1777"
 
     - name: "03/10 {{ l_playbookname }} - Install base packages (curl, tar, zstd, ca-certificates, wget)"
       ansible.builtin.apt:

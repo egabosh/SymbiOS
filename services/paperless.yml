@@ -231,7 +231,7 @@
               labels: []
             
             paperless-broker:
-              image: "redis:6.0"
+              image: "redis:latest"
               container_name: "paperless-broker"
               restart: "unless-stopped"
               volumes:
@@ -251,13 +251,7 @@
         validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart paperless"
 
-    - name: "08/19 {{ l_playbookname }} - Start paperless"
-      ansible.builtin.shell: "docker compose up -d"
-      args:
-        chdir: "/symbios/services/paperless"
-      changed_when: false
-
-    - name: "09/19 {{ l_playbookname }} - Ensure the media archive and consume directories exist"
+    - name: "08/19 {{ l_playbookname }} - Ensure the media archive and consume directories exist"
       ansible.builtin.file:
         path: "{{ item.path }}"
         owner: "{{ item.owner }}"
@@ -267,6 +261,15 @@
       loop:
         - { path: "{{ paperless_media_path }}", owner: root, mode: '2750' }
         - { path: "{{ paperless_consume_path }}", owner: "{{ paperless_uid }}", mode: '2770' }
+
+    # Must run after the directories above exist: the compose mounts use
+    # long syntax with create_host_path false, so a missing bind source
+    # fails the container creation loudly instead of auto-creating dirs.
+    - name: "09/19 {{ l_playbookname }} - Start paperless"
+      ansible.builtin.shell: "docker compose up -d"
+      args:
+        chdir: "/symbios/services/paperless"
+      changed_when: false
 
     - name: "10/19 {{ l_playbookname }} - Grant the paperless user write access on the shared archive (group stays read-only)"
       ansible.builtin.shell: setfacl -m u:{{ paperless_uid }}:rwx "{{ paperless_media_path }}" && setfacl -d -m u:{{ paperless_uid }}:rwx "{{ paperless_media_path }}"
@@ -283,7 +286,7 @@
         path: "{{ paperless_consume_path }}"
         owner: "{{ paperless_uid }}"
         group: "{{ media_gid | default(31000) }}"
-        mode: 2770
+        mode: '2770'
 
     - name: "13/19 INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for paperless"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"

@@ -141,7 +141,9 @@
         group: "{{ media_gid_number }}"
         # Group lists, everyone traverses (needed for share-only SFTP users
         # reaching their home/share below; libraries stay hidden via 2750).
-        mode: 2751
+        # Quoted on purpose: an unquoted 4-digit mode is a decimal int and
+        # lands in chmod as wrong octal bits (2751 -> 5277).
+        mode: '2751'
         state: "directory"
 
     - name: "10/16 {{ l_playbookname }} - Create the read-only media library directories"
@@ -149,7 +151,7 @@
         path: "{{ item }}"
         owner: "root"
         group: "{{ media_gid_number }}"
-        mode: 2750
+        mode: '2750'
         state: "directory"
       loop: "{{ media_dirs_ro }}"
 
@@ -158,7 +160,7 @@
         path: "{{ item }}"
         owner: "root"
         group: "{{ media_gid_number }}"
-        mode: 2770
+        mode: '2770'
         state: "directory"
       loop: "{{ media_dirs_rw }}"
 

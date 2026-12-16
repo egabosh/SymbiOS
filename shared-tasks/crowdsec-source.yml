@@ -49,7 +49,7 @@
     # itself starts with "---" so it opens a new YAML document no matter
     # which managed block was written first in the file.
     block: "{{ ('---\n' ~ (crowdsec_sources | map('to_yaml') | join('\n---\n'))) if crowdsec_sources | length > 0 else '' }}"
-  notify: "Restart CrowdSec stack"
+  notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
 # The skeleton owns the services/crowdsec/volumes mapping; the per-service
 # blocks below append list items to it. It is written here (not in
@@ -84,4 +84,4 @@
     # missing source instead of starting against an auto-created empty dir.
     block: "{{ (crowdsec_mounts | to_yaml) | trim | indent(6, true) }}"
   when: "crowdsec_mounts | default([]) | length > 0"
-  notify: "Restart CrowdSec stack"
+  notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
