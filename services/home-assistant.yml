@@ -823,7 +823,7 @@
           done
           if [[ -n "$f_output" ]]
           then
-            g_echo_error "Matter control unavailable but device pingable: '${f_output}"'
+            g_echo_error "Matter control unavailable but device pingable: ${f_output}"
           fi
         backup: true
         validate: "/bin/bash -n %s"

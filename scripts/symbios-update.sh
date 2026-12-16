@@ -28,10 +28,19 @@ g_symbios_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source "$g_symbios_dir/symbios-lib.sh"
 g_lockfile
 
+# Standalone detection: when called from autoupdate.sh the dispatcher
+# exports SYMBIOS_UPDATE_LOG and writes the combined status JSON itself.
+# A standalone run (WebUI button, manual) has to do both on its own.
+g_standalone_update=false
+if [[ -z "${SYMBIOS_UPDATE_LOG:-}" ]]
+then
+  g_standalone_update=true
+fi
+
 # Also log standalone runs to the shared update log for the WebUI log
 # viewer. When called from autoupdate.sh the variable is already exported
 # and the output is logged there - skip to avoid double entries.
-if [[ -z "${SYMBIOS_UPDATE_LOG:-}" ]] && [[ -n "${g_log_dir}" ]]
+if [[ "${g_standalone_update}" == true ]] && [[ -n "${g_log_dir}" ]]
 then
   export SYMBIOS_UPDATE_LOG="${g_log_dir}/autoupdate.log"
   if mkdir -p "${g_log_dir}" 2>/dev/null || [[ -d "${g_log_dir}" ]]
@@ -88,6 +97,32 @@ function f_applies_here {
       true
       ;;
   esac
+}
+
+# Write the status JSON the autoupdate healthcheck and the Updates page read
+# (same format as the dispatcher's autoupdate-last.json). Only for standalone
+# runs: a dispatcher run exports SYMBIOS_UPDATE_LOG and writes its own
+# combined result afterwards, which must not be clobbered here. Dry runs never
+# touch the status - they apply nothing.
+function f_write_update_status {
+  [[ "${g_standalone_update}" == true ]] || return 0
+  [[ "${g_dry_run}" == true ]] && return 0
+  [[ -n "${g_log_dir}" ]] || return 0
+
+  local f_failed_json="" f_pb
+  for f_pb in ${g_failed}
+  do
+    [[ -n "${f_failed_json}" ]] && f_failed_json="${f_failed_json}, "
+    f_failed_json="${f_failed_json}\"${f_pb}\""
+  done
+
+  mkdir -p "${g_log_dir}" 2>/dev/null || true
+  printf '{"last_run": %s, "ok": %s, "modules": ["symbios"], "failed": [%s]}\n' \
+    "$(printf '%s' "$(date --iso-8601=seconds)" | f_json_escape)" \
+    "$(if [[ -z "${g_failed}" ]]; then echo true; else echo false; fi)" \
+    "${f_failed_json}" \
+    > "${g_log_dir}/autoupdate-last.json.tmp" \
+    && mv "${g_log_dir}/autoupdate-last.json.tmp" "${g_log_dir}/autoupdate-last.json"
 }
 
 # Parse arguments
@@ -370,6 +405,9 @@ then
 fi
 
 g_echo_note "Update completed at $(date)"
+# Record the result for the Updates page / autoupdate healthcheck (standalone
+# runs only; see f_write_update_status).
+f_write_update_status
 # The autoupdate dispatcher sources this script via a module, so the last
 # command must carry the failure status of the playbook runs above.
 [[ -z "${g_failed}" ]]

@@ -436,7 +436,7 @@
         ldapsearch -x -LLL -o ldif-wrap=no -H ldap://symbios-base-ldap \
           -D "${f_binddn}" -W \
           -b "ou=users,${f_base}" "(uid=${f_uid})" sshPublicKey 2>/dev/null \
-          <<< "${f_bindpw}" | sed -n 's/^sshPublicKey: //p'"
+          <<< "${f_bindpw}" | sed -n 's/^sshPublicKey: //p'
       backup: true
       validate: "/bin/bash -n %s"
     notify:
@@ -488,7 +488,7 @@
         done
 
         # Landing dirs for every SFTP-eligible user (media + shared-* groups)
-        for g_user in $(getent passwd 2>/dev/null | cut -d: "-f1)"
+        for g_user in $(getent passwd 2>/dev/null | cut -d: -f1)
         do
           if ! id -nG "${g_user}" 2>/dev/null | tr ' ' '\n' | grep -qxE 'media|shared-.*'
           then

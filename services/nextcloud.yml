@@ -872,7 +872,7 @@
             docker compose -f /symbios/services/nextcloud/docker-compose.yml exec -T -u www-data nextcloud ./occ log:tail 1000 | grep " Error " | grep -v "Can't get app storage," | dd bs=1M count=1 2>/dev/null >"${g_tmp}/nextcloud-error.log"
             if [ -s "${g_tmp}/nextcloud-error.log" ]
             then
-              g_echo_error "Errors in Nextcloud Log: '$(cat "${g_tmp}/nextcloud-error.log")"'
+              g_echo_error "Errors in Nextcloud Log: $(cat "${g_tmp}/nextcloud-error.log")"
             fi
           fi
 
@@ -924,7 +924,7 @@
           fi
           if [[ -n "${g_lock_report}" ]]
           then
-            g_echo_warn "Stale Nextcloud lock files: '${g_lock_report}"'
+            g_echo_warn "Stale Nextcloud lock files: ${g_lock_report}"
           fi
         backup: true
         validate: "/bin/bash -n %s"

@@ -1120,7 +1120,7 @@
           date > "$g_check_file"
           if ! virsh list --name | grep -q openwrt
           then
-            g_echo_error "Healthcheck failed for openwrt-vm: 'VM not running"'
+            g_echo_error "Healthcheck failed for openwrt-vm: VM not running"
           fi
         backup: true
         validate: "/bin/bash -n %s"

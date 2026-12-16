@@ -451,19 +451,19 @@
           sed -i "s/\!POSTGRESPASSWORD\!/$postgresqlpassword/g" env env.db
           sed -i "s/\!MATRIX_SEV_USER_PASSWORD\!/$matrixsrvuserpassword/g" env.user
 
-          if ! grep -q "name: 'psycopg2" data/homeserver.yaml'
+          if ! grep -q "name: psycopg2" data/homeserver.yaml
           then
             # Remove sqlite config
             sed -i '/database:/,/database: \/data\/homeserver.d/d' data/homeserver.yaml
             # add postgres config
             echo "
           database:
-            name: "psycopg2"
+            name: psycopg2
             args:
-              user: "$postgresqluser"
-              password: "$postgresqlpassword"
-              database: "synapse"
-              host: "matrix-db"
+              user: $postgresqluser
+              password: $postgresqlpassword
+              database: synapse
+              host: matrix-db
               cp_min: 5
               cp_max: 10
             " >>data/homeserver.yaml

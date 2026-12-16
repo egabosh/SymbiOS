@@ -296,10 +296,10 @@
           f_check_cache "symbios-healthcheck-matrix-client" || return 2>/dev/null || true
           if ! docker ps --no-trunc 2>/dev/null | grep -q "matrix-notify-runner"
           then
-            g_echo_error "Healthcheck failed for matrix-client: 'container matrix-notify-runner not running"'
+            g_echo_error "Healthcheck failed for matrix-client: container matrix-notify-runner not running"
           elif [[ ! -p "${f_matrix_fifo}" ]]
           then
-            g_echo_error "Healthcheck failed for matrix-client: 'FIFO ${f_matrix_fifo} missing"'
+            g_echo_error "Healthcheck failed for matrix-client: FIFO ${f_matrix_fifo} missing"
           elif [[ -s "${f_matrix_token_file}" ]]
           then
             f_matrix_membership="$(python3 - "${f_matrix_homeserver}" "${f_matrix_user}" "${f_matrix_room}" "${f_matrix_token_file}" <<'PYEOF' 2>/dev/null
@@ -321,10 +321,10 @@
           )"
             if [[ "${f_matrix_membership}" == "not-joined" ]]
             then
-              g_echo_error "Healthcheck failed for matrix-client: 'sender ${f_matrix_user} is not joined to ${f_matrix_room}"'
+              g_echo_error "Healthcheck failed for matrix-client: sender ${f_matrix_user} is not joined to ${f_matrix_room}"
             elif [[ "${f_matrix_membership}" == "unknown" ]]
             then
-              g_echo_error "Healthcheck failed for matrix-client: 'cannot verify room membership (token invalid or homeserver unreachable)"'
+              g_echo_error "Healthcheck failed for matrix-client: cannot verify room membership (token invalid or homeserver unreachable)"
             fi
           fi
       when: "matrix_client_active | bool"

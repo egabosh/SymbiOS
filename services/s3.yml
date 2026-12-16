@@ -217,7 +217,7 @@
           # Print usage when called without a valid action
           if [ -z "$f_action" ] || [ -z "$f_user" ]
           then
-            echo "Usage: 's3-user.sh {add|del|list|passwd} <user> [password]" >&2'
+            echo "Usage: s3-user.sh {add|del|list|passwd} <user> [password]" >&2
             exit 1
           fi
 
@@ -265,7 +265,7 @@
               echo "User ${f_user} removed."
               ;;
             *)
-              echo "Unknown action: '${f_action}" >&2'
+              echo "Unknown action: ${f_action}" >&2
               exit 1
               ;;
           esac

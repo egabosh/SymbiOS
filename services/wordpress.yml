@@ -634,10 +634,10 @@
             set +a
             if [[ -z "${WORDPRESS_DB_ROOT_PASSWORD:-}" ]]
             then
-              g_echo_error "WordPress backup skipped: 'no root password in .env"'
+              g_echo_error "WordPress backup skipped: no root password in .env"
             elif ! docker ps -qf "name=^symbios-wordpress-db$" | grep -q .
             then
-              g_echo_error "WordPress backup skipped: 'symbios-wordpress-db not running"'
+              g_echo_error "WordPress backup skipped: symbios-wordpress-db not running"
             else
               g_timestamp=$(date +"%Y%m%d%H%M")
               # Write a 0600 client defaults file inside the container via
@@ -652,7 +652,7 @@
                     'exec /usr/bin/mariadb-dump --defaults-extra-file=/tmp/.symbios-db.cnf --no-tablespaces -uroot --single-transaction --quick --routines --triggers --events --all-databases' \
                     2>${g_tmp}/dberr | gzip > $g_backupdir/symbios-wordpress-db-all-$g_timestamp.sql.gz
               then
-                g_echo_error "WordPress DB backup failed: '$(cat ${g_tmp}/dberr)"'
+                g_echo_error "WordPress DB backup failed: $(cat ${g_tmp}/dberr)"
               fi
               docker exec symbios-wordpress-db rm -f /tmp/.symbios-db.cnf
               g_old_backups=$(ls -1 $g_backupdir/symbios-wordpress-db-*.gz 2>/dev/null | wc -l)
