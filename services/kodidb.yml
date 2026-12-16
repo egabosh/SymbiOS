@@ -245,6 +245,7 @@
                 com.docker.network.bridge.name: "br-kodidb"
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify:
         - "HANDLER {{ l_playbookname }} - Restart mariadb"
 
@@ -288,6 +289,7 @@
                   servers:
                     - url: "http://kodidb--ssl:80"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "07/16 {{ l_playbookname }} - Get letsencrypt cert from traefik"
       ansible.builtin.shell: "{{ data_root }}/autoupdate.d/kodidb-ssl.update"

@@ -233,6 +233,7 @@
               }
             }
           }
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart ComfyUI"
 
     - name: "18/19 {{ l_playbookname }} - Set ownership on ComfyUI directory"

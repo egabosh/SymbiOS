@@ -135,6 +135,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart s3"
 
     # /symbios/services/s3/genpw.sh (generate Random PW for the initial user)
@@ -325,6 +326,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "12/15 {{ l_playbookname }} - Deploy LDAP password hook (s3 htpasswd password sync)"
       ansible.builtin.copy:

@@ -96,6 +96,7 @@
         owner: "root"
         group: "root"
         mode: 0700
+        validate: "/bin/bash -n %s"
       loop: "{{ _openvpn_tunnels }}"
       when: "(item.1.mode | default('upload')) == 'fetch'"
       changed_when: true

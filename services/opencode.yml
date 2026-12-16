@@ -155,6 +155,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       no_log: true
       notify: "HANDLER {{ l_playbookname }} - Restart opencode"
 
@@ -220,6 +221,7 @@
                   servers:
                     - url: "http://opencode:80"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       no_log: true
 
     - name: "09/20 {{ l_playbookname }} - /symbios/services/opencode/Dockerfile"
@@ -397,6 +399,7 @@
         owner: "root"
         group: "root"
         #backup: true
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
       no_log: true
       #args:
       #  creates: /symbios/services/opencode/opencode-config/opencode.json

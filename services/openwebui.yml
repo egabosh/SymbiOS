@@ -176,6 +176,7 @@
                   servers:
                     - url: "http://openwebui:8080"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
 #######################
 #### OIDC Authelia ####
@@ -202,6 +203,7 @@
         mode: 0644
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
 
     # The terminal container reads the key from a bind mount, so it never
@@ -227,6 +229,7 @@
         mode: 0440
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
 
     - name: "13/34 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (openwebui-users / openwebui-admins)"
@@ -263,6 +266,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
 ###########################
 #### OpenWebUI Automation #

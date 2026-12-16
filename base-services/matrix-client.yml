@@ -104,6 +104,7 @@
         owner: "root"
         group: "root"
         mode: 0644
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
       when: "matrix_client_active | bool"
 
     - name: "07/26 {{ l_playbookname }} - Write pipes.json (single notify room)"
@@ -114,6 +115,7 @@
         mode: 0644
         content: |
           {"rooms": [{"name": "notify", "alias": "{{ matrix_room }}", "data": "/data/notify", "fifo": "/fifos/matrix-room-notify.fifo", "forward_history": true}]}
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
       when: "matrix_client_active | bool"
 
     - name: "08/26 {{ l_playbookname }} - Write docker-compose.yml (persistent pipes-runner daemon)"
@@ -136,6 +138,7 @@
                 - {{ l_matrix_client_fifo }}:/fifos/matrix-room-notify.fifo
               entrypoint: "python3 -u /app/pipes_runner.py /app/pipes.json"
               restart: "unless-stopped"
+        validate: "/usr/local/bin/yq e '.' %s"
       when: "matrix_client_active | bool"
 
     # The FIFO carries notifications from symbios-notify.sh (which may run
@@ -327,6 +330,7 @@
               g_echo_error "Healthcheck failed for matrix-client: cannot verify room membership (token invalid or homeserver unreachable)"
             fi
           fi
+        validate: "/bin/bash -n %s"
       when: "matrix_client_active | bool"
 
     # --- Teardown when matrix notifications are disabled ---

@@ -196,6 +196,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart forgejo"
 
     # Hide the username/password form on the sign-in page (Forgejo 8.0 has no

@@ -262,6 +262,7 @@
         mode: 0644
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
       when: "nocontainer.stat.exists"
 
     - name: "16/95 {{ l_playbookname }} - Install Basic Packages if not running in container"

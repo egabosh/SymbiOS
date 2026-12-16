@@ -284,6 +284,7 @@
         owner: "root"
         group: "root"
         mode: 0400
+        validate: "/bin/bash -n %s"
 
     - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"

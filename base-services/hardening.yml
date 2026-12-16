@@ -159,6 +159,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
       when: "nocontainer.stat.exists == true"
 
     - name: "10/22 {{ l_playbookname }} - Deploy sshd log forwarder service"

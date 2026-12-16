@@ -526,6 +526,7 @@
               external: true
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart jellyfin"
 
     - name: "29/46 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure jellyfin is running"
@@ -581,6 +582,7 @@
                     - "X-Forwarded-Server"
                     - "X-Forwarded-Uri"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "31/46 INCLUDE traefik-provider.yml {{ l_playbookname }} - Traefik provider snippet for jellyfin"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-provider.yml"
@@ -623,6 +625,7 @@
                   servers:
                     - url: "http://jellyfin:8096"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "33/46 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for Jellyfin OIDC login"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"

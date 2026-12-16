@@ -152,6 +152,7 @@
             symbios_base_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart {{ service_name }}"
 
     - name: "05/49 {{ l_playbookname }} - Sync webui source"
@@ -264,6 +265,7 @@
         owner: "root"
         group: "root"
         mode: 0755
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
 
     - name: "17/49 {{ l_playbookname }} - Install boot unlock LUKS helper"
       ansible.builtin.copy:
@@ -272,6 +274,7 @@
         owner: "root"
         group: "root"
         mode: 0755
+        validate: "/bin/bash -n %s"
 
     - name: "18/49 {{ l_playbookname }} - Create boot unlock static directories"
       ansible.builtin.file:
@@ -497,6 +500,7 @@
         owner: "root"
         group: "root"
         mode: 0755
+        validate: "/bin/bash -n %s"
 
     - name: "36/49 {{ l_playbookname }} - Cron: extract LE cert for boot unlock (every 5min)"
       ansible.builtin.cron:

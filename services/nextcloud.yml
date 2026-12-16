@@ -567,6 +567,7 @@
               external: true
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart nextcloud"
 
     - name: "18/41 {{ l_playbookname }} - Patch Redis password into docker-compose.yml"
@@ -656,6 +657,7 @@
                   servers:
                     - url: "http://nextcloud-collabora:9980"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
 
     #######################
@@ -776,6 +778,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "36/41 {{ l_playbookname }} - Reconcile Nextcloud admins on every apply (heals drift the hook never saw)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-nextcloud-admin-sync.sh 2>&1"

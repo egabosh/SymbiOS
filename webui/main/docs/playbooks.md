@@ -634,6 +634,17 @@ Layout, sharing and syntax rules for every playbook in `services/` and
   unavoidable. No multi-line `{% for/if %}` inside `block:`/`content:`
   (indent drift) - use single-line `{{ ... if ... else ... }}` or a
   `set_fact` above the task.
+- **Style rules never touch literal blocks**: consistent quoting,
+  boolean/number formatting and task numbering apply ONLY to YAML scalars
+  that Ansible parses - never to the text inside `content: |`, `block: |`
+  or `raw: |`. Those blocks are rendered verbatim into JSON, Python,
+  shell scripts, LDIF, nsswitch.conf and other config files, where quotes
+  are literal characters and corrupt the payload (the 2026-12 quote pass
+  broke nine playbooks this way: quoted JSON numbers, YAML lists instead
+  of inline arrays, task numbering leaking into rendered config names).
+  Inside a literal block only change quoting when the target format needs
+  it. Same for embedded `- name:` lines: task numbering belongs to the
+  playbook tasks, not to rendered files.
 - **Traefik routing**: `shared-tasks/traefik-provider.yml` for the standard
   single-router case; inline `blockinfile` only for multi-router/special
   setups. Every playbook rendering a provider snippet must also resolve the
@@ -646,9 +657,24 @@ Layout, sharing and syntax rules for every playbook in `services/` and
   `runcheck-docker.yml` and ends with `state-register.yml` via include.
 - **Comments**: WHY not WHAT. Temporary migrations carry
   `# REMOVE-AFTER: YYYY-MM`; no history essays (belong in commit messages).
+- **Validate on config writes**: every `copy`/`template`/`blockinfile` task
+  that writes a text file carries a format-appropriate `validate:` (plus
+  `backup: yes` where the file is live config), so a corrupted render fails
+  the task instead of landing on disk. Validators by file type: shell
+  scripts, `.check` healthchecks and `*.hook` use `/bin/bash -n %s`; Python
+  uses `python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s`;
+  JSON uses `python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s`;
+  YAML uses `/usr/local/bin/yq e '.' %s` (yq is deployed to the host by
+  `basics.yml`; validate runs on the target host, so only reference tools
+  that exist there). Formats without a simple local validator (systemd
+  units, cron.d, logrotate, sshd/nginx fragments) stay without one. For
+  `blockinfile` the validator sees the merged file - only add it when the
+  base file is valid on its own and the managed block keeps it valid.
+  Caveat: `validate:` only executes when the module actually writes, so an
+  idempotent run does not prove the validator passes.
 - **Check before commit**: `ansible-playbook --syntax-check`,
   `ansible-playbook --check` on symbios-dev,
-  `runchecks-results.json` green. `validate:` + `backup: yes` on config writes.
+  `runchecks-results.json` green.
 
 ---
 

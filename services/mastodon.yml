@@ -210,6 +210,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     # Named policy per instance: only members of that instance's LDAP groups
     # may complete the OIDC flow. No forward auth on the site itself, otherwise
@@ -223,6 +224,7 @@
         # block is rewritten by authelia.yml and would drop these policies.
         insertbefore: "^# BEGIN ANSIBLE MANAGED BLOCK OIDC CLIENTS$"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       loop: "{{ mastodon_instances }}"
       loop_control:
         label: "{{ item.name }}"
@@ -303,6 +305,7 @@
         owner: "root"
         group: "docker"
         mode: 0440
+        validate: "/usr/local/bin/yq e '.' %s"
       when: "mastodon_instances | length > 0"
       notify: "HANDLER {{ l_playbookname }} - Restart mastodon"
 
@@ -315,6 +318,7 @@
         owner: "root"
         group: "docker"
         mode: 0444
+        validate: "/usr/local/bin/yq e '.' %s"
       when: "mastodon_instances | length > 0"
 
     - name: "21/31 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy HTTP healthcheck of each instance"

@@ -180,6 +180,7 @@
           statics:
             - parsed: "client_username"
               expression: "TrimSpace(evt.Unmarshaled.traefik.ClientUsername ?? '')"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     - name: "06/28 {{ l_playbookname }} - Deploy auth-aware http-crawl-non_statics scenario override"
@@ -218,6 +219,7 @@
             service: "http"
             label: "Aggressive Crawl"
             remediation: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart CrowdSec stack"
 
     # --- Engine and web UI configuration ---
@@ -497,6 +499,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "23/28 {{ l_playbookname }} - Deploy CrowdSec bouncer service"
       ansible.builtin.copy:

@@ -397,6 +397,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart turn"
 
     # Resolve the configured mode for validation. The ACME-only router below
@@ -438,6 +439,7 @@
                   servers:
                     - url: "http://{{ service_name }}--ssl:80"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "20/23 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure turn is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"

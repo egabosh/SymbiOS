@@ -183,6 +183,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       no_log: true
       notify: "HANDLER {{ l_playbookname }} - Restart hermes-agent"
 

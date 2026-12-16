@@ -367,6 +367,7 @@
         owner: "root"
         group: "root"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify:
       - "HANDLER {{ l_playbookname }} - Restart samba"
 

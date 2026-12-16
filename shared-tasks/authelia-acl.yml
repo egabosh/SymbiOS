@@ -30,6 +30,7 @@
     block: "    - domain: \"{{ service_domain }}\"\n      resources: {{ authelia_bypass_resources | to_json }}\n      policy: bypass\n"
     insertafter: "^  rules:"
     backup: true
+    validate: "/usr/local/bin/yq e '.' %s"
   when: "(authelia_bypass_resources | default([]) | length > 0)"
   notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
@@ -62,4 +63,5 @@
 
     insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
     backup: true
+    validate: "/usr/local/bin/yq e '.' %s"
   notify: "HANDLER {{ l_playbookname }} - Restart authelia"

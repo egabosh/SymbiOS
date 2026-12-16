@@ -51,5 +51,6 @@
               servers:
                 - url: "{{ traefik_backend_url }}"
     backup: true
+    validate: "/usr/local/bin/yq e '.' %s"
   tags:
     - "traefik-route"

@@ -248,6 +248,7 @@
               external: true
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart paperless"
 
     - name: "08/19 {{ l_playbookname }} - Start paperless"
@@ -339,6 +340,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
     - name: "18/19 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"

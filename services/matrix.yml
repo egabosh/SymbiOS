@@ -272,6 +272,7 @@
                   # LDAP and are not editable in Matrix anyway.
                   skip_confirmation: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       # The rendered file contains the secrets read by the lookups above
       no_log: true
 
@@ -361,6 +362,7 @@
           allow_public_rooms_over_federation: False
           allow_guest_access: False
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
     - name: "22/59 {{ l_playbookname }} - Create Matrix Group"
@@ -667,6 +669,7 @@
               "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx"
           }
         backup: true
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
 
     - name: "37/59 {{ l_playbookname }} - /symbios/services/matrix/docker-compose.yml Container Configuration"
       ansible.builtin.blockinfile:
@@ -794,6 +797,7 @@
               external: true
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart matrix"
 
     # Federation, Synapse and MAS auth hosts stay reachable from the internet
@@ -900,6 +904,7 @@
                   servers:
                     - url: "http://matrix-web:80"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     ##########################
     #### OIDC Authelia   ####
@@ -1056,6 +1061,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "53/59 {{ l_playbookname }} - Reconcile Synapse admins on every apply (heals drift the hook never saw)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-matrix-admin-sync.sh 2>&1"

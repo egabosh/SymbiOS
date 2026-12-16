@@ -165,6 +165,7 @@
             {{ service_name }}:
               external: false
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart rustdesk"
 
     - name: "05/07 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy healthcheck"

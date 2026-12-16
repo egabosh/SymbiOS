@@ -50,6 +50,7 @@
             ethtool -s "$iface" wol g 2>/dev/null
             [ -f "$d/power/wakeup" ] && echo enabled > "$d/power/wakeup"
           done
+        validate: "/bin/bash -n %s"
 
     - name: "03/03 {{ l_playbookname }} - Install WoL watchdog cron file"
       ansible.builtin.copy:

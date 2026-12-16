@@ -293,6 +293,7 @@
             disable: {{ not (twofa_enabled | default(false) | bool and admin_has_mail | default(false) | bool) }}
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify:
       - "HANDLER {{ l_playbookname }} - Restart authelia"
 
@@ -460,6 +461,7 @@
               external: true
 
         backup: true        
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
 

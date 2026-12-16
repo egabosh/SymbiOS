@@ -178,6 +178,7 @@
             serversTransports:
               proxy-{{ item.name }}:
                 insecureSkipVerify: {{ item.insecure_skip_verify | default(true) | bool | lower }}
+        validate: "/usr/local/bin/yq e '.' %s"
       loop: "{{ traefik_proxy_forwards }}"
       when: "item.name in traefik_proxy_active"
 

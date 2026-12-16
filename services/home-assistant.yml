@@ -196,6 +196,7 @@
               default_redirect: true
 
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
     - name: "07/42 {{ l_playbookname }} - Touch HA config files"
@@ -325,6 +326,7 @@
             symbios_services:
               external: true
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart home-assistant"
 
     - name: "12/42 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for home-assistant"
@@ -415,6 +417,7 @@
                   servers:
                     - url: "http://{{ home_assistant_ip }}:5580"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "16/42 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (home-assistant-users / home-assistant-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
@@ -433,6 +436,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "18/42 INCLUDE authelia-acl.yml {{ l_playbookname }} - Write Authelia access_control for home-assistant group restriction"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-acl.yml"

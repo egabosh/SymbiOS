@@ -185,6 +185,7 @@
             dabo-healthcheck:
               container_name: "symbios-dabo-healthcheck"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart dabo"
 
     # Traefik routing via the shared single-router task

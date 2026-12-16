@@ -219,6 +219,7 @@
       mode: 0755
       owner: "root"
       group: "root"
+      validate: "/bin/bash -n %s"
 
   - name: "14/39 INCLUDE ufw-allow.yml {{ l_playbookname }} - Allow all access to tcp port 28"
     ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
@@ -333,6 +334,7 @@
       owner: "root"
       group: "root"
       backup: true
+      validate: "/usr/local/bin/yq e '.' %s"
     notify:
     - "HANDLER {{ l_playbookname }} - Restart sftp-share"
 

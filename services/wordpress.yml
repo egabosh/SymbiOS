@@ -380,6 +380,7 @@
         mode: 0440
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart wordpress"
 
     # The phpMyAdmin host of an instance: the explicit per-instance value
@@ -447,6 +448,7 @@
         mode: 0444
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
 
     # LDAP groups + Authelia access_control for restricted instances.
     # The group doubles as SFTP access gate for sftp:true instances (the

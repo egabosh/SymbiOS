@@ -1784,6 +1784,7 @@
         owner: "kodi"
         group: "kodi"
         mode: 0644
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
       register: "kodi_jellyfin_six"
       when: "kodi_jellyfin_configured"
 
@@ -1950,6 +1951,7 @@
                                                     xbmc.executebuiltin("Container.Refresh")
                                             except Exception as error:
                                                 LOG.exception(error)
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
       register: "kodi_jellyfin_sync_hook"
       when: "kodi_jellyfin_configured"
 
@@ -2234,6 +2236,7 @@
         group: "root"
         mode: 0755
         src: "kodi/files/switch-kodi-desk.sh"
+        validate: "/bin/bash -n %s"
 
     - name: "128/153 {{ l_playbookname }} - /etc/systemd/system/switch-kodi-desk.service"
       ansible.builtin.copy:
@@ -2534,6 +2537,7 @@
             g_echo_error "Healthcheck failed for Kodi: 'web server not responding on port 8081"'
             return 1
           fi
+        validate: "/bin/bash -n %s"
 
     # Register playbook as installed in the state file
     - name: "153/153 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"

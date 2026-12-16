@@ -799,6 +799,7 @@
         owner: "root"
         group: "root"
         mode: 0755
+        validate: "/bin/bash -n %s"
       when: "kvm_capable | bool"
 
     - name: "48/75 {{ l_playbookname }} - Deploy OpenWrt bridge DHCP retry service"
@@ -1096,6 +1097,7 @@
                   servers:
                     - url: "http://{{ vm_ip }}:{{ service_port }}"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       when: "kvm_capable | bool"
 
     # ── Healthcheck ──────────────────────────────────────────────────────
@@ -1154,6 +1156,7 @@
         mode: 0644
         owner: "root"
         group: "root"
+        validate: "/usr/local/bin/yq e '.' %s"
       when: "kvm_capable | bool"
 
     # Seed host vars for the external-services/openwrt_* playbooks. The

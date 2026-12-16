@@ -146,6 +146,7 @@
                   bind:
                     create_host_path: false
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Rebuild youtube-dl"
 
     # Earlier releases installed a wrapper in /usr/local/bin. The script now

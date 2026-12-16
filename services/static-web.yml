@@ -282,6 +282,7 @@
         owner: "root"
         group: "docker"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart static-web"
 
     - name: "12/20 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for static-web"
@@ -300,6 +301,7 @@
         owner: "root"
         group: "docker"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     ##################
     #### Authelia ####
@@ -320,6 +322,7 @@
         block: "{{ lookup('template', git_root + '/services/static-web/templates/authelia-access-control.j2') }}"
         insertafter: "^# END ANSIBLE MANAGED BLOCK ACCESS CONTROL"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart authelia"
 
     # One healthcheck per instance: probes the site URL every 5 min.

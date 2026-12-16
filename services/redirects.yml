@@ -128,6 +128,7 @@
         owner: "root"
         group: "docker"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     # One healthcheck per instance: probes the domain, so a broken
     # redirect (or an unreachable target) is reported.

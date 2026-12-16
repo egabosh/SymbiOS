@@ -246,3 +246,4 @@
           export ANDROID_NDK_HOME={{ android_sdk_dir }}/ndk/{{ android_ndk_version }}
           export JAVA_HOME={{ android_java_home }}
           export PATH={{ android_go_dir }}/bin:$PATH
+        validate: "/bin/bash -n %s"

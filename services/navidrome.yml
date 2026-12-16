@@ -105,6 +105,7 @@
         owner: "root"
         group: "docker"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart navidrome"
 
     # /symbios/services/navidrome/navidrome-passwd.sh (local/API password).
@@ -255,6 +256,7 @@
                   servers:
                     - url: "http://navidrome:4533"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     - name: "10/14 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (navidrome-users / navidrome-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"

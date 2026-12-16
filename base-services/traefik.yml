@@ -195,6 +195,7 @@
         mode: 0440
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
 
@@ -274,6 +275,7 @@
                   sourceCriterion:
                     ipStrategy:
                       ipv6Subnet: 64
+        validate: "/usr/local/bin/yq e '.' %s"
 
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
@@ -316,6 +318,7 @@
         mode: 0444
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart traefik"
 
     # Debian cron ignores files with a dot in /etc/cron.d, so the old

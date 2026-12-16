@@ -433,6 +433,7 @@
         mode: 0440
         owner: "root"
         group: "docker"
+        validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart mailcow"
 
     # Autodiscovery/autoconfig document root
@@ -522,6 +523,7 @@
                   servers:
                     - url: "http://{{ traefik_network_gateway }}:9080"
         backup: true
+        validate: "/usr/local/bin/yq e '.' %s"
 
     # Trigger Traefik to request an ACME certificate for mail.{{ base_domain }}.
     # Traefik issues the certificate lazily on the first request, so we hit the
@@ -740,6 +742,7 @@
         mode: 0755
         owner: "root"
         group: "root"
+        validate: "/bin/bash -n %s"
 
     - name: "41/49 {{ l_playbookname }} - Deploy Mailcow log forwarder service"
       ansible.builtin.copy:

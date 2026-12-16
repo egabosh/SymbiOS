@@ -168,6 +168,7 @@
 
           if __name__ == '__main__':
               HTTPServer(('0.0.0.0', PORT), TTSHandler).serve_forever()
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
       notify: "HANDLER {{ l_playbookname }} - restart tts-proxy"
 
     - name: "08/10 {{ l_playbookname }} - systemd service"
