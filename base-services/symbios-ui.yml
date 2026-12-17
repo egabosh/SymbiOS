@@ -17,6 +17,7 @@
 # docs:
 #   uses_vars:
 #     - base_domain
+#     - symbios_webui_lan_bind_ip
 #   name: WebUI
 #   short_description: Deploy the SymbiOS WebUI
 #   description: Builds and runs the SymbiOS web interface (Django/gunicorn), wires it to Traefik/Authelia, and configures the loopback break-glass and the audit-logging SSH executor.
@@ -66,6 +67,38 @@
       - { path: bootstrap-icons/fonts/bootstrap-icons.woff, url: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/fonts/bootstrap-icons.woff, checksum: "sha256:d46de794b5eed876ff845af91350c33127f7519e10c3011e73ff65dce92ca979" }
 
   tasks:
+
+    - name: "00a/49 {{ l_playbookname }} - Read LAN emergency WebUI bind IP override from inventory"
+      ansible.builtin.shell: |
+        {{ git_root }}/scripts/symbios-inventory.py get --json symbios_webui_lan_bind_ip 2>/dev/null || true
+      register: r_webui_lan_bind_ip_override
+      changed_when: false
+      failed_when: false
+
+    - name: "00b/49 {{ l_playbookname }} - Detect primary host IP for LAN emergency WebUI bind"
+      ansible.builtin.shell: |
+        ip -4 route get 5.9.164.112 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}'
+      register: r_webui_lan_bind_ip
+      changed_when: false
+      failed_when: false
+      when: >-
+        ((r_webui_lan_bind_ip_override.stdout | default('') | trim) in ['', 'null', '""', "''"])
+
+    - name: "00c/49 {{ l_playbookname }} - Set LAN emergency WebUI bind IP fact"
+      ansible.builtin.set_fact:
+        symbios_webui_lan_bind_ip_effective: >-
+          {{ (r_webui_lan_bind_ip_override.stdout | default('') | trim | regex_replace('^"|"$', ''))
+             if ((r_webui_lan_bind_ip_override.stdout | default('') | trim) not in ['', 'null', '""', "''"])
+             else ((r_webui_lan_bind_ip.stdout | default('') | trim)
+                   if (r_webui_lan_bind_ip.stdout | default('') | trim | length > 0)
+                   else '127.0.0.1') }}
+
+    - name: "00d/49 {{ l_playbookname }} - Compute LAN emergency port publish line"
+      ansible.builtin.set_fact:
+        symbios_webui_lan_port_publish_line: >-
+          {{ ('- "' ~ symbios_webui_lan_bind_ip_effective ~ ':8080:8082"')
+             if ((symbios_webui_lan_bind_ip_effective | default('127.0.0.1')) not in ['127.0.0.1', '::1', ''])
+             else '' }}
 
     - name: "01/49 {{ l_playbookname }} - Create required directories"
       ansible.builtin.file:
@@ -120,13 +153,18 @@
                 dockerfile: "Dockerfile"
               container_name: "symbios-base-webui"
               ports:
-                # Published on all interfaces, IPv4 and IPv6 (short form, like
-                # traefik). The LAN-only restriction is enforced in DOCKER-USER
-                # (firewall.yml -> scripts/symbios-firewall-docker-user.sh):
-                # published ports bypass the UFW source rules via DNAT+FORWARD.
-                # 0.0.0.0:8080 stays reachable as host-local break-glass
-                # (e.g. via SSH tunnel).
-                - "8080:8080"
+                # Break-glass (passwordless, host-local only): SSH tunnel or
+                # direct host access to localhost. Never reachable from LAN/WAN.
+                - "127.0.0.1:8080:8080"
+                - "[::1]:8080:8080"
+                # LAN emergency access (ALWAYS password required): works even
+                # when Traefik is down or during initial setup before Traefik.
+                # Bound to the host's primary IP (not 0.0.0.0) so Docker does
+                # not also expose a 0.0.0.0 listener that would shadow the
+                # localhost-only break-glass binding. Source restriction
+                # (private networks only) is enforced in DOCKER-USER by
+                # scripts/symbios-firewall-docker-user.sh (defense in depth).
+                {{ symbios_webui_lan_port_publish_line }}
               volumes:
                 - ./webui:/app
                 - ./config:/config

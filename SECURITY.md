@@ -160,7 +160,10 @@ Debian server from a WebUI.
 
 3. **Break-Glass Access**: `http://localhost:8080` provides passwordless admin
    access for recovery when Authelia/Traefik is misconfigured. This is only
-   reachable from the host itself or via SSH tunnel.
+   reachable from the host itself or via SSH tunnel. A second publish on the
+   host IP (also port 8080, mapped to container port 8082) gives the LAN an
+   emergency path that works before Traefik is configured and while it is down;
+   that path always requires the LDAP admin password and is rate-limited.
 
 4. **Authelia SSO**: Remote access goes through Traefik + Authelia. Only users
    who pass forward-auth are accepted. The `Remote-User` header is only
@@ -346,13 +349,25 @@ authoritative record.
   stored; `is_staff` lives on the user object.
 - No secrets or passwords in session data.
 
-### M8: WebUI Port 8080 on All Interfaces
-- Bound to all interfaces (IPv4 and IPv6). Published container ports bypass
-  UFW (DNAT + FORWARD), so the private-network restriction is enforced in the
-  DOCKER-USER chain by `scripts/symbios-firewall-docker-user.sh` (RETURN per
-  private range plus a final DROP; re-applied by a firewall.yml cron because
-  iptables does not persist across reboots).
-- Required for break-glass access via SSH tunnel.
+### M8: WebUI Port 8080 (host-local break-glass + LAN emergency)
+- Two publishes share host port 8080 but target different container ports:
+  `127.0.0.1:8080` / `[::1]:8080` -> container 8080 is the passwordless host
+  break-glass (host itself or SSH tunnel only). `<host-ip>:8080` -> container
+  8082 is the LAN emergency path: it works during initial setup and while
+  Traefik is down, and is reachable from private networks only.
+- `AutheliaMiddleware` grants passwordless admin only when `SERVER_PORT` is not
+  the LAN emergency port 8082 and the socket source is a trusted host address.
+  Even if docker-proxy masks a LAN client as the bridge gateway, the port guard
+  prevents the LAN emergency path from becoming passwordless admin.
+- LAN emergency users must log in with the LDAP admin password on `/login/`.
+  Failed attempts are rate-limited per source IP in Django's cache (5 failures
+  / 10 min -> 5 min lockout). There is no CrowdSec parser for this direct
+  WebUI login; the DOCKER-USER restriction limits exposure to private ranges.
+- The DOCKER-USER restriction (`scripts/symbios-firewall-docker-user.sh`) covers
+  ports 8010, 8080 and 8082 (RETURN per private range, final DROP; re-applied by
+  a firewall.yml cron because iptables does not persist across reboots). It is
+  defense in depth: the bind is already limited to loopback and the primary
+  host IP, never `0.0.0.0`.
 
 ### M9: SSH Port from All Sources
 - SSH listens on ports 22 and 33; port 33 is open from all sources. UFW default

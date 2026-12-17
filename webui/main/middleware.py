@@ -42,15 +42,26 @@ def _trusted_proxy_addresses():
     return addrs
 
 
+# Container port that serves the LAN emergency access (password required,
+# never passwordless break-glass). The host-local break-glass publish maps to
+# container port 8080 instead, so the two paths are distinguished by the port
+# gunicorn accepted the request on (SERVER_PORT), not by a spoofable header.
+# Keep in sync with webui/Dockerfile and base-services/symbios-ui.yml.
+LAN_EMERGENCY_PORT = '8082'
+
+
 def _host_source_addresses():
     # Addresses from which the operator may use the passwordless break-glass
-    # admin on 127.0.0.1:8080.
+    # admin on the host-local listener (container port 8080).
     #  * 127.0.0.1/::1: reached when exec'ing into the container and hitting
     #    its own loopback.
     #  * host.docker.internal: the host as seen from the container.
     #  * the default-route gateway: when the host reaches the published port via
     #    the docker-proxy, the source IP is NAT'd to the bridge gateway address,
-    #    so we must treat that gateway as "from the host".
+    #    so we must treat that gateway as "from the host". This is ONLY trusted
+    #    on the break-glass listener (port 8080), never on the LAN emergency
+    #    listener (port 8082), so a LAN/container client can never gain
+    #    passwordless admin by appearing as the bridge gateway.
     addrs = {'127.0.0.1', '::1'}
     for family in (socket.AF_INET, socket.AF_INET6):
         try:
@@ -65,6 +76,18 @@ def _host_source_addresses():
                 if len(parts) >= 4 and parts[1] == '00000000' and parts[2] != '00000000':
                     gw = int(parts[2], 16)
                     addrs.add(socket.inet_ntoa(struct.pack('<I', gw)))
+    except Exception:
+        pass
+    # The IPv6 loopback publish goes through the IPv6 docker-proxy, whose
+    # bridge gateway is the socket peer. Without it, "[::1]:8080" would ask
+    # for a password even though it is just as host-local as 127.0.0.1:8080.
+    zero_v6 = '00000000000000000000000000000000'
+    try:
+        with open('/proc/net/ipv6_route') as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 5 and parts[0] == zero_v6 and parts[1] == '00' and parts[4] != zero_v6:
+                    addrs.add(socket.inet_ntop(socket.AF_INET6, bytes.fromhex(parts[4])))
     except Exception:
         pass
     return addrs
@@ -140,12 +163,22 @@ class AutheliaMiddleware:
 
     def __call__(self, request):
         remote_addr = request.META.get('REMOTE_ADDR', '')
+        # Gunicorn binds [::] (dual stack), so IPv4 peers such as the
+        # docker-proxy bridge gateway arrive as "::ffff:192.168.41.1". Strip
+        # the prefix before comparing against the IPv4 host allowlist,
+        # otherwise the host-local break-glass silently stops working.
+        if remote_addr.startswith('::ffff:'):
+            remote_addr = remote_addr[7:]
         user = None
 
         # Host-local break-glass: 127.0.0.1:8080 is only reachable from the
         # host itself (loopback, or via SSH tunnel to the host). The docker-proxy
-        # masks the source as the bridge gateway, which we also trust as "host".
-        if remote_addr in self._host:
+        # may mask the source as the bridge gateway, which we also trust as
+        # "host", but only on the loopback break-glass listener (port 8080). The
+        # LAN emergency listener (port 8082) must always require a password
+        # login, even if the source appears as the bridge gateway.
+        server_port = str(request.META.get('SERVER_PORT', ''))
+        if server_port != LAN_EMERGENCY_PORT and remote_addr in self._host:
             user = SymbiosUser('admin', is_staff=True, is_superuser=True)
         else:
             remote_user = request.META.get('HTTP_REMOTE_USER')

@@ -38,8 +38,9 @@ Commands:
   status   Show the currently applied lan-only rules without changing
            anything.
 
-Ports: 8010 (chromecats) and 8080 (WebUI break-glass). Keep this list in
-       sync with the LAN-only UFW rules of base-services/firewall.yml.
+Ports: 8010 (chromecats), 8080 (WebUI host-local break-glass) and 8082
+       (WebUI LAN emergency). Keep this list in sync with the port publishes
+       of base-services/symbios-ui.yml.
 
 Allowed sources per family: RFC 1918 (IPv4), fc00::/7 (IPv6); everything
 else is dropped before Docker's own accept rules take effect.
@@ -70,7 +71,14 @@ then
 fi
 
 # LAN-only ports and their rule comment; keep in sync with firewall.yml.
-g_lan_only_ports=( "8010" "8080" )
+# 8010: chromecats break-glass.
+# 8080: WebUI container listener used by the host-local break-glass publish
+#        (127.0.0.1:8080 -> container:8080). Restricted to private source ranges
+#        as defense in depth.
+# 8082: WebUI LAN emergency listener (host-ip:8080 -> container:8082, password
+#        required). Restricted to private source ranges; middleware additionally
+#        blocks passwordless break-glass on this port.
+g_lan_only_ports=( "8010" "8080" "8082" )
 g_rule_comment_prefix="symbios lan-only"
 
 # Private source ranges that keep access, one negation per entry.

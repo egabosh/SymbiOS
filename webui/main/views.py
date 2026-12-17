@@ -21,6 +21,7 @@ import shlex
 from django.shortcuts import render, redirect
 from django.http import HttpResponse
 from django.contrib import messages
+from django.core.cache import cache
 from .decorators import login_required
 from .constants import CONFIG_PATH
 
@@ -80,12 +81,63 @@ def _ldap_admin_bind(password):
     return 'unavailable'
 
 
-def login_view(request):
-    """LAN break-glass login: password checked directly against LDAP.
+# Brute-force guard for the LAN emergency login (admin password).
+# The window and limit are intentionally small: this endpoint is break-glass
+# only, not a public login form. State lives in Django's cache backend
+# (default: local-memory per process; good enough as a speed bump).
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = 600
+LOGIN_RATE_LIMIT_MAX_FAILURES = 5
+LOGIN_RATE_LIMIT_LOCK_SECONDS = 300
 
-    This is used when the WebUI is reached on the LAN IP (http://<local-ip>:8080)
-    without Traefik/Authelia. The host-local path on 127.0.0.1 stays passwordless.
-    Only the admin user can log in here, so the form only asks for the password.
+
+def _login_client_ip(request):
+    # REMOTE_ADDR is the socket peer. The LAN emergency listener is a direct
+    # Docker-published port (no trusted proxy in front), so X-Forwarded-For is
+    # not trusted here. Gunicorn's dual-stack bind reports IPv4 peers as
+    # "::ffff:<ip>"; normalize so one client has a single rate-limit key.
+    client_ip = (request.META.get('REMOTE_ADDR') or 'unknown').strip() or 'unknown'
+    if client_ip.startswith('::ffff:'):
+        client_ip = client_ip[7:]
+    return client_ip
+
+
+def _login_rate_cache_key(client_ip):
+    safe = re.sub(r'[^a-zA-Z0-9:._-]', '_', client_ip)[:120]
+    return f'webui-login-fail:{safe}'
+
+
+def _login_rate_limit_state(client_ip):
+    key = _login_rate_cache_key(client_ip)
+    state = cache.get(key) or {}
+    failures = int(state.get('failures') or 0)
+    locked_until = float(state.get('locked_until') or 0)
+    return key, failures, locked_until
+
+
+def _login_rate_limit_note_failure(client_ip):
+    import time
+    key, failures, _locked_until = _login_rate_limit_state(client_ip)
+    failures += 1
+    state = {'failures': failures, 'locked_until': 0.0}
+    timeout = LOGIN_RATE_LIMIT_WINDOW_SECONDS
+    if failures >= LOGIN_RATE_LIMIT_MAX_FAILURES:
+        state['locked_until'] = time.time() + LOGIN_RATE_LIMIT_LOCK_SECONDS
+        timeout = LOGIN_RATE_LIMIT_LOCK_SECONDS
+    cache.set(key, state, timeout=timeout)
+    return failures
+
+
+def _login_rate_limit_clear(client_ip):
+    cache.delete(_login_rate_cache_key(client_ip))
+
+
+def login_view(request):
+    """LAN emergency login: password checked directly against LDAP.
+
+    This is used when the WebUI is reached on the host IP (http://<host-ip>:8080)
+    without Traefik/Authelia (initial setup, or Traefik down). The host-local
+    path on 127.0.0.1:8080 stays passwordless break-glass. Only the admin user
+    can log in here, so the form only asks for the password.
     """
     if getattr(request.user, 'is_authenticated', False):
         # Staff (admin) sessions continue to the dashboard. Non-staff users
@@ -95,14 +147,31 @@ def login_view(request):
             return redirect('/')
         from .decorators import access_denied
         return access_denied(request)
+    client_ip = _login_client_ip(request)
     if request.method == 'POST':
+        import time
+        _key, failures, locked_until = _login_rate_limit_state(client_ip)
+        now = time.time()
+        if locked_until > now:
+            wait_seconds = max(1, int(locked_until - now))
+            messages.error(
+                request,
+                f'Too many failed login attempts. Please wait {wait_seconds} seconds and try again.'
+            )
+            return render(request, 'main/login.html', status=429)
         password = request.POST.get('password', '')
         result = _ldap_admin_bind(password)
         if result == 'unavailable':
             messages.error(request, 'LDAP server is not reachable. Please check the LDAP service and try again.')
         elif result != 'ok':
-            messages.error(request, 'Invalid credentials.')
+            failures = _login_rate_limit_note_failure(client_ip)
+            remaining = max(0, LOGIN_RATE_LIMIT_MAX_FAILURES - failures)
+            if remaining > 0:
+                messages.error(request, 'Invalid credentials.')
+            else:
+                messages.error(request, 'Invalid credentials. Too many failed attempts - login is temporarily locked.')
         else:
+            _login_rate_limit_clear(client_ip)
             request.session['lan_admin'] = True
             if _ldap_admin_bind('admin') == 'ok':
                 request.session['force_password_change'] = True
