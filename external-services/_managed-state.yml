@@ -56,7 +56,7 @@
     if [ -n "$id" ]
     then
       {
-        grep -F -v "\"id\": '\"$id\"" "$keep" || :'
+        grep -F -v "\"id\": \"$id\"" "$keep" || :
         printf '{"id": "%s", "playbook": "%s", "resource_type": "%s", "ref": "%s", "applied_at": "%s"}\n' "$id" "$pb" "$rt" "$rf" "$ts"
       } > "$keep.new"
       mv "$keep.new" "$keep"

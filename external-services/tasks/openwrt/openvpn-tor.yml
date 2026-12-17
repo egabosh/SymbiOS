@@ -313,7 +313,7 @@
           REMOTE_SUM=$(ssh -o BatchMode=yes ${CLIENT_HOSTNAME} "md5sum /etc/openvpn/${CLIENT_NAME}.ovpn 2>/dev/null | cut -d' ' -f1")
           if [ "$LOCAL_SUM" = "$REMOTE_SUM" ]
           then
-            echo "client config up to date: '${CLIENT_HOSTNAME}"'
+            echo "client config up to date: ${CLIENT_HOSTNAME}"
             continue
           fi
           # copy openvpn client config
@@ -380,14 +380,14 @@
         # does dev exist?
         if ! ip link show "$DEV" >/dev/null 2>&1
         then
-          echo "Error: 'Device $DEV does not exist"'
+          echo "Error: Device $DEV does not exist"
           exit 1
         fi
 
         # does bridge exist?
         if ! brctl show "$BR" 2>/dev/null | grep -q "^$BR"
         then
-          echo "Error: 'Bridge $BR does not exist"'
+          echo "Error: Bridge $BR does not exist"
           exit 2
         fi
 

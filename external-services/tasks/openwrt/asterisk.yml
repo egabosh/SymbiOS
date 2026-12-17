@@ -253,7 +253,7 @@
         ; Incoming ${account_name} -> ring multiple extensions + voicemail
         exten => ${account_name},1,NoOp(\${CALLERID})
         exten => ${account_name},n,System(logger \"\${CALLERID(all)} calls.\")
-        exten => ${account_name},n,System(echo -e \"Subject: 'Call from \${CALLERID(all)}\\n\\nHi, \${CALLERID(all)} is calling\" | sendmail ${account_mail})'
+        exten => ${account_name},n,System(echo -e \"Subject: Call from \${CALLERID(all)}\\n\\nHi, \${CALLERID(all)} is calling\" | sendmail ${account_mail})
         exten => ${account_name},n,GotoIf(\${BLACKLIST()}?blacklisted)
         exten => ${account_name},n,Dial(PJSIP/40&PJSIP/${account_id}1&PJSIP/${account_id}2&PJSIP/${account_id}3&PJSIP/${account_id}4&PJSIP/${account_id}5&PJSIP/${account_id}6&PJSIP/${account_id}7&PJSIP/${account_id}8&PJSIP/${account_id}9,60)
         exten => ${account_name},n,Set(CHANNEL(language)=de)

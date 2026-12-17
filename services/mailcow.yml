@@ -846,9 +846,9 @@
                 if grep -q "update.sh changed, please run this script again" $g_tmp/mailcow-update
                 then
                   ./update.sh --no-update-compose -f 2>&1 | sed -e "s/'/'\\\\''/g; 1s/^/'/; \$s/\$/'/" | tee -a $g_tmp/mailcow-update \
-                    || g_echo_error "Mailcow update failed: '$(cat $g_tmp/mailcow-update)"'
+                    || g_echo_error "Mailcow update failed: $(cat $g_tmp/mailcow-update)"
                 else
-                  g_echo_error "Mailcow update failed: '$(cat $g_tmp/mailcow-update)"'
+                  g_echo_error "Mailcow update failed: $(cat $g_tmp/mailcow-update)"
                 fi
               fi
               docker compose up -d --force-recreate

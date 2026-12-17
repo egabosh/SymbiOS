@@ -2518,7 +2518,7 @@
           f_pw=$(cat /symbios/services/kodi/.kodi_web_pw 2>/dev/null)
           if [ -z "$f_pw" ]
           then
-            g_echo_error "Healthcheck failed for Kodi: 'web server password file missing"'
+            g_echo_error "Healthcheck failed for Kodi: web server password file missing"
             return 1
           fi
           # The password goes through a 0600 netrc file: an Authorization
@@ -2527,14 +2527,14 @@
           chmod 0600 "$f_netrc"
           printf 'machine localhost login kodi password %s\n' "$f_pw" > "$f_netrc"
           f_resp=$(curl -fsS --basic --netrc-file "$f_netrc" \
-            -H "Content-Type: 'application/json" \'
+            -H "Content-Type: application/json" \
             --data-binary '{"jsonrpc":"2.0","id":1,"method":"Player.GetActivePlayers"}' \
             http://localhost:8081/jsonrpc 2>/dev/null)
           f_rpc_rc=$?
           shred -u "$f_netrc" 2>/dev/null || true
           if [[ $f_rpc_rc -ne 0 ]] || ! printf '%s' "$f_resp" | grep -q '"result"'
           then
-            g_echo_error "Healthcheck failed for Kodi: 'web server not responding on port 8081"'
+            g_echo_error "Healthcheck failed for Kodi: web server not responding on port 8081"
             return 1
           fi
         validate: "/bin/bash -n %s"

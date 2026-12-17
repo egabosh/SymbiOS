@@ -547,10 +547,10 @@
           . ./env
           curl --location --request POST 'http://{{ home_assistant_ip }}:8123/api/onboarding/users' --header 'Content-Type: application/json' --data-raw "{
             \"client_id\": \"http://{{ home_assistant_ip }}:8123/\",
-           \"name\": '\"admin\",'
-            \"username\": '\"haadmin\",'
-            \"password\": '\"${HA_ADMIN_PASSWORD}\",'
-            \"language\": '\"de\"'
+           \"name\": \"admin\",
+            \"username\": \"haadmin\",
+            \"password\": \"${HA_ADMIN_PASSWORD}\",
+            \"language\": \"de\"
           }" >>/symbios/services/home-assistant/home-assistant.init.log 2>&1
           # HA 2026.11+ ships the Marketplace (HACS) in core, so there is no
           # community store installer to deploy here.

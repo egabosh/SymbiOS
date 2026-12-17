@@ -89,10 +89,10 @@
 
         # one line per run for the log server; the counts tell whether apk
         # actually had work to do
-        logger -t package-upgrade "upgradable before: '$before, still upgradable: $after"'
+        logger -t package-upgrade "upgradable before: $before, still upgradable: $after"
         if [ -n "$vto" ] && [ "$vfrom" != "$vto" ]
         then
-          logger -t package-upgrade "WARNING: 'release upgrade available: $vfrom -> $vto (manual: owut upgrade)"'
+          logger -t package-upgrade "WARNING: release upgrade available: $vfrom -> $vto (manual: owut upgrade)"
         fi
 
         # the log lives on tmpfs, keep it small for long uptimes

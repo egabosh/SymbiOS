@@ -23,12 +23,12 @@
       ansible.builtin.raw: |
         if ! uci get openvpn.iotvpn.port 2>/dev/null | grep -qx '1195'
         then
-          echo "skip: 'no local OpenVPN IoT server on port 1195"'
+          echo "skip: no local OpenVPN IoT server on port 1195"
           exit 0
         fi
         if ! uci get openvpn.iotvpn.enabled 2>/dev/null | grep -qx '1'
         then
-          echo "skip: 'OpenVPN IoT server is disabled"'
+          echo "skip: OpenVPN IoT server is disabled"
           exit 0
         fi
 
@@ -67,7 +67,7 @@
         # Nothing to do while the status file is missing (server not up yet).
         if [ ! -r "$STATUS_FILE" ]
         then
-          f_note "run: 'skip, status file missing"'
+          f_note "run: skip, status file missing"
           exit 0
         fi
 
@@ -165,7 +165,7 @@
         fi
         if [ -z "$f_reason" ]
         then
-          f_note "run: 'ok (queue $f_queue)"'
+          f_note "run: ok (queue $f_queue)"
           exit 0
         fi
 
@@ -177,13 +177,13 @@
           f_then="$(cat "$STAMP")"
           if [ $((f_now - f_then)) -lt $COOLDOWN ]
           then
-            f_note "run: 'skip restart, cooldown active (queue $f_queue): $f_reason"'
+            f_note "run: skip restart, cooldown active (queue $f_queue): $f_reason"
             exit 0
           fi
         fi
 
         echo "$f_now" > "$STAMP"
-        f_note "run: 'restart $VPN_NAME (queue $f_queue): $f_reason"'
+        f_note "run: restart $VPN_NAME (queue $f_queue): $f_reason"
         /etc/init.d/openvpn restart "$VPN_NAME"
         EOF
         chmod 500 /etc/scripts/openvpn-iot-roam-watchdog.sh

@@ -535,7 +535,7 @@
         tor_ifaces="$tor_ifaces }"
 
         # log
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces log prefix \"TOR_ROUTING_DROP: '\"'
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces log prefix \"TOR_ROUTING_DROP: \"
 
         # allow DHCP
         nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol udp udp sport 68 udp dport 67 accept
@@ -560,8 +560,8 @@
         nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr icmpv6 icmpv6 type echo-request dnat to "[::1]"
 
         # do not allow tor in tor
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_ipv4 log prefix \"TOR_ROUTING_IPV4_DROP: '\" drop'
-        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr tcp ip6 daddr @tor_ipv6 log prefix \"TOR_ROUTING_IPV6_DROP: '\" drop'
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_ipv4 log prefix \"TOR_ROUTING_IPV4_DROP: \" drop
+        nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip6 nexthdr tcp ip6 daddr @tor_ipv6 log prefix \"TOR_ROUTING_IPV6_DROP: \" drop
 
         # exceptions
         nft list set inet fw4 tor_whitelist >/dev/null 2>&1 && nft add rule inet fw4 dstnat_tor iifname $tor_ifaces ip protocol tcp ip daddr @tor_whitelist tcp dport 443 accept
