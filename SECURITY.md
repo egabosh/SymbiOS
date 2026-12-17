@@ -346,8 +346,12 @@ authoritative record.
   stored; `is_staff` lives on the user object.
 - No secrets or passwords in session data.
 
-### M8: WebUI Port 0.0.0.0:8080
-- Bound to all interfaces but restricted by UFW to private networks.
+### M8: WebUI Port 8080 on All Interfaces
+- Bound to all interfaces (IPv4 and IPv6). Published container ports bypass
+  UFW (DNAT + FORWARD), so the private-network restriction is enforced in the
+  DOCKER-USER chain by `scripts/symbios-firewall-docker-user.sh` (RETURN per
+  private range plus a final DROP; re-applied by a firewall.yml cron because
+  iptables does not persist across reboots).
 - Required for break-glass access via SSH tunnel.
 
 ### M9: SSH Port from All Sources

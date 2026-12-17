@@ -120,11 +120,13 @@
                 dockerfile: "Dockerfile"
               container_name: "symbios-base-webui"
               ports:
-                # Published on all interfaces. Access is restricted to private
-                # IPv4/IPv6 networks by UFW (firewall.yml) and DOCKER-USER
-                # iptables rules (docker.yml); 0.0.0.0:8080 stays reachable
-                # as host-local break-glass (e.g. via SSH tunnel).
-                - "0.0.0.0:8080:8080"
+                # Published on all interfaces, IPv4 and IPv6 (short form, like
+                # traefik). The LAN-only restriction is enforced in DOCKER-USER
+                # (firewall.yml -> scripts/symbios-firewall-docker-user.sh):
+                # published ports bypass the UFW source rules via DNAT+FORWARD.
+                # 0.0.0.0:8080 stays reachable as host-local break-glass
+                # (e.g. via SSH tunnel).
+                - "8080:8080"
               volumes:
                 - ./webui:/app
                 - ./config:/config
