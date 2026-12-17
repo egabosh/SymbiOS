@@ -352,7 +352,13 @@
     # (root-hints recursion, IPv6) do not fit this setup.
     #
     # Upstream: Docker's embedded resolver at 127.0.0.11, present in every
-    # user-defined bridge network. 
+    # user-defined bridge network.
+    #
+    # The content block below is rendered verbatim into unbound.conf, which
+    # is NOT YAML: it needs yes/no (not true/false) and unquoted multi-word
+    # values like "access-control: 10.0.0.0/8 allow". Do not let generic
+    # quoting/boolean passes touch this block (2026-12 regression broke
+    # mailcow on jarvis exactly this way).
     - name: "11/49 {{ l_playbookname }} - {{ mailcow_root }}/data/conf/unbound/unbound.conf"
       ansible.builtin.copy:
         dest: "{{ mailcow_root }}/data/conf/unbound/unbound.conf"
@@ -362,29 +368,29 @@
         content: |
           server:
             verbosity: 1
-            interface: "0.0.0.0"
-            logfile: "/dev/console"
-            do-ip4: true
-            do-ip6: false
-            do-udp: true
-            do-tcp: true
-            do-daemonize: false
+            interface: 0.0.0.0
+            logfile: /dev/console
+            do-ip4: yes
+            do-ip6: no
+            do-udp: yes
+            do-tcp: yes
+            do-daemonize: no
             #access-control: 0.0.0.0/0 allow
-            access-control: "10.0.0.0/8 allow"
-            access-control: "172.16.0.0/12 allow"
-            access-control: "192.168.0.0/16 allow"
-            access-control: "127.0.0.0/8 allow"
+            access-control: 10.0.0.0/8 allow
+            access-control: 172.16.0.0/12 allow
+            access-control: 192.168.0.0/16 allow
+            access-control: 127.0.0.0/8 allow
             directory: "/etc/unbound"
-            username: "unbound"
-            auto-trust-anchor-file: "trusted-key.key"
+            username: unbound
+            auto-trust-anchor-file: trusted-key.key
             cache-min-ttl: 5
             cache-max-negative-ttl: 60
-            hide-identity: true
-            hide-version: true
+            hide-identity: yes
+            hide-version: yes
             max-udp-size: 4096
             msg-buffer-size: 65552
             unwanted-reply-threshold: 10000
-            ipsecmod-enabled: false
+            ipsecmod-enabled: no
             local-data: "auth.{{ base_domain }}. A 172.22.1.1"
             local-data: "mail.{{ base_domain }}. A 172.22.1.1"
 
@@ -395,8 +401,8 @@
           root-hints: "/etc/unbound/root.hints"
 
           remote-control:
-            control-enable: true
-            control-interface: "127.0.0.1"
+            control-enable: yes
+            control-interface: 127.0.0.1
             control-port: 8953
             server-key-file: "/etc/unbound/unbound_server.key"
             server-cert-file: "/etc/unbound/unbound_server.pem"
