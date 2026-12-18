@@ -52,6 +52,16 @@
       - { key: "network.lan.gateway", value: "{{ gw }}" }
       - { key: "network.lan.dns", value: "{{ dns }}" }
 
+      ## Kill-switch: the foundation (basics.yml) writes a full DHCP/DNS/RA
+      ## server config into dhcp.lan for the master. On a slave it must stay
+      ## inert: ignore=1 makes netifd skip the section, so no dnsmasq instance
+      ## and no odhcpd RA/DHCPv6 comes up even if something restarts the
+      ## services in between (e.g. the daily apk upgrade restarting dnsmasq
+      ## after a package update, 2026-12). The sections themselves stay on
+      ## disk so a later master conversion only has to flip this flag back.
+      - { key: "dhcp.lan.ignore", value: "1" }
+      - { key: "dhcp.odhcpd.maindhcp", value: "0" }
+
   pre_tasks:
     - name: "01/06 {{ l_playbookname }} - Check required parameters"
       ansible.builtin.assert:
@@ -77,13 +87,23 @@
 
         # A slave access point runs no DHCP/RA server at all; run on every
         # pass so the state is guaranteed even if something started the
-        # services in between.
+        # services in between. The ignore flag and maindhcp=0 are re-asserted
+        # here as well, so this single task leaves the complete kill state
+        # even when an earlier pass committed nothing.
+        # `uci set` fails on a section that does not exist (standalone runs
+        # before basics.yml ever created it), so create the named dhcp.lan
+        # section first when missing; uci add is idempotent-safe here because
+        # the guard checks for an existing lan section.
         # OpenWrt's multi-instance init script tears named instances down
         # asynchronously after a network reload. Give procd time to settle,
         # then stop again so the first pass already leaves no resolver behind.
         - name: "05/06 {{ l_playbookname }} - stop and disable dnsmasq and odhcpd"
           ansible.builtin.raw: "{{ item }}"
           loop:
+            - 'uci -q get dhcp.lan >/dev/null 2>&1 || { s=$(uci add dhcp dhcp) && uci rename "dhcp.$s"=lan; }'
+            - "uci -q set dhcp.lan.ignore=1"
+            - "uci -q set dhcp.odhcpd.maindhcp=0"
+            - "uci -q commit dhcp"
             - "/etc/init.d/dnsmasq stop"
             - "/etc/init.d/dnsmasq disable"
             - "/etc/init.d/odhcpd stop"
