@@ -354,7 +354,13 @@ authoritative record.
   `127.0.0.1:8080` / `[::1]:8080` -> container 8080 is the passwordless host
   break-glass (host itself or SSH tunnel only). `<host-ip>:8080` -> container
   8082 is the LAN emergency path: it works during initial setup and while
-  Traefik is down, and is reachable from private networks only.
+  Traefik is down, and is reachable from private networks only. The LAN
+  publish is optional: `webui_emergency_lan_enabled` (default `true`, toggled
+  via Settings -> Security & Access -> Security or
+  `symbios-settings-security.sh set --emergency-lan false`) removes it; the
+  loopback break-glass stays active either way. Saving the switch reapplies
+  `symbios-ui.yml` (the publish disappears with the container recreate); the
+  DOCKER-USER script then removes the 8080/8082 rules on its next cron tick.
 - `AutheliaMiddleware` grants passwordless admin only when `SERVER_PORT` is not
   the LAN emergency port 8082 and the socket source is a trusted host address.
   Even if docker-proxy masks a LAN client as the bridge gateway, the port guard
@@ -378,7 +384,9 @@ authoritative record.
   ports 8010, 8080 and 8082 (RETURN per private range, final DROP; re-applied by
   a firewall.yml cron because iptables does not persist across reboots). It is
   defense in depth: the bind is already limited to loopback and the primary
-  host IP, never `0.0.0.0`.
+  host IP, never `0.0.0.0`. With `webui_emergency_lan_enabled: false` the rules
+  for 8080/8082 are removed (the LAN publish no longer exists; the loopback
+  publish is not forwarded through DOCKER-USER).
 
 ### M9: SSH Port from All Sources
 - SSH listens on ports 22 and 33; port 33 is open from all sources. UFW default

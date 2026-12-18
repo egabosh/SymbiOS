@@ -18,6 +18,7 @@
 #   uses_vars:
 #     - base_domain
 #     - symbios_webui_lan_bind_ip
+#     - webui_emergency_lan_enabled
 #   name: WebUI
 #   short_description: Deploy the SymbiOS WebUI
 #   description: Builds and runs the SymbiOS web interface (Django/gunicorn), wires it to Traefik/Authelia, and configures the loopback break-glass and the audit-logging SSH executor.
@@ -93,11 +94,16 @@
                    if (r_webui_lan_bind_ip.stdout | default('') | trim | length > 0)
                    else '127.0.0.1') }}
 
+    # Optional LAN emergency access: off (webui_emergency_lan_enabled false,
+    # toggled via Settings -> Security & Access -> Security) removes the extra
+    # host-IP publish; the loopback break-glass above always stays. The DOCKER-USER
+    # script gates its 8080/8082 rules on the same variable.
     - name: "00d/49 {{ l_playbookname }} - Compute LAN emergency port publish line"
       ansible.builtin.set_fact:
         symbios_webui_lan_port_publish_line: >-
           {{ ('- "' ~ symbios_webui_lan_bind_ip_effective ~ ':8080:8082"')
-             if ((symbios_webui_lan_bind_ip_effective | default('127.0.0.1')) not in ['127.0.0.1', '::1', ''])
+             if ((webui_emergency_lan_enabled | default(true) | bool)
+                 and (symbios_webui_lan_bind_ip_effective | default('127.0.0.1')) not in ['127.0.0.1', '::1', ''])
              else '' }}
 
     - name: "01/49 {{ l_playbookname }} - Create required directories"

@@ -16,22 +16,25 @@ function f_usage {
   cat << EOF
 Usage: $(basename "$0") <command> [options]
 
-Manage SymbiOS security settings (password policy, reboot policy and the
-deprecated webui_public_access fallback). Network exposure is configured by
-symbios-settings-access.sh and no longer shown on this page. The reboot keys
-are read at runtime by the healthcheck and the maintenance module, so saving
-them needs no playbook apply. A reboot is only warned about or scheduled when
-one is actually pending (apt marker or newer installed kernel); uptime alone
-never triggers it.
+Manage SymbiOS security settings (password policy, WebUI LAN emergency
+access, reboot policy and the deprecated webui_public_access fallback).
+Network exposure is configured by symbios-settings-access.sh and no longer
+shown on this page. The reboot keys are read at runtime by the healthcheck
+and the maintenance module, so saving them needs no playbook apply. A reboot
+is only warned about or scheduled when one is actually pending (apt marker
+or newer installed kernel); uptime alone never triggers it. Saving the LAN
+emergency switch reapplies symbios-ui.yml (compose publish); the DOCKER-USER
+rules for the LAN path are removed by the next firewall cron tick (<= 5 min).
 
 Commands:
   get [--json]                    Print current values (key=value lines,
                                   or a JSON object with --json)
-  set [--policy POLICY --public-access true|false
+  set [--policy POLICY --public-access true|false --emergency-lan true|false
        --max-days N --auto true|false | --json-stdin] [--check]
                                   Validate and write to inventory.yml.
                                   --json-stdin reads {"password_policy":..,
                                   "webui_public_access":..,
+                                  "webui_emergency_lan_enabled":..,
                                   "reboot_max_days":.., "reboot_auto":..}.
                                   POLICY is one of
                                   none|low|medium|high|paranoid. --max-days 0
@@ -59,7 +62,7 @@ EOF
 }
 
 # Inventory keys managed here (for apply + coverage check).
-f_managed_vars="webui_public_access"
+f_managed_vars="webui_public_access webui_emergency_lan_enabled"
 
 source /etc/bash/gaboshlib.include
 g_symbios_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")" )" && pwd)"
@@ -100,7 +103,10 @@ then
    "note": "0 disables the reboot policy. Otherwise the healthcheck warns as soon as a reboot is pending; this value only limits when the automatic reboot may happen."},
   {"name": "reboot_auto", "type": "bool", "label": "Automatic reboot in the daily maintenance window",
    "required": false, "default": false, "secret": false,
-   "note": "Only effective with a maximum uptime above 0 and a pending reboot. Off means warning only."}
+   "note": "Only effective with a maximum uptime above 0 and a pending reboot. Off means warning only."},
+  {"name": "webui_emergency_lan_enabled", "type": "bool", "label": "WebUI LAN emergency access on port 8080",
+   "required": false, "default": true, "secret": false,
+   "note": "Publishes the WebUI on the host's primary IP (port 8080), always password-protected, for use when Traefik/Authelia are down or during initial setup. Sources outside private networks are dropped in DOCKER-USER. The loopback break-glass (127.0.0.1:8080) stays active either way. Saving the switch reapplies symbios-ui.yml; the DOCKER-USER rules for the LAN path are removed by the next firewall cron tick."}
 ]
 EOF
   exit 0
@@ -108,6 +114,7 @@ fi
 
 f_cur_policy="$(f_symbios_var password_policy "")"
 f_cur_public="$(f_symbios_var webui_public_access "")"
+f_cur_emergency_lan="$(f_symbios_var webui_emergency_lan_enabled true)"
 f_cur_max_days="$(f_symbios_var reboot_max_days 0)"
 f_cur_auto="$(f_symbios_var reboot_auto false)"
 
@@ -137,6 +144,10 @@ then
 else
   f_cur_auto="false"
 fi
+case "${f_cur_emergency_lan,,}" in
+  false|0|no) f_cur_emergency_lan="false" ;;
+  *)          f_cur_emergency_lan="true" ;;
+esac
 [[ "${f_cur_max_days}" =~ ^[0-9]+$ ]] || f_cur_max_days=0
 f_cur_max_days=$((10#${f_cur_max_days}))
 
@@ -144,9 +155,9 @@ if [[ "${f_command}" == "get" ]]
 then
   if [[ "${1:-}" == "--json" ]]
   then
-    printf '{"password_policy": %s, "webui_public_access": %s, "reboot_max_days": %d, "reboot_auto": %s}\n' \
+    printf '{"password_policy": %s, "webui_public_access": %s, "webui_emergency_lan_enabled": %s, "reboot_max_days": %d, "reboot_auto": %s}\n' \
       "$(printf '%s' "${f_cur_policy}" | f_json_escape)" \
-      "${f_cur_public}" "${f_cur_max_days}" "${f_cur_auto}"
+      "${f_cur_public}" "${f_cur_emergency_lan}" "${f_cur_max_days}" "${f_cur_auto}"
     exit 0
   elif [[ $# -gt 0 ]]
   then
@@ -155,6 +166,7 @@ then
   fi
   echo "password_policy=${f_cur_policy}"
   echo "webui_public_access=${f_cur_public}"
+  echo "webui_emergency_lan_enabled=${f_cur_emergency_lan}"
   echo "reboot_max_days=${f_cur_max_days}"
   echo "reboot_auto=${f_cur_auto}"
   exit 0
@@ -166,6 +178,8 @@ f_new_policy=""
 f_given_policy="no"
 f_new_public=""
 f_given_public="no"
+f_new_emergency_lan=""
+f_given_emergency_lan="no"
 f_new_max_days=""
 f_given_max_days="no"
 f_new_auto=""
@@ -195,6 +209,17 @@ do
     --public-access=*)
       f_new_public="${1#--public-access=}"
       f_given_public="yes"
+      shift
+      ;;
+    --emergency-lan)
+      [[ $# -ge 2 ]] || f_ss_fail_usage
+      f_new_emergency_lan="$2"
+      f_given_emergency_lan="yes"
+      shift 2
+      ;;
+    --emergency-lan=*)
+      f_new_emergency_lan="${1#--emergency-lan=}"
+      f_given_emergency_lan="yes"
       shift
       ;;
     --max-days)
@@ -237,6 +262,11 @@ do
         f_new_public="${f_onoff}"
         f_given_public="yes"
       fi
+      if [[ "${f_json}" == *'"webui_emergency_lan_enabled"'* ]]
+      then
+        f_new_emergency_lan="$(jq -r '.webui_emergency_lan_enabled' <<< "${f_json}" 2>/dev/null)"
+        f_given_emergency_lan="yes"
+      fi
       if [[ "${f_json}" == *'"reboot_max_days"'* ]]
       then
         f_new_max_days="$(jq -r '.reboot_max_days' <<< "${f_json}" 2>/dev/null)"
@@ -269,9 +299,10 @@ do
 done
 
 if [[ "${f_given_policy}" == "no" && "${f_given_public}" == "no" \
+  && "${f_given_emergency_lan}" == "no" \
   && "${f_given_max_days}" == "no" && "${f_given_auto}" == "no" ]]
 then
-  f_ss_fail_validation "Nothing to set - pass --policy, --public-access, --max-days and/or --auto"
+  f_ss_fail_validation "Nothing to set - pass --policy, --public-access, --emergency-lan, --max-days and/or --auto"
 fi
 
 if [[ "${f_given_policy}" == "yes" ]]
@@ -292,6 +323,15 @@ then
     f_ss_fail_validation "Invalid --public-access value: ${f_new_public} (expected true|false)"
   fi
   f_new_public="${f_parsed_public}"
+fi
+
+if [[ "${f_given_emergency_lan}" == "yes" ]]
+then
+  if ! f_parsed_emergency_lan="$(f_ss_parse_bool "${f_new_emergency_lan}")"
+  then
+    f_ss_fail_validation "Invalid --emergency-lan value: ${f_new_emergency_lan} (expected true|false)"
+  fi
+  f_new_emergency_lan="${f_parsed_emergency_lan}"
 fi
 
 if [[ "${f_given_max_days}" == "yes" ]]
@@ -325,6 +365,12 @@ if [[ "${f_given_public}" == "yes" ]]
 then
   [[ "${f_merge_first}" == "yes" ]] || f_merge="${f_merge}, "
   f_merge="${f_merge}\"webui_public_access\": ${f_new_public}"
+  f_merge_first="no"
+fi
+if [[ "${f_given_emergency_lan}" == "yes" ]]
+then
+  [[ "${f_merge_first}" == "yes" ]] || f_merge="${f_merge}, "
+  f_merge="${f_merge}\"webui_emergency_lan_enabled\": ${f_new_emergency_lan}"
   f_merge_first="no"
 fi
 if [[ "${f_given_max_days}" == "yes" ]]
