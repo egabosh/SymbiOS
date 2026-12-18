@@ -18,6 +18,7 @@ import yaml
 import json
 import re
 import shlex
+from datetime import datetime, timezone
 from django.shortcuts import render, redirect
 from django.http import HttpResponse
 from django.contrib import messages
@@ -131,6 +132,28 @@ def _login_rate_limit_clear(client_ip):
     cache.delete(_login_rate_cache_key(client_ip))
 
 
+def _log_webui_auth_failure(client_ip):
+    """Append a rejected LAN-emergency login to the forensic auth log.
+
+    Deliberately NOT wired into CrowdSec: port 8080 is LAN-only and SymbiOS
+    never bans private ranges (local-lan allowlist), so a scenario could
+    never produce a decision - the Django rate limit is the enforcement
+    (see SECURITY.md M8). The line stays fixed-format for grep/forensics.
+    Logging is best effort, a broken log path must never turn a rejected
+    login into a server error.
+    """
+    try:
+        stamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        safe_ip = re.sub(r'[^A-Za-z0-9:._-]', '_', client_ip)[:64] or 'unknown'
+        with open('/log/webui-auth.log', 'a', encoding='utf-8') as log_file:
+            log_file.write(
+                f'{stamp} symbios-webui-auth-failed source_ip={safe_ip} '
+                'user=admin result=invalid path=/login/\n'
+            )
+    except OSError:
+        pass
+
+
 def login_view(request):
     """LAN emergency login: password checked directly against LDAP.
 
@@ -165,6 +188,8 @@ def login_view(request):
             messages.error(request, 'LDAP server is not reachable. Please check the LDAP service and try again.')
         elif result != 'ok':
             failures = _login_rate_limit_note_failure(client_ip)
+            if result == 'invalid':
+                _log_webui_auth_failure(client_ip)
             remaining = max(0, LOGIN_RATE_LIMIT_MAX_FAILURES - failures)
             if remaining > 0:
                 messages.error(request, 'Invalid credentials.')

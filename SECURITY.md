@@ -361,8 +361,19 @@ authoritative record.
   prevents the LAN emergency path from becoming passwordless admin.
 - LAN emergency users must log in with the LDAP admin password on `/login/`.
   Failed attempts are rate-limited per source IP in Django's cache (5 failures
-  / 10 min -> 5 min lockout). There is no CrowdSec parser for this direct
-  WebUI login; the DOCKER-USER restriction limits exposure to private ranges.
+  / 10 min -> 5 min lockout, HTTP 429) - this is the enforcement for this path.
+- Every rejected login is appended to `webui-auth.log` as a forensic record
+  (fixed-format line with timestamp and source IP). It is deliberately NOT
+  wired into CrowdSec: the emergency port is LAN-only, so every source is a
+  private range, and SymbiOS never bans private ranges (`local-lan` allowlist)
+  - a brute-force scenario could never produce a decision there. Do not add
+  one without changing that policy first.
+- Traefik/Authelia logins are covered by `LePresidente/http-generic-401-bf` on
+  the Traefik access log: failed Authelia logins return 401 and Traefik logs
+  the real client IP, so public brute-force sources produce ban decisions. The
+  `LePresidente/authelia-bf` scenario on Authelia's own log cannot see proxied
+  clients (Authelia records the docker bridge gateway as `remote_ip`, which the
+  private-range whitelist drops); it stays enabled for direct access only.
 - The DOCKER-USER restriction (`scripts/symbios-firewall-docker-user.sh`) covers
   ports 8010, 8080 and 8082 (RETURN per private range, final DROP; re-applied by
   a firewall.yml cron because iptables does not persist across reboots). It is
