@@ -1,0 +1,114 @@
+# docs:
+#   name: "WireGuard LAN - NetworkManager auto reconnect"
+#   short_description: "Keeps a NetworkManager-managed wg_lan tunnel alive"
+#   description: >
+#     Deploys a NetworkManager dispatcher script that activates the wg_lan
+#     connection when underlay connectivity appears and reactivates it when
+#     the tunnel is up but its WireGuard handshake is stale. The endpoint host
+#     route keeps the fully tunneled endpoint address on the underlay.
+#   category: "VPN"
+#   type: "linux-mint"
+#   icon: "bi-vpn"
+#   target:
+#     type: "linux-mint"
+#     description: "Linux host with NetworkManager-managed wg_lan"
+#   healthcheck:
+#     command: "test -x /etc/NetworkManager/dispatcher.d/99-wg-lan-autoreconnect"
+#   params:
+#     - name: "connection_name"
+#       label: "Connection name"
+#       type: "text"
+#       required: false
+#       placeholder: "wg_lan"
+#       help: "Name of the NetworkManager WireGuard connection to keep alive. Default: wg_lan."
+#     - name: "stale_handshake_seconds"
+#       label: "Stale handshake threshold"
+#       type: "number"
+#       required: false
+#       placeholder: "180"
+#       help: "Seconds without a WireGuard handshake before the tunnel is reactivated. Default: 180."
+# ---
+# Keep the dispatcher free of vpn/rpm/deb specifics: every target gets the
+# same script and only the connection name and threshold are parameterized.
+- name: "{{ l_playbookname }} - NetworkManager wg_lan autoreconnect"
+  hosts: "all"
+  gather_facts: false
+  vars:
+    l_playbookname: "wireguard-lan-nm-autoreconnect.yml"
+    # Separate internal names: redefining the WebUI parameter with its own
+    # default() makes Ansible recurse forever when no extra var is passed.
+    l_connection_name: "{{ connection_name | default('wg_lan') }}"
+    l_stale_handshake_seconds: "{{ stale_handshake_seconds | default(180) }}"
+  tasks:
+    - name: "01/03 {{ l_playbookname }} - Deploy the wg_lan dispatcher script"
+      ansible.builtin.copy:
+        dest: "/etc/NetworkManager/dispatcher.d/99-wg-lan-autoreconnect"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+        validate: "/bin/bash -n %s"
+        content: |
+          #!/bin/bash
+          # Keep {{ l_connection_name }} working across boot/DNS races and endpoint-resolution
+          # loops. Runs as NM dispatcher: =iface =action
+          iface="${1:-}"
+          action="${2:-}"
+
+          case "$action" in
+            up|dhcp4-change|dhcp6-change|connectivity-change) ;;
+            *) exit 0 ;;
+          esac
+          case "$iface" in
+            "{{ l_connection_name }}"|lo|docker*|br-*|veth*|virbr*|vnet*|tornet*) exit 0 ;;
+          esac
+
+          # Need a real underlay default route (IPv4 or IPv6): at home and on
+          # the road either family can be the only underlay that is up.
+          f_default_route() {
+            ip -4 route show default 2>/dev/null | grep -v "dev {{ l_connection_name }}" \
+              || ip -6 route show default 2>/dev/null | grep -v "dev {{ l_connection_name }}"
+          }
+          f_underlay=$(f_default_route | head -1)
+          gw=$(printf '%s\n' "$f_underlay" | awk '{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')
+          dev=$(printf '%s\n' "$f_underlay" | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')
+          [ -n "$gw" ] && [ -n "$dev" ] || exit 0
+
+          add_endpoint_route() {
+            local ep
+            ep=$(wg show {{ l_connection_name }} endpoints 2>/dev/null | awk '{print $2}' | sed 's/:\([0-9]\+\)$//' | head -1)
+            [ -n "$ep" ] || return 0
+            # Route endpoint via underlay so full-tunnel does not loop the endpoint into
+            # the tunnel.
+            if echo "$ep" | grep -q ":"; then
+              ip -6 route replace "$ep/128" via "$gw" dev "$dev" metric 50 2>/dev/null || true
+            else
+              ip route replace "$ep/32" via "$gw" dev "$dev" metric 50 2>/dev/null || true
+            fi
+          }
+
+          active=$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep "^{{ l_connection_name }}:wireguard$" || true)
+
+          if [ -n "$active" ]; then
+            add_endpoint_route
+            hs=$(wg show {{ l_connection_name }} latest-handshakes 2>/dev/null | awk '{print $2}')
+            now=$(date +%s)
+            if [ -n "$hs" ] && [ "$hs" -gt 0 ] 2>/dev/null && [ $((now - hs)) -lt {{ l_stale_handshake_seconds }} ]; then
+              exit 0
+            fi
+            logger -t wg-lan-autoreconnect "iface $iface $action: {{ l_connection_name }} active but no recent handshake, reactivating"
+            ( sleep 2; nmcli connection down {{ l_connection_name }} >/tmp/wg-lan-autoreconnect.log 2>&1 || true; sleep 1; nmcli connection up {{ l_connection_name }} >>/tmp/wg-lan-autoreconnect.log 2>&1 ) >/dev/null 2>&1 &
+            exit 0
+          fi
+
+          logger -t wg-lan-autoreconnect "iface $iface $action: {{ l_connection_name }} not active, trying to activate"
+          ( sleep 2; nmcli connection up {{ l_connection_name }} >/tmp/wg-lan-autoreconnect.log 2>&1 ) >/dev/null 2>&1 &
+          exit 0
+
+    - name: "02/03 {{ l_playbookname }} - Disable autoconnect retry limit"
+      ansible.builtin.command: "nmcli connection modify {{ l_connection_name }} connection.autoconnect-retries 0"
+      register: "autoconnect_retries"
+      changed_when: "'successfully' in (autoconnect_retries.stdout | lower)"
+
+    - name: "03/03 {{ l_playbookname }} - Verify the dispatcher script syntax on the target"
+      ansible.builtin.command: "/bin/bash -n /etc/NetworkManager/dispatcher.d/99-wg-lan-autoreconnect"
+      changed_when: false
