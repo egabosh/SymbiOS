@@ -64,6 +64,16 @@ services:
       - OAUTH_USERNAME_CLAIM=preferred_username
       - AUTO_APPROVE_OAUTH_ACCOUNTS=true
       - DEFAULT_USER_ROLE=user
+      # Chat sharing defaults: named users/groups may share and collaborate on existing chats.
+      # Collaborative work uses share mode "Allow replies" (per share, chosen in the UI).
+      # Public/open links are enabled but stay static/read-only: viewers have no write access
+      # to the source chat, so "Allow replies" collaboration applies only to granted users/groups.
+      - USER_PERMISSIONS_CHAT_SHARE=true
+      - USER_PERMISSIONS_CHAT_EDIT=true
+      - USER_PERMISSIONS_CHAT_CONTINUE_RESPONSE=true
+      - USER_PERMISSIONS_CHAT_REGENERATE_RESPONSE=true
+      - USER_PERMISSIONS_CHAT_ALLOW_PUBLIC_SHARING=true
+      - USER_PERMISSIONS_CHAT_ALLOW_OPEN_SHARING=true
       # RAG / Document Processing (Tika server from Settings -> AI Search & RAG)
       - CONTENT_EXTRACTION_ENGINE=tika
       - TIKA_SERVER_URL={{ ai_tika_url | default('', true) or 'http://' + ai_host + ':9998' }}
