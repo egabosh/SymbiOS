@@ -16,6 +16,7 @@
 #   sync-image       ComfyUI image backend rows (prints changed on drift)
 #   sync-retrieval   Tika/SearXNG rows (prints changed on drift)
 #   sync-model-defaults  Merge safe model metadata defaults (prints changed on drift)
+#   sync-global-prompt   Instance-wide system prompt from OWUI_GLOBAL_PROMPT_FILE
 #   sync-terminal    Open Terminal machine + default model metadata (OWUI_TERMINAL_KEY_FILE)
 
 function f_usage {
@@ -30,6 +31,8 @@ Usage: $(basename "$0") <subcommand>
   sync-image       Sync image backend rows (OWUI_IMG_URL/MODEL/EDIT_URL/EDIT_MODEL)
   sync-retrieval   Sync Tika/SearXNG rows (OWUI_TIKA_URL, OWUI_SEARXNG_URL)
   sync-model-defaults  Merge safe model metadata defaults (knowledge builtin off)
+  sync-global-prompt   Sync instance-wide system prompt from a text file
+                       (OWUI_GLOBAL_PROMPT_FILE points to a root-readable file)
   sync-terminal    Sync Open Terminal machine connection and model defaults
                    (OWUI_TERMINAL_KEY_FILE points to a root-readable key file)
 
@@ -314,6 +317,63 @@ con.close()
 PYEOF
 }
 
+# Open WebUI has no AGENTS.md-style watched file. Keep the instance-wide system
+# prompt in a root-readable text file and copy it into the persistent DB config.
+# The file can contain secrets, so it never travels via argv or the Git repo.
+function f_owui_sync_global_prompt {
+  local f_prompt_file="${OWUI_GLOBAL_PROMPT_FILE:-}"
+  if [[ -z "${f_prompt_file}" || ! -s "${f_prompt_file}" ]]
+  then
+    g_echo_warn "OWUI_GLOBAL_PROMPT_FILE is missing or empty; skipping global system prompt sync"
+    return 0
+  fi
+
+  OWUI_DB="${g_db}" OWUI_GLOBAL_PROMPT_FILE="${f_prompt_file}" python3 <<'PYEOF'
+import json
+import os
+import sqlite3
+import time
+
+DB = os.environ["OWUI_DB"]
+PROMPT_FILE = os.environ["OWUI_GLOBAL_PROMPT_FILE"]
+
+with open(PROMPT_FILE, encoding="utf-8") as source:
+    system_prompt = source.read().strip()
+if not system_prompt:
+    raise SystemExit(0)
+
+db = sqlite3.connect(DB)
+row = db.execute(
+    "SELECT value FROM config WHERE key = ?", ("ui.default_interface_settings",)
+).fetchone()
+defaults = {}
+if row and row[0]:
+    try:
+        parsed = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+        if isinstance(parsed, dict):
+            defaults = parsed
+    except (TypeError, ValueError):
+        defaults = {}
+
+if defaults.get("system") != system_prompt:
+    defaults["system"] = system_prompt
+    with db:
+        db.execute(
+            "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+            "updated_at = excluded.updated_at",
+            (
+                "ui.default_interface_settings",
+                json.dumps(defaults, ensure_ascii=False, separators=(",", ":")),
+                int(time.time() * 1000),
+            ),
+        )
+    print("changed")
+
+db.close()
+PYEOF
+}
+
 # Register the internal Open Terminal machine and give every model a default
 # machine. The API key is read from a transient host file, never from argv.
 function f_owui_sync_terminal {
@@ -454,6 +514,9 @@ case "${f_cmd}" in
     ;;
   sync-model-defaults)
     f_owui_sync_model_defaults
+    ;;
+  sync-global-prompt)
+    f_owui_sync_global_prompt
     ;;
   sync-terminal)
     f_owui_sync_terminal
