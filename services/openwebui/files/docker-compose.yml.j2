@@ -115,6 +115,10 @@ services:
       - DEFAULT_CONTEXT_LENGTH=160000
       - DEFAULT_MODEL_PARAMS={"function_calling":"native","max_tokens":32768}
       - DEFAULT_PROMPT_SUGGESTIONS=[]
+      # Keep the Activity tile hidden by default on the home screen. Open WebUI
+      # adds an unplaced Activity widget automatically, so an explicit hidden
+      # entry is needed in the default interface settings.
+      - 'DEFAULT_INTERFACE_SETTINGS={"homeWidgets":[{"id":"activity","hidden":true}]}'
       # Allow long prompt eval / queued slot wait with --parallel 1 (seconds).
       - OPENAI_API_REQUEST_TIMEOUT=3600
       - ENABLE_CONTEXT_COMPACTION=true
