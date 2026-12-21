@@ -78,9 +78,8 @@
     # row/tensor split is unsupported on this ROCm/HIP build ("device ROCm0 does
     # not support split buffers" / fit failure), so layer split is required.
     tensor_split: "6,35"
-    # 2048 (raised from 1024 on 2026-12-21): OpenWebUI responses felt shallow;
-    # more reasoning headroom, costs a few extra tokens per reply.
-    reasoning_budget: 2048
+    # 1536 (lowered from 2048 on 2026-12-21): user reported no perceptible difference at 2048.
+    reasoning_budget: 1536
     # DRY sampler: 0.0 disables (default). DRY 0.8 stopped '//////' reasoning loops
     # in testing but corrupted exact command/hostname reproduction, so it stays off.
     # The '//////' loop observed on IQ4_XS uncensored quants was not reproduced on
@@ -358,7 +357,8 @@
             --temp 0.7 \
             --top-p 0.8 \
             --top-k 20 \
-            --presence-penalty 1.5 \
+            --presence-penalty 0.3 \
+            --frequency-penalty 0.3 \
             --repeat-penalty 1.0 \
             --dry-multiplier {{ dry_multiplier }} \
             --dry-base {{ dry_base }} \
