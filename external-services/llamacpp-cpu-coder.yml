@@ -150,9 +150,9 @@
           -DGGML_NATIVE=ON \
           -DLLAMA_CURL=ON
         jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
-        jobs=$(( jobs < 1 ? 1 : "jobs ))"
+        jobs=$(( jobs < 1 ? 1 : jobs ))
         nproc=$(nproc)
-        jobs=$(( jobs > nproc ? nproc : "jobs ))"
+        jobs=$(( jobs > nproc ? nproc : jobs ))
         cmake --build build -j${jobs} --target llama-server
       args:
         chdir: "{{ llama_dir }}"

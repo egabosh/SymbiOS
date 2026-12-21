@@ -49,8 +49,10 @@
     # Size: Q4_K_M ~33.5 GB + BF16 mmproj ~0.84 GB = ~34.4 GB weights.
     # 131072 context fits on 2x RX 7900 XTX (48 GB) with q4_0 KV cache and
     # tensor-split 6,35; 192k is borderline on GPU1 (only ~4 GiB headroom at 131k).
-    # MTP: embedded drafter is active with --spec-type draft-mtp (no external -md);
-    # n-max 2 is the sweet spot on this hardware.
+    # MTP: embedded drafter exists in this GGUF, but stays OFF for the current
+    # long-run test (2026-12-21): '//////' reasoning loops appeared with MTP on,
+    # the same model without --spec-type draft-mtp runs stable. Re-enable only
+    # after a clean A/B re-test (n-max 2 was the speed sweet spot when on).
     model_url: "https://huggingface.co/Abiray/Qwen4-35B-A3B-Uncensored-abliterated-i1-GGUF/resolve/main/Qwen4-35B-A3B-Uncensored-i1-Q4_K_M.gguf"
     model_file: "Qwen4-35B-A3B-Uncensored-i1-Q4_K_M.gguf"
     # Optional second shard (empty for single-file models).
@@ -76,7 +78,9 @@
     # row/tensor split is unsupported on this ROCm/HIP build ("device ROCm0 does
     # not support split buffers" / fit failure), so layer split is required.
     tensor_split: "6,35"
-    reasoning_budget: 1024
+    # 2048 (raised from 1024 on 2026-12-21): OpenWebUI responses felt shallow;
+    # more reasoning headroom, costs a few extra tokens per reply.
+    reasoning_budget: 2048
     # DRY sampler: 0.0 disables (default). DRY 0.8 stopped '//////' reasoning loops
     # in testing but corrupted exact command/hostname reproduction, so it stays off.
     # The '//////' loop observed on IQ4_XS uncensored quants was not reproduced on
@@ -85,10 +89,6 @@
     dry_base: "1.75"
     dry_allowed_length: "2"
     dry_penalty_last_n: "4096"
-    # Speculative decoding (embedded MTP drafter in the model). n-max 2 verified
-    # faster than n-max 3 on this hardware (136.8 t/s decode at n-max 3, 2026-12-11).
-    spec_draft_n_max: 2
-
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
@@ -177,9 +177,9 @@
           -DGGML_HIP_GRAPHS=ON \
           -DLLAMA_BUILD_SERVER=ON
         jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
-        jobs=$(( jobs < 1 ? 1 : "jobs ))"
+        jobs=$(( jobs < 1 ? 1 : jobs ))
         nproc=$(nproc)
-        jobs=$(( jobs > nproc ? nproc : "jobs ))"
+        jobs=$(( jobs > nproc ? nproc : jobs ))
         cmake --build {{ llama_build_dir }} -j${jobs}
       args:
         chdir: "{{ llama_dir }}"
@@ -351,8 +351,6 @@
             --cache-type-k {{ cache_type }} \
             --cache-type-v {{ cache_type }} \
             --flash-attn on \
-            --spec-type draft-mtp \
-            --spec-draft-n-max {{ spec_draft_n_max }} \
             --jinja \
             --reasoning on \
             --reasoning-budget {{ reasoning_budget }} \
