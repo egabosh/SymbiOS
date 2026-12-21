@@ -115,10 +115,14 @@ services:
       - DEFAULT_CONTEXT_LENGTH=160000
       - DEFAULT_MODEL_PARAMS={"function_calling":"native","max_tokens":32768}
       - DEFAULT_PROMPT_SUGGESTIONS=[]
-      # Keep the Activity tile hidden by default on the home screen. Open WebUI
-      # adds an unplaced Activity widget automatically, so an explicit hidden
-      # entry is needed in the default interface settings.
-      - 'DEFAULT_INTERFACE_SETTINGS={"homeWidgets":[{"id":"activity","hidden":true}]}'
+      # Global interface defaults merged into every user's settings (DB row
+      # ui.default_interface_settings wins over this env once it exists, so the
+      # playbook keeps both in sync). homeWidgets: Open WebUI adds an unplaced
+      # Activity widget automatically, so an explicit hidden entry is needed to
+      # keep the tile off the home screen. machineFileDisplay: inline keeps
+      # Open Terminal display_file results in the chat instead of opening a
+      # sidebar tab, globally, without per-user setup.
+      - 'DEFAULT_INTERFACE_SETTINGS={"homeWidgets":[{"id":"activity","hidden":true}],"machineFileDisplay":"inline"}'
       # Allow long prompt eval / queued slot wait with --parallel 1 (seconds).
       - OPENAI_API_REQUEST_TIMEOUT=3600
       - ENABLE_CONTEXT_COMPACTION=true

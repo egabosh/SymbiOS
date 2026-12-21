@@ -400,9 +400,11 @@
       no_log: true
 
     # Open WebUI has no AGENTS.md-style watched file. The root-readable text
-    # file is the source of truth; the DB keeps the value Open WebUI reads.
-    - name: "30/35 {{ l_playbookname }} - Sync instance-wide system prompt from text file"
-      ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-global-prompt"
+    # file is the source of truth for the system prompt; the DB keeps the value
+    # Open WebUI reads. This task also pins the global terminal file display
+    # mode (inline) so every user gets it without per-user setup.
+    - name: "30/35 {{ l_playbookname }} - Sync instance-wide interface defaults (system prompt + terminal file display)"
+      ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-global-defaults"
       environment:
         OWUI_GLOBAL_PROMPT_FILE: "/symbios/services/openwebui/global-system-prompt.txt"
       register: "global_prompt_db_result"

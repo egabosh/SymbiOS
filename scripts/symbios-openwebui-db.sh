@@ -16,7 +16,8 @@
 #   sync-image       ComfyUI image backend rows (prints changed on drift)
 #   sync-retrieval   Tika/SearXNG rows (prints changed on drift)
 #   sync-model-defaults  Merge safe model metadata defaults (prints changed on drift)
-#   sync-global-prompt   Instance-wide system prompt from OWUI_GLOBAL_PROMPT_FILE
+#   sync-global-defaults Instance-wide interface defaults: system prompt from
+#                         OWUI_GLOBAL_PROMPT_FILE + terminal file display mode
 #   sync-terminal    Open Terminal machine + default model metadata (OWUI_TERMINAL_KEY_FILE)
 
 function f_usage {
@@ -31,8 +32,9 @@ Usage: $(basename "$0") <subcommand>
   sync-image       Sync image backend rows (OWUI_IMG_URL/MODEL/EDIT_URL/EDIT_MODEL)
   sync-retrieval   Sync Tika/SearXNG rows (OWUI_TIKA_URL, OWUI_SEARXNG_URL)
   sync-model-defaults  Merge safe model metadata defaults (knowledge builtin off)
-  sync-global-prompt   Sync instance-wide system prompt from a text file
-                       (OWUI_GLOBAL_PROMPT_FILE points to a root-readable file)
+  sync-global-defaults Sync instance-wide interface defaults: system prompt
+                       from a text file (OWUI_GLOBAL_PROMPT_FILE) and the
+                       terminal file display mode (inline, no sidebar tab)
   sync-terminal    Sync Open Terminal machine connection and model defaults
                    (OWUI_TERMINAL_KEY_FILE points to a root-readable key file)
 
@@ -320,12 +322,15 @@ PYEOF
 # Open WebUI has no AGENTS.md-style watched file. Keep the instance-wide system
 # prompt in a root-readable text file and copy it into the persistent DB config.
 # The file can contain secrets, so it never travels via argv or the Git repo.
-function f_owui_sync_global_prompt {
+# This subcommand also pins the global terminal file display mode (inline): the
+# DB row ui.default_interface_settings wins over the DEFAULT_INTERFACE_SETTINGS
+# env at runtime, so writing it here is what makes the global default effective
+# on an existing install (per-user overrides still win).
+function f_owui_sync_global_defaults {
   local f_prompt_file="${OWUI_GLOBAL_PROMPT_FILE:-}"
   if [[ -z "${f_prompt_file}" || ! -s "${f_prompt_file}" ]]
   then
-    g_echo_warn "OWUI_GLOBAL_PROMPT_FILE is missing or empty; skipping global system prompt sync"
-    return 0
+    g_echo_warn "OWUI_GLOBAL_PROMPT_FILE is missing or empty; syncing terminal file display default only"
   fi
 
   OWUI_DB="${g_db}" OWUI_GLOBAL_PROMPT_FILE="${f_prompt_file}" python3 <<'PYEOF'
@@ -335,12 +340,12 @@ import sqlite3
 import time
 
 DB = os.environ["OWUI_DB"]
-PROMPT_FILE = os.environ["OWUI_GLOBAL_PROMPT_FILE"]
+PROMPT_FILE = os.environ.get("OWUI_GLOBAL_PROMPT_FILE", "")
 
-with open(PROMPT_FILE, encoding="utf-8") as source:
-    system_prompt = source.read().strip()
-if not system_prompt:
-    raise SystemExit(0)
+system_prompt = ""
+if PROMPT_FILE and os.path.isfile(PROMPT_FILE):
+    with open(PROMPT_FILE, encoding="utf-8") as source:
+        system_prompt = source.read().strip()
 
 db = sqlite3.connect(DB)
 row = db.execute(
@@ -355,8 +360,17 @@ if row and row[0]:
     except (TypeError, ValueError):
         defaults = {}
 
-if defaults.get("system") != system_prompt:
+changed = False
+if system_prompt and defaults.get("system") != system_prompt:
     defaults["system"] = system_prompt
+    changed = True
+# Global default: Open Terminal display_file results stay inline in the chat
+# instead of opening a sidebar tab, for every user without per-user setup.
+if defaults.get("machineFileDisplay") != "inline":
+    defaults["machineFileDisplay"] = "inline"
+    changed = True
+
+if changed:
     with db:
         db.execute(
             "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
@@ -515,8 +529,8 @@ case "${f_cmd}" in
   sync-model-defaults)
     f_owui_sync_model_defaults
     ;;
-  sync-global-prompt)
-    f_owui_sync_global_prompt
+  sync-global-defaults)
+    f_owui_sync_global_defaults
     ;;
   sync-terminal)
     f_owui_sync_terminal
