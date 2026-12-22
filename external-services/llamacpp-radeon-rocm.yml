@@ -59,8 +59,7 @@
     service_name: "llama-server"
 
     # ROCm via the /opt/rocm symlink (radeon-rocm.yml keeps it on the newest
-    # TheRock stable tarball; a former dpkg ROCm 7.2.4 stays at
-    # /opt/rocm-7.2.4 as emergency fallback only). Build and unit resolve
+    # TheRock stable tarball, currently 10.2.0). Build and unit resolve
     # the symlink at run time, so a ROCm update only needs a rebuild -
     # task 05d re-triggers when the symlink target changes.
     rocm_path: "/opt/rocm"
@@ -69,22 +68,16 @@
     llama_repo: "https://github.com/ggml-org/llama.cpp.git"
     llama_build_dir: "build"
 
-    # Abiray Qwen4-35B-A3B Uncensored (i1-Q4_K_M)
-    # MoE 35B/A3B, uncensored/abliterated (i1 importance-matrix quant).
-    # Single-file GGUF. Stronger uncensored behavior than Kitani Heretic i1-IQ4_XS
-    # and no observed '//////' reasoning loop in live testing (2026-12-11).
-    # Size: Q4_K_M ~33.5 GB + BF16 mmproj ~0.84 GB = ~34.4 GB weights.
-    # 131072 context fits on 2x RX 7900 XTX (48 GB) with q4_0 KV cache and
-    # tensor-split 10,31; 192k is borderline on GPU1 (only ~4 GiB headroom at 131k).
-    # MTP: embedded drafter exists in this GGUF (blk.40.nextn.* plus the MTP
-    # block, qwen4exp.nextn_predict_layers=1). Re-enabled 2026-12-22 for the
-    # Unlooped model and verified stable (the previous model showed reasoning
-    # loops with MTP on; "Unlooped" targets loop/attractor degeneration).
-    # n-max 2 is the speed sweet spot (~89 t/s decode vs ~26 t/s baseline).
-    # Model: AtomicChat Unlooped AD-IQ4_XS (2026-12-21) - "Unlooped" variant
-    # directly targets loop/attractor degeneration (one-char-per-line glitch in
-    # tool-call messages). Sampling: official Qwen4 thinking-mode values
-    # (temp=1.0, top_p=0.95, presence_penalty=0.0).
+    # Model: AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped AD-IQ4_XS (2 shards,
+    # ~34 GB total + BF16 mmproj ~0.84 GB; 2026-12-21). "Unlooped" targets
+    # loop/attractor degeneration (the one-char-per-line glitch in tool-call
+    # messages seen on the former Abiray i1-Q4_K_M build). Sampling: official
+    # Qwen4 thinking-mode values (temp=1.0, top_p=0.95, presence_penalty=0.0).
+    # MTP: embedded drafter (blk.40.nextn.* plus MTP block,
+    # qwen4exp.nextn_predict_layers=1), --spec-draft-n-max 2 is the speed
+    # sweet spot (~89 t/s decode vs ~26 t/s baseline).
+    # 163840 context fits on 2x RX 7900 XTX (48 GB) with q4_0 KV cache and
+    # tensor-split 10,31; 192k is borderline on GPU1.
     model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     # Optional second shard (empty for single-file models).
@@ -120,7 +113,7 @@
     # DRY sampler: 0.0 disables (default). DRY 0.8 stopped '//////' reasoning loops
     # in testing but corrupted exact command/hostname reproduction, so it stays off.
     # The '//////' loop observed on IQ4_XS uncensored quants was not reproduced on
-    # this Q4_K_M build at 131k; re-enable only as a targeted mitigation.
+    # the former Q4_K_M build at 131k; re-enable only as a targeted mitigation.
     dry_multiplier: "0.0"
     dry_base: "1.75"
     dry_allowed_length: "2"

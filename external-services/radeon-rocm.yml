@@ -6,8 +6,9 @@
 #     neuste Stable-Version ab, laedt das Tarball nach /opt/tmp, entpackt es
 #     nach /opt/rocm-<version> und zeigt den /opt/rocm-Symlink darauf; ein
 #     neueres Tarball wird beim nächsten Lauf automatisch installiert.
-#     Ein frueher dpkg/amdgpu-install-Rock (7.x) bleibt als Notfall-Fallback
-#     auf der Platte (/opt/rocm-7.2.4), wird aber nicht mehr installiert.
+#     ROCm 10 ist der aktive Standard; fruehere Versionen bleiben auf der
+#     Platte, werden aber nicht mehr installiert oder als Fallback empfohlen
+#     (fuer llama-server ist der Rollback der classic-Build auf ROCm 10).
 #   category: linux-mint
 #   target:
 #     type: linux-mint
@@ -125,8 +126,8 @@
 
     # The symlink is the single switch point for all consumers (llama-server
     # build prefix, ComfyUI LD_LIBRARY_PATH/PATH). force: true re-points it
-    # when a newer version was installed; the old versioned dirs stay as
-    # fallback (e.g. /opt/rocm-7.2.4 from the former dpkg install).
+    # when a newer version was installed; old versioned dirs remain on disk
+    # but are not used as a fallback.
     - name: "11/12 {{ l_playbookname }} - Point /opt/rocm symlink at the installed version"
       ansible.builtin.file:
         src: "{{ rocm_dir }}"
