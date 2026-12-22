@@ -1,15 +1,16 @@
 # docs:
-#   name: llama.cpp ROCm (Chat, classic)
+#   name: llama.cpp ROCm (Chat)
 #   description: >
-#     Installiert llama.cpp Server (classic Build) mit AMD ROCm (TheRock-
-#     Tarball, installiert von radeon-rocm.yml via /opt/rocm-Symlink) und
-#     AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped (GGUF, AD-IQ4_XS) auf
-#     gfx1100. Laeuft als Systemd Service auf Port 8080. (rdna-boosts +
-#     ROCm 10.x waren 2026-12-11 instabil - der classic Build ist stabil.)
+#     Installiert llama.cpp Server mit AMD ROCm (TheRock-Tarball, installiert von
+#     radeon-rocm.yml via /opt/rocm-Symlink) und AtomicChat Qwen4-35B-A3B-Uncensored-
+#     Unlooped (GGUF, AD-IQ4_XS) auf gfx1100. Laeuft als Systemd Service auf Port 8080.
+#     Zwei Build-Quellen (llama_source): "rdna" = stew675/llama-cpp-rdna-boosts
+#     (gepatchter Tree, +27% Decode bei 60k Kontext, Needle-Regression bei 40k/66k),
+#     "classic" = upstream master (Stabilitaets-Anker, Rollback-Ziel).
 #   category: linux-mint
 #   target:
 #     type: linux-mint
-#     description: llama.cpp Chat mit ROCm (classic)
+#     description: llama.cpp Chat mit ROCm (rdna-boosts oder classic)
 #   healthcheck:
 #     command: systemctl is-active llama-server
 #   actions:
@@ -26,12 +27,32 @@
   vars:
     l_playbookname: "llamacpp-radeon-rocm.yml"
     llama_user: "llama"
-    # Classic llama.cpp + ROCm 10 (TheRock) is the combo on this host.
-    # ROCm comes from radeon-rocm.yml (tarball install, /opt/rocm symlink);
-    # this playbook builds against the symlink target and rebuilds whenever
-    # the target changes. (rdna-boosts + ROCm 10.x proved unstable on
-    # 2x RX 7900 XTX/gfx1100, 2026-12-11 - the classic build is stable.)
+    # Which source tree the unit runs. ROCm comes from radeon-rocm.yml (tarball
+    # install, /opt/rocm symlink); this playbook builds against the symlink target
+    # and rebuilds whenever the target changes. Two trees coexist side by side:
+    #   classic     /opt/llama.cpp           - upstream master, stability anchor
+    #   rdna        /opt/llama.cpp-rdna-v20  - stew675/llama-cpp-rdna-boosts,
+    #               pinned release tag + patch series on an upstream base.
+    # A/B verdict 2026-12-22 (gfx1100, 60k ctx, MTP, q4_0 KV): rdna decode
+    # +11% short / +27% at 60k (86.4 vs 68.1 t/s), prefill -2%, needle battery
+    # 4/6 vs 6/6 (40k+66k question-echo attractors, deterministic at temp 0),
+    # KLD gate at the same-kernel control level (family noise, not a defect),
+    # 113-run 60k soak clean. rdna wins on speed; classic stays as the warm
+    # rollback target (flip llama_source back to "classic", re-run).
+    llama_source: "rdna"
     llama_dir: "/opt/llama.cpp"
+    llama_rdna_dir: "/opt/llama.cpp-rdna-v20"
+    # rdna-boosts: patches-only repo (patches/ + release.json + scripts), cloned
+    # at the pinned release tag; the build tree is an upstream llama.cpp clone at
+    # the release base commit with the patch series applied via apply-all.sh.
+    llama_rdna_repo: "https://github.com/stew675/llama-cpp-rdna-boosts.git"
+    llama_rdna_repo_dir: "/opt/rdna-boosts-repo"
+    llama_rdna_release: "v20-6a72ead81-r590"
+    # Upstream base commit the patch series applies onto (release.json "base",
+    # full SHA for the shallow fetch). Bump together with llama_rdna_release.
+    llama_rdna_base: "6a72ead8115d17ffe8d37bd32d49cd1135548f96"
+    # Build tree the unit runs from; the other tree stays as rollback target.
+    llama_bin_dir: "{{ (llama_rdna_dir if llama_source == 'rdna' else llama_dir) }}/build"
     models_dir: "/opt/llama-models"
     server_port: 8080
     model_alias: "qwen4-35b-a3b-uncensored"
@@ -41,7 +62,7 @@
     # TheRock stable tarball; a former dpkg ROCm 7.2.4 stays at
     # /opt/rocm-7.2.4 as emergency fallback only). Build and unit resolve
     # the symlink at run time, so a ROCm update only needs a rebuild -
-    # task 09 re-triggers when the symlink target changes.
+    # task 05d re-triggers when the symlink target changes.
     rocm_path: "/opt/rocm"
     rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
 
@@ -107,12 +128,13 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    - name: "01/27 {{ l_playbookname }} - Update apt cache"
+    - name: "01/29 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
 
-    - name: "02/27 {{ l_playbookname }} - Install build dependencies"
+    # jq is needed by the rdna-boosts apply-all.sh tree assert (release.json).
+    - name: "02/29 {{ l_playbookname }} - Install build dependencies"
       ansible.builtin.apt:
         name:
           - "build-essential"
@@ -125,25 +147,29 @@
           - "pkg-config"
           - "pwgen"
           - "ufw"
+          - "jq"
         state: "present"
 
-    - name: "03/27 {{ l_playbookname }} - Ensure user has ROCm device access"
+    - name: "03/29 {{ l_playbookname }} - Ensure user has ROCm device access"
       ansible.builtin.user:
         name: "{{ llama_user }}"
         groups: "video,render"
         append: true
 
-    - name: "04/27 {{ l_playbookname }} - Create llama directories"
+    # Both source trees are kept: the active one serves the unit, the other
+    # stays as a warm rollback target (flip llama_source, re-run).
+    - name: "04/29 {{ l_playbookname }} - Create llama directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
         mode: 0755
       loop:
         - "{{ llama_dir }}"
+        - "{{ llama_rdna_dir }}"
         - "{{ models_dir }}"
         - "/opt/tmp"
 
-    - name: "05/27 {{ l_playbookname }} - Verify ROCm install"
+    - name: "05/29 {{ l_playbookname }} - Verify ROCm install"
       ansible.builtin.command:
         argv:
           - "{{ rocm_path }}/bin/rocminfo"
@@ -154,28 +180,27 @@
 
     # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
     # newer TheRock version. The stamp records the symlink target of the
-    # last build; a mismatch (or a missing stamp) re-triggers task 09.
-    - name: "05b/27 {{ l_playbookname }} - Check ROCm symlink target"
+    # last build; a mismatch (or a missing stamp) re-triggers the build.
+    - name: "05b/29 {{ l_playbookname }} - Check ROCm symlink target"
       ansible.builtin.stat:
         path: "{{ rocm_path }}"
         follow: false
       register: "rocm_link"
 
-    - name: "05c/27 {{ l_playbookname }} - Read last-build ROCm stamp"
+    - name: "05c/29 {{ l_playbookname }} - Read last-build ROCm stamp"
       ansible.builtin.slurp:
-        src: "{{ llama_dir }}/{{ llama_build_dir }}/.rocm-target"
+        src: "{{ llama_bin_dir }}/.rocm-target"
       register: "rocm_stamp"
       failed_when: false
 
-    - name: "05d/27 {{ l_playbookname }} - ROCm target changed since last build"
+    - name: "05d/29 {{ l_playbookname }} - ROCm target changed since last build"
       ansible.builtin.set_fact:
         rocm_target_changed: >-
           {{ (not rocm_link.stat.exists)
              or (rocm_link.stat.lnk_source | default('') != (rocm_stamp.content | default('') | b64decode | trim)) }}
 
-    # Classic llama.cpp, rebuilt against the rocm_path prefix. Re-triggers
-    # on a git update, a ROCm symlink change or force_rebuild.
-    - name: "06/27 {{ l_playbookname }} - Clone/Update llama.cpp repository"
+    # --- classic source tree (upstream master) ---
+    - name: "06/29 {{ l_playbookname }} - Clone/Update llama.cpp repository (classic)"
       ansible.builtin.git:
         repo: "{{ llama_repo }}"
         dest: "{{ llama_dir }}"
@@ -184,22 +209,123 @@
         force: false
       register: "llama_git"
       failed_when: false
+      when: "llama_source == 'classic'"
 
-    - name: "07/27 {{ l_playbookname }} - Configure llama.cpp git safe.directory"
+    # --- rdna-boosts source tree (pinned release + patch series) ---
+    # Patches repo: clone/update at the pinned release tag (patches/ + release.json).
+    - name: "06a/29 {{ l_playbookname }} - Clone/Update rdna-boosts patches repo"
+      ansible.builtin.git:
+        repo: "{{ llama_rdna_repo }}"
+        dest: "{{ llama_rdna_repo_dir }}"
+        version: "{{ llama_rdna_release }}"
+        update: true
+      register: "rdna_repo_git"
+      when: "llama_source == 'rdna'"
+
+    # release.json is the delivery's single source of truth (base commit,
+    # canonical tree hash); apply-all.sh asserts the applied tree against it.
+    - name: "06b/29 {{ l_playbookname }} - Read rdna release manifest"
+      ansible.builtin.slurp:
+        src: "{{ llama_rdna_repo_dir }}/release.json"
+      register: "rdna_release_raw"
+      when: "llama_source == 'rdna'"
+
+    - name: "06c/29 {{ l_playbookname }} - Parse rdna release manifest"
+      ansible.builtin.set_fact:
+        rdna_release: "{{ (rdna_release_raw.content | default('') | b64decode | from_json) }}"
+      when: "llama_source == 'rdna'"
+
+    # Idempotency anchor: the applied tree hash must equal release.json's
+    # canonical tree. A mismatch (missing tree, new release tag, ROCm change)
+    # re-runs the source preparation below.
+    - name: "06d/29 {{ l_playbookname }} - Read rdna build tree HEAD"
+      ansible.builtin.command:
+        cmd: "git -C {{ llama_rdna_dir }} rev-parse HEAD^{tree}"
+      register: "rdna_head_tree"
+      changed_when: false
+      failed_when: false
+      when: "llama_source == 'rdna'"
+
+    - name: "06e/29 {{ l_playbookname }} - rdna source needs rebuild"
+      ansible.builtin.set_fact:
+        rdna_needs_source: >-
+          {{ (not (rdna_head_tree.stdout | default('') | trim))
+             or (rdna_head_tree.stdout | trim != rdna_release.tree)
+             or (rocm_target_changed | default(false) | bool)
+             or (force_rebuild | default(false) | bool) }}
+      when: "llama_source == 'rdna'"
+
+    # Shallow-fetch the upstream base commit and re-apply the patch series.
+    # apply-all.sh requires a clean tree at the recorded baseline, creates the
+    # rdna-boosts branch and asserts the resulting tree against release.json.
+    - name: "06f/29 {{ l_playbookname }} - Prepare rdna source tree (base + patches)"
       ansible.builtin.shell: |
-        git config --global --get-all safe.directory | grep -Fxq "{{ llama_dir }}" || \
-        git config --global --add safe.directory "{{ llama_dir }}"
+        set -euo pipefail
+        DIR="{{ llama_rdna_dir }}"
+        REPO="{{ llama_repo }}"
+        BASE="{{ llama_rdna_base }}"
+        PATCHES="{{ llama_rdna_repo_dir }}"
+        if [ ! -d "$DIR/.git" ]; then
+          git init "$DIR"
+          git -C "$DIR" remote add origin "$REPO"
+        fi
+        git -C "$DIR" fetch --depth=1 origin "$BASE"
+        git -C "$DIR" checkout -f FETCH_HEAD
+        git -C "$DIR" branch -D rdna-boosts 2>/dev/null || true
+        bash "$PATCHES/scripts/apply-all.sh" "$DIR" "$PATCHES"
+      args:
+        executable: "/bin/bash"
+      register: "rdna_source_prep"
+      when: "(llama_source == 'rdna') and (rdna_needs_source | default(false) | bool)"
+
+    - name: "07/29 {{ l_playbookname }} - Configure llama.cpp git safe.directory"
+      ansible.builtin.shell: |
+        for d in {{ llama_dir }} {{ llama_rdna_dir }}; do
+          git config --global --get-all safe.directory | grep -Fxq "$d" || \
+          git config --global --add safe.directory "$d"
+        done
       args:
         executable: "/bin/bash"
       changed_when: false
 
-    - name: "08/27 {{ l_playbookname }} - Check if llama-server binary exists"
+    - name: "08/29 {{ l_playbookname }} - Check if llama-server binary exists"
       ansible.builtin.stat:
-        path: "{{ llama_dir }}/{{ llama_build_dir }}/bin/llama-server"
+        path: "{{ llama_bin_dir }}/bin/llama-server"
       register: "llama_binary"
 
-    # RAM-aware job count avoids OOM during HIP compilation.
-    - name: "09/27 {{ l_playbookname }} - Rebuild llama.cpp with ROCm support (classic)"
+    # RAM-aware job count avoids OOM during HIP compilation. rdna flags per the
+    # release build recipe (RCCL on, GPU_TARGETS instead of AMDGPU_TARGETS,
+    # no ROCWMMA_FATTN - rdna-boosts carries its own FA family).
+    - name: "09/29 {{ l_playbookname }} - Rebuild llama.cpp with ROCm support (rdna-boosts)"
+      ansible.builtin.shell: |
+        rm -rf {{ llama_build_dir }}/
+        cmake -B {{ llama_build_dir }} \
+          -DGGML_HIP=ON \
+          -DGGML_HIP_RCCL=1 \
+          -DGPU_TARGETS=gfx1100 \
+          -DCMAKE_PREFIX_PATH={{ rocm_path }} \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DGGML_HIP_GRAPHS=ON \
+          -DGGML_HIP_MMQ_MFMA=ON \
+          -DGGML_HIP_NO_VMM=ON \
+          -DLLAMA_BUILD_SERVER=ON
+        jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
+        jobs=$(( jobs < 1 ? 1 : jobs ))
+        nproc=$(nproc)
+        jobs=$(( jobs > nproc ? nproc : jobs ))
+        cmake --build {{ llama_build_dir }} -j${jobs}
+      args:
+        chdir: "{{ llama_rdna_dir }}"
+        executable: "/bin/bash"
+      environment:
+        HIP_PATH: "{{ rocm_path }}"
+        PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      register: "rdna_build_result"
+      changed_when: "rdna_build_result.rc == 0"
+      when: "(llama_source == 'rdna') and ((not llama_binary.stat.exists) or (rdna_needs_source | default(false) | bool) or (rocm_target_changed | default(false) | bool) or (force_rebuild | default(false) | bool))"
+      notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
+
+    - name: "10/29 {{ l_playbookname }} - Rebuild llama.cpp with ROCm support (classic)"
       ansible.builtin.shell: |
         rm -rf {{ llama_build_dir }}/
         cmake -B {{ llama_build_dir }} \
@@ -220,34 +346,43 @@
         cmake --build {{ llama_build_dir }} -j${jobs}
       args:
         chdir: "{{ llama_dir }}"
+        executable: "/bin/bash"
       environment:
         HIP_PATH: "{{ rocm_path }}"
         PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-      register: "build_result"
-      changed_when: "build_result.rc == 0"
-      when: "(not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (rocm_target_changed | default(false) | bool) or (force_rebuild | default(false) | bool)"
+      register: "classic_build_result"
+      changed_when: "classic_build_result.rc == 0"
+      when: "(llama_source == 'classic') and ((not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (rocm_target_changed | default(false) | bool) or (force_rebuild | default(false) | bool))"
       notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
-    # Stamp the symlink target this build was made against; task 05d reads
-    # it back on the next run to detect a ROCm update.
-    - name: "09b/27 {{ l_playbookname }} - Write ROCm build stamp"
+    # Stamp the symlink target this build was made against; task 05c reads
+    # it back on the next run to detect a ROCm update. The rdna tree also
+    # stamps its release tag so a release bump re-triggers the source prep.
+    - name: "11/29 {{ l_playbookname }} - Write ROCm build stamp"
       ansible.builtin.copy:
         content: "{{ rocm_link.stat.lnk_source | default('') }}\n"
-        dest: "{{ llama_dir }}/{{ llama_build_dir }}/.rocm-target"
+        dest: "{{ llama_bin_dir }}/.rocm-target"
         mode: 0644
-      when: "build_result is changed"
+      when: "(rdna_build_result.changed | default(false)) or (classic_build_result.changed | default(false))"
 
-    - name: "10/27 {{ l_playbookname }} - Check for existing GGUF model (shard 1)"
+    - name: "11b/29 {{ l_playbookname }} - Write rdna release stamp"
+      ansible.builtin.copy:
+        content: "{{ llama_rdna_release }}\n"
+        dest: "{{ llama_rdna_dir }}/.rdna-release"
+        mode: 0644
+      when: "(llama_source == 'rdna') and (rdna_build_result.changed | default(false))"
+
+    - name: "12/29 {{ l_playbookname }} - Check for existing GGUF model (shard 1)"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}"
       register: "model_stat"
 
-    - name: "11/27 {{ l_playbookname }} - Check for GGUF model shard 1 checksum sidecar"
+    - name: "13/29 {{ l_playbookname }} - Check for GGUF model shard 1 checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file }}.sha256"
       register: "model_stat_checksum"
 
-    - name: "12/27 {{ l_playbookname }} - Download GGUF model shard 1 (if not present)"
+    - name: "14/29 {{ l_playbookname }} - Download GGUF model shard 1 (if not present)"
       ansible.builtin.get_url:
         url: "{{ model_url }}"
         dest: "{{ models_dir }}/{{ model_file }}"
@@ -257,7 +392,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_stat_checksum.stat.exists else omit }}"
       when: "not model_stat.stat.exists"
 
-    - name: "13/27 {{ l_playbookname }} - Write GGUF model shard 1 checksum sidecar"
+    - name: "15/29 {{ l_playbookname }} - Write GGUF model shard 1 checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
@@ -265,19 +400,19 @@
         executable: "/bin/bash"
         creates: "{{ models_dir }}/{{ model_file }}.sha256"
 
-    - name: "14/27 {{ l_playbookname }} - Check for existing GGUF model (shard 2, PLE)"
+    - name: "16/29 {{ l_playbookname }} - Check for existing GGUF model (shard 2, PLE)"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file_2 }}"
       register: "model_stat_2"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "15/27 {{ l_playbookname }} - Check for GGUF model shard 2 checksum sidecar"
+    - name: "17/29 {{ l_playbookname }} - Check for GGUF model shard 2 checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ model_file_2 }}.sha256"
       register: "model_stat_2_checksum"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "16/27 {{ l_playbookname }} - Download GGUF model shard 2 (if not present)"
+    - name: "18/29 {{ l_playbookname }} - Download GGUF model shard 2 (if not present)"
       ansible.builtin.get_url:
         url: "{{ model_url_2 }}"
         dest: "{{ models_dir }}/{{ model_file_2 }}"
@@ -289,7 +424,7 @@
         - "model_file_2 | default('') | length > 0"
         - "not (model_stat_2.stat.exists | default(false))"
 
-    - name: "17/27 {{ l_playbookname }} - Write GGUF model shard 2 checksum sidecar"
+    - name: "19/29 {{ l_playbookname }} - Write GGUF model shard 2 checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ model_file_2 }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file_2 }}.sha256"
@@ -298,17 +433,17 @@
         creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
       when: "model_file_2 | default('') | length > 0"
 
-    - name: "18/27 {{ l_playbookname }} - Check for existing Vision Projector"
+    - name: "20/29 {{ l_playbookname }} - Check for existing Vision Projector"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ mmproj_file }}"
       register: "mmproj_stat"
 
-    - name: "19/27 {{ l_playbookname }} - Check for Vision Projector checksum sidecar"
+    - name: "21/29 {{ l_playbookname }} - Check for Vision Projector checksum sidecar"
       ansible.builtin.stat:
         path: "{{ models_dir }}/{{ mmproj_file }}.sha256"
       register: "mmproj_stat_checksum"
 
-    - name: "20/27 {{ l_playbookname }} - Download Vision Projector (if not present)"
+    - name: "22/29 {{ l_playbookname }} - Download Vision Projector (if not present)"
       ansible.builtin.get_url:
         url: "{{ mmproj_url }}"
         dest: "{{ models_dir }}/{{ mmproj_file }}"
@@ -318,7 +453,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + mmproj_file + '.sha256') | trim).split() | first)) if mmproj_stat_checksum.stat.exists else omit }}"
       when: "not mmproj_stat.stat.exists and mmproj_file | length > 0"
 
-    - name: "21/27 {{ l_playbookname }} - Write Vision Projector checksum sidecar"
+    - name: "23/29 {{ l_playbookname }} - Write Vision Projector checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ models_dir }}/{{ mmproj_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ mmproj_file }}.sha256"
@@ -328,7 +463,7 @@
       when: "mmproj_file | length > 0"
 
     # API key auth: generated once on the server, referenced by clients.
-    - name: "22/27 {{ l_playbookname }} - Create llama API key directory"
+    - name: "24/29 {{ l_playbookname }} - Create llama API key directory"
       ansible.builtin.file:
         path: "/etc/llama-server"
         state: "directory"
@@ -336,20 +471,22 @@
         group: "{{ llama_user }}"
         mode: 0750
 
-    - name: "23/27 {{ l_playbookname }} - Generate llama API key (idempotent)"
+    - name: "25/29 {{ l_playbookname }} - Generate llama API key (idempotent)"
       ansible.builtin.shell: |
         [ -s /etc/llama-server/api-key ] || \
         printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > /etc/llama-server/api-key
       changed_when: false
 
-    - name: "24/27 {{ l_playbookname }} - Secure llama API key file"
+    - name: "26/29 {{ l_playbookname }} - Secure llama API key file"
       ansible.builtin.file:
         path: "/etc/llama-server/api-key"
         owner: "root"
         group: "{{ llama_user }}"
         mode: 0640
 
-    - name: "25/27 {{ l_playbookname }} - Deploy systemd service file"
+    # The unit runs the active source tree's binary (llama_bin_dir); the other
+    # tree stays on disk as the rollback target.
+    - name: "27/29 {{ l_playbookname }} - Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -383,7 +520,7 @@
           # No restrictive privilege or device filters (often block HIP).
           NoNewPrivileges=no
 
-          ExecStart={{ llama_dir }}/{{ llama_build_dir }}/bin/llama-server \
+          ExecStart={{ llama_bin_dir }}/bin/llama-server \
             -m {{ models_dir }}/{{ model_file }} \
             --mmproj {{ models_dir }}/{{ mmproj_file }} \
             -c {{ context_length }} \
@@ -429,7 +566,7 @@
           StandardError=journal
           SyslogIdentifier={{ service_name }}
 
-          ReadWritePaths={{ llama_dir }} {{ models_dir }} /tmp /var/tmp
+          ReadWritePaths={{ llama_dir }} {{ llama_rdna_dir }} {{ models_dir }} /tmp /var/tmp
 
           [Install]
           WantedBy=multi-user.target
@@ -439,14 +576,14 @@
         mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
 
-    - name: "26/27 {{ l_playbookname }} - Enable and start service"
+    - name: "28/29 {{ l_playbookname }} - Enable and start service"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         enabled: true
         state: "started"
         daemon_reload: true
 
-    - name: "27/27 {{ l_playbookname }} - Allow llama port through UFW"
+    - name: "29/29 {{ l_playbookname }} - Allow llama port through UFW"
       community.general.ufw:
         rule: "allow"
         port: "{{ server_port }}"
