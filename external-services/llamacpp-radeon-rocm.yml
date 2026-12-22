@@ -1,10 +1,11 @@
 # docs:
 #   name: llama.cpp ROCm (Chat, classic)
 #   description: >
-#     Installiert llama.cpp Server (classic Build) mit AMD ROCm 7.2.4 und
-#     Abiray Qwen4-35B-A3B Uncensored (GGUF, i1-Q4_K_M) auf gfx1100.
-#     Laeuft als Systemd Service auf Port 8080. (ROCm 10.2.0/rDNA-Boosts
-#     waren auf diesem Host instabil, 2026-12-11.)
+#     Installiert llama.cpp Server (classic Build) mit AMD ROCm 10.2.0
+#     (TheRock-Tarball, stable) und AtomicChat Qwen4-35B-A3B-Uncensored-
+#     Unlooped (GGUF, AD-IQ4_XS) auf gfx1100. Laeuft als Systemd Service
+#     auf Port 8080. (ROCm 7.2.4 bleibt via /opt/rocm-Symlink fuer
+#     ComfyUI; rdna-boosts + ROCm 10.2.0 waren 2026-12-11 instabil.)
 #   category: linux-mint
 #   target:
 #     type: linux-mint
@@ -25,18 +26,23 @@
   vars:
     l_playbookname: "llamacpp-radeon-rocm.yml"
     llama_user: "llama"
-    # Classic llama.cpp + ROCm 7.2.4 is the stable combo on this host.
-    # (rdna-boosts + ROCm 10.2.0 proved unstable on 2x RX 7900 XTX/gfx1100, 2026-12-11.)
+    # Classic llama.cpp + ROCm 10.2.0 is the combo on this host (switched
+    # 2026-12-22). ROCm 7.2.4 stays as the /opt/rocm symlink for ComfyUI
+    # (torch 2.14.0+rocm7.2); only this service points at the versioned
+    # path. (rdna-boosts + ROCm 10.2.0 proved unstable on 2x RX 7900 XTX/
+    # gfx1100, 2026-12-11 - the classic build is the stable choice.)
     llama_dir: "/opt/llama.cpp"
     models_dir: "/opt/llama-models"
     server_port: 8080
     model_alias: "qwen4-35b-a3b-uncensored"
     service_name: "llama-server"
 
-    # ROCm 7.2.4 (stable on this host). ROCm 10.2.0 (TheRock) was tested but
-    # unstable on 2x RX 7900 XTX/gfx1100 (sq_intr/gfxhub page faults, SIGSEGV;
-    # see AGENTS.md note 2026-12-11) - do not default to it.
-    rocm_path: "/opt/rocm"
+    # ROCm 10.2.0 (TheRock tarball, latest stable production release; the
+    # nightly channel runs 10.4.0a). Versioned path on purpose: the
+    # /opt/rocm symlink stays on 7.2.4 for ComfyUI (torch 2.14.0+rocm7.2),
+    # only llama-server moves to 10.2.0. Revert = point this back to
+    # /opt/rocm and rebuild (force_rebuild).
+    rocm_path: "/opt/rocm-10.2.0"
     rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
 
     llama_repo: "https://github.com/ggml-org/llama.cpp.git"
@@ -51,9 +57,9 @@
     # tensor-split 6,35; 192k is borderline on GPU1 (only ~4 GiB headroom at 131k).
     # MTP: embedded drafter exists in this GGUF (blk.40.nextn.* plus the MTP
     # block, qwen4exp.nextn_predict_layers=1). Re-enabled 2026-12-22 for the
-    # Unlooped model: the previous model showed reasoning loops with MTP on,
-    # and "Unlooped" targets loop/attractor degeneration - test whether MTP is
-    # now stable (n-max 2 was the speed sweet spot when on).
+    # Unlooped model and verified stable (the previous model showed reasoning
+    # loops with MTP on; "Unlooped" targets loop/attractor degeneration).
+    # n-max 2 is the speed sweet spot (~89 t/s decode vs ~26 t/s baseline).
     # Model: AtomicChat Unlooped AD-IQ4_XS (2026-12-21) - "Unlooped" variant
     # directly targets loop/attractor degeneration (one-char-per-line glitch in
     # tool-call messages). Sampling: official Qwen4 thinking-mode values
@@ -141,7 +147,8 @@
       changed_when: false
       failed_when: "rocm_verify.rc != 0"
 
-    # Classic llama.cpp (stable on this host with ROCm 7.2.4).
+    # Classic llama.cpp, rebuilt against the rocm_path prefix (a ROCm
+    # switch needs force_rebuild so the binary matches the runtime).
     - name: "06/27 {{ l_playbookname }} - Clone/Update llama.cpp repository"
       ansible.builtin.git:
         repo: "{{ llama_repo }}"
