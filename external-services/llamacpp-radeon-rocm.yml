@@ -485,6 +485,8 @@
           [Unit]
           Description=llama.cpp ROCm Inference Server (Uncensored)
           After=network.target
+          # Same model on the same GPUs as strata-server: starting one stops the other.
+          Conflicts=strata-server.service
 
           [Service]
           Type=simple

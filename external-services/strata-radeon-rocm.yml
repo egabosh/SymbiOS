@@ -1,0 +1,868 @@
+# docs:
+#   name: Strata ROCm (Chat)
+#   description: >
+#     Parallel-installable Strata inference server (Niko1221/Strata, pinned rev)
+#     with AMD ROCm (TheRock tarball via /opt/rocm symlink) and the same
+#     AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped model as llamacpp-radeon-rocm.yml
+#     (GGUF AD-IQ4_XS, converted to a Strata pack: trunk split + native IQ4_XS
+#     experts + PLE table Q4_1->Q8_0 + neutral expert profile + MTP draft pack).
+#     Built from source against /opt/rocm for gfx1100 (STRATA_GEOMETRY=q4_lite),
+#     runs as strata-server.service on port 8080 with the same API key as
+#     llama-server (/etc/llama-server/api-key). The two units carry Conflicts=
+#     against each other (both load the model onto the same GPUs); strata_active
+#     selects which one is enabled+started - the other is stopped and disabled.
+#     A/B verdict 2026-12-22 (gfx1100, 60k ctx, MTP): Strata wins decode
+#     (+11% short / +27% at 60k) and prefill, needle test clean.
+#   category: linux-mint
+#   target:
+#     type: linux-mint
+#     description: Strata chat server with ROCm (gfx1100), switchable against llama-server
+#   healthcheck:
+#     command: systemctl is-active strata-server
+#   actions:
+#     __playbook__: Install/Update
+#     show_api_key: "test -r /etc/llama-server/api-key && sed -n 's/^LLAMA_API_KEY=//p' /etc/llama-server/api-key || echo 'No API key found at /etc/llama-server/api-key on this host'"
+---
+- name: "{{ l_playbookname }} - Setup & Update Strata ROCm Server with model"
+  hosts: "all"
+  gather_facts: false
+
+  environment:
+    TMPDIR: "/opt/tmp"
+
+  vars:
+    l_playbookname: "strata-radeon-rocm.yml"
+    strata_dir: "/opt/strata"
+    strata_repo: "https://github.com/Niko1221/Strata.git"
+    # Pinned source revision (build verified 2026-12-22 on ROCm 10.2.0 / gfx1100).
+    # Bump together with a rebuild; the ROCm stamp below re-triggers the build.
+    strata_rev: "dcdffb052c29d7268b7ada8e3e761ba32f438170"
+    strata_build_dir: "{{ strata_dir }}/build-hip"
+    strata_venv: "{{ strata_dir }}/terminal/.venv"
+    # ROCm via the /opt/rocm symlink (radeon-rocm.yml keeps it on the newest
+    # TheRock stable tarball). Build and unit resolve the symlink at run time,
+    # so a ROCm update only needs a rebuild - the stamp task re-triggers it.
+    rocm_path: "/opt/rocm"
+    rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
+    # Source GGUFs: the same AtomicChat AD-IQ4_XS shards llamacpp-radeon-rocm.yml
+    # downloads into /opt/llama-models. Reused when present, downloaded otherwise.
+    models_dir: "/opt/llama-models"
+    model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
+    model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
+    model_file_2: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
+    model_url_2: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
+    # Vision projector (picture reader): the same BF16 mmproj
+    # llamacpp-radeon-rocm.yml downloads into /opt/llama-models. Reused when
+    # present, downloaded otherwise.
+    mmproj_file: "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
+    mmproj_url: "https://huggingface.co/Abiray/Qwen4-35B-A3B-Uncensored-abliterated-i1-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
+    # Image generation (Qwen-Image-2.1-Turbo via stable-diffusion.cpp,
+    # POST /v1/images/generations; docs/IMAGES.md): sd-cli is built by the
+    # repo's own tools/image/install.py (idempotent via its BUILD.json stamp),
+    # the three model files are checksum-pinned at their Hugging Face
+    # revisions. GPU policy: on HIP the expert cache cannot shrink
+    # (--vram-elastic is NVIDIA-only), so "auto" resolves to keep (when the
+    # job fits next to the text model) or unload (the conversation comes back
+    # with the next chat).
+    strata_images: true
+    strata_image_quant: "Q4_K_M"
+    strata_image_models_dir: "/opt/Strata-data/models/qwen-image-2.1-turbo"
+    strata_image_gpu: 0
+    strata_image_policy: "auto"
+    strata_image_dit_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF/resolve/5d1f9f759ea877ae556cda88dbec958b62ad3809/qwen-image-2.1-turbo-Q4_K_M.gguf"
+    strata_image_dit_sha256: "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20"
+    strata_image_vae_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-FP8/resolve/bb21a8ba7f0371c19ad1f72c82a5e8fc10f39939/vae/qwen_image_2.1_vae_bf16.safetensors"
+    strata_image_vae_sha256: "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"
+    strata_image_llm_url: "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+    strata_image_llm_sha256: "e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e"
+    # Conversion artifacts (all creates:-guarded, ~21.7 GB trunk + ~21.7 GB PLE
+    # + pack + MTP draft; the model GGUFs are the only inputs).
+    conv_dir: "{{ strata_dir }}/conv"
+    pack_dir: "{{ strata_dir }}/packs/atomicchat"
+    mtp_dir: "{{ strata_dir }}/mtp"
+    # Service identity: same port and API key file as llama-server, same model
+    # alias so OpenWebUI/OpenCode clients need no change when switching.
+    service_name: "strata-server"
+    server_port: 8080
+    strata_model_name: "atomicchat-qwen4-35b-a3b-ad-iq4-xs"
+    strata_model_alias: "qwen4-35b-a3b-uncensored"
+    # Engine knobs (verified in the 2026-12-22 A/B run).
+    # 163840 = parity with llamacpp-radeon-rocm.yml's -c 163840. The KV cache
+    # is small (10 full-attention layers, 2 KV heads x 256: 10,560 B/token at
+    # int8, ~1.6 GiB at 160k); Strata was verified natively up to 1M cells
+    # (docs/QWEN4_35B.md). 65536 was the 60k A/B test value and rejected a
+    # 69.7k-token prompt ("leaves no room to answer").
+    strata_max_context: 163840
+    strata_expert_cache: 9000
+    strata_prefill: 512
+    strata_spec_tokens: 4
+    strata_spec_min_p: "0.5"
+    strata_reasoning_budget: 1536
+    # Batch slots (the engine's --batch N): AMD's default is 1, so further
+    # requests queue. 2 keeps the main conversation cached while a client sends
+    # side requests (titles, summaries): with one slot such a request evicts
+    # the cached conversation and the next turn re-reads the whole history
+    # (docs/BATCHING.md). Up to 8; more only pays off with several users.
+    strata_parallel: 2
+    # Vision reader (docs/QWEN4_35B.md section 10): own-tower strata-vision
+    # built from terminal/tools/vision, runs CPU-resident in RAM (no VRAM).
+    strata_vision_dir: "{{ strata_dir }}/build-vision"
+    strata_vision_threads: 8
+    # Which server is active. The two units Conflicts= each other (both load the
+    # model onto the same 2x24 GB GPUs); this playbook's last tasks stop/disable
+    # the other one and enable+start this one. Flip to false and re-run to hand
+    # the GPUs back to llama-server (or run llamacpp-radeon-rocm.yml again).
+    strata_active: true
+    # Set true to force an engine rebuild even when the stamp matches.
+    force_rebuild: false
+    ansible_remote_tmp: "/opt/tmp/ansible_$$"
+
+  tasks:
+    - name: "1/49 {{ l_playbookname }} - Update apt cache"
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: "2/49 {{ l_playbookname }} - Install build dependencies"
+      ansible.builtin.apt:
+        name:
+          - "build-essential"
+          - "cmake"
+          - "git"
+          - "python3-venv"
+          - "python3-pip"
+          - "wget"
+          - "curl"
+          - "pkg-config"
+          - "pwgen"
+          - "ufw"
+        state: "present"
+
+    # Conversion artifacts and the venv live beside the checkout.
+    - name: "3/49 {{ l_playbookname }} - Create Strata directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        mode: 0755
+      loop:
+        - "{{ strata_dir }}"
+        - "{{ conv_dir }}"
+        - "{{ pack_dir }}"
+        - "{{ mtp_dir }}"
+
+    - name: "4/49 {{ l_playbookname }} - Verify ROCm install"
+      ansible.builtin.command:
+        argv:
+          - "{{ rocm_path }}/bin/rocminfo"
+          - "--version"
+      register: "rocm_verify"
+      changed_when: false
+      failed_when: "rocm_verify.rc != 0"
+
+    # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
+    # newer TheRock version. The stamp records the symlink target of the last
+    # build; a mismatch (or a missing stamp) re-triggers the build.
+    - name: "5/49 {{ l_playbookname }} - Check ROCm symlink target"
+      ansible.builtin.stat:
+        path: "{{ rocm_path }}"
+        follow: false
+      register: "rocm_link"
+
+    - name: "6/49 {{ l_playbookname }} - Read last-build ROCm stamp"
+      ansible.builtin.slurp:
+        src: "{{ strata_build_dir }}/.rocm-target"
+      register: "rocm_stamp"
+      failed_when: false
+
+    - name: "7/49 {{ l_playbookname }} - ROCm target changed since last build"
+      ansible.builtin.set_fact:
+        rocm_target_changed: >-
+          {{ (not rocm_link.stat.exists)
+             or (rocm_link.stat.lnk_source | default('') != (rocm_stamp.content | default('') | b64decode | trim)) }}
+
+    # Pinned revision; update: true re-checks out the pin on later runs.
+    - name: "8/49 {{ l_playbookname }} - Clone/Update Strata repository"
+      ansible.builtin.git:
+        repo: "{{ strata_repo }}"
+        dest: "{{ strata_dir }}"
+        version: "{{ strata_rev }}"
+        update: true
+      register: "strata_git"
+
+    - name: "9/49 {{ l_playbookname }} - Configure Strata git safe.directory"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        git config --global --get-all safe.directory | grep -Fxq "{{ strata_dir }}" || \
+        git config --global --add safe.directory "{{ strata_dir }}"
+      args:
+        executable: "/bin/bash"
+      changed_when: false
+
+    # Python venv for the server and the conversion tools (pinned requirements).
+    - name: "10/49 {{ l_playbookname }} - Create Python venv"
+      ansible.builtin.command:
+        cmd: "python3 -m venv {{ strata_venv }}"
+        creates: "{{ strata_venv }}/bin/python"
+
+    - name: "11/49 {{ l_playbookname }} - Install Python requirements into venv"
+      ansible.builtin.command:
+        cmd: "{{ strata_venv }}/bin/pip install -r {{ strata_dir }}/terminal/requirements.txt"
+      register: "strata_pip"
+      changed_when: "'Successfully installed' in strata_pip.stdout"
+
+    - name: "12/49 {{ l_playbookname }} - Check if Strata engine binary exists"
+      ansible.builtin.stat:
+        path: "{{ strata_build_dir }}/strata"
+      register: "strata_binary"
+
+    # RAM-aware job count avoids OOM during HIP compilation (same pattern as
+    # the llama.cpp playbook). STRATA_GEOMETRY=q4_lite compiles the Qwen4
+    # speed paths; the build dir is wiped so a ROCm target change reconfigures
+    # from scratch (the cached compiler paths point into the old symlink).
+    - name: "13/49 {{ l_playbookname }} - Build Strata engine (HIP, gfx1100)"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd {{ strata_dir }}
+        rm -rf build-hip/
+        cmake -S engine -B build-hip \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSTRATA_ENABLE_HIP=ON \
+          -DSTRATA_ENABLE_CUDA=OFF \
+          -DCMAKE_HIP_ARCHITECTURES=gfx1100 \
+          -DSTRATA_GEOMETRY=q4_lite
+        jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
+        jobs=$(( jobs < 1 ? 1 : jobs ))
+        nproc=$(nproc)
+        jobs=$(( jobs > nproc ? nproc : jobs ))
+        cmake --build build-hip --target strata -j${jobs}
+      args:
+        chdir: "{{ strata_dir }}"
+        executable: "/bin/bash"
+      environment:
+        HIP_PATH: "{{ rocm_path }}"
+        PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      register: "strata_build_result"
+      changed_when: "strata_build_result.rc == 0"
+      when: >-
+        (not strata_binary.stat.exists)
+        or (rocm_target_changed | default(false) | bool)
+        or (strata_git.changed | default(false))
+        or (force_rebuild | default(false) | bool)
+
+    # Stamp the symlink target this build was made against; task 06 reads it
+    # back on the next run to detect a ROCm update.
+    - name: "14/49 {{ l_playbookname }} - Write ROCm build stamp"
+      ansible.builtin.copy:
+        content: "{{ rocm_link.stat.lnk_source | default('') }}\n"
+        dest: "{{ strata_build_dir }}/.rocm-target"
+        mode: 0644
+      when: "strata_build_result.changed | default(false)"
+
+    # Hand-built engines ship without a tuning table; the repo carries the
+    # hipBLASLt tables per arch/version under terminal/tools/hip. The engine
+    # picks the table matching its bundled hipBLASLt from tuning/ next to the
+    # binary, so copy every gfx1100 table and let it choose.
+    - name: "15/49 {{ l_playbookname }} - Find bundled gfx1100 tuning tables"
+      ansible.builtin.find:
+        paths: "{{ strata_dir }}/terminal/tools/hip"
+        patterns: "gfx1100-hipblaslt-*.txt"
+      register: "strata_tuning_files"
+
+    - name: "16/49 {{ l_playbookname }} - Install tuning tables beside the engine"
+      ansible.builtin.copy:
+        src: "{{ item.path }}"
+        dest: "{{ strata_build_dir }}/tuning/"
+        remote_src: true
+        mode: 0644
+      loop: "{{ strata_tuning_files.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+
+    # Vision reader (picture reader): the own-tower strata-vision from
+    # terminal/tools/vision (no llama.cpp inside - the 0.1.59 binary fails on
+    # the qwen4 tokenizer with "unknown pre-tokenizer type"; the own tower
+    # never tokenizes and ignores --model). CPU-only build, runs resident in
+    # RAM (docs/QWEN4_35B.md section 10). The server adds --vision to the
+    # engine args when the config carries a vision section.
+    - name: "17/49 {{ l_playbookname }} - Check if strata-vision binary exists"
+      ansible.builtin.stat:
+        path: "{{ strata_vision_dir }}/bin/strata-vision"
+      register: "strata_vision_binary"
+
+    - name: "18/49 {{ l_playbookname }} - Build strata-vision reader (CPU)"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd {{ strata_dir }}
+        cmake -S terminal/tools/vision -B build-vision \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSTRATA_PORTABLE=OFF
+        jobs=$(awk '/MemAvailable/ {printf "%d", $2/1024/1500; exit}' /proc/meminfo)
+        jobs=$(( jobs < 1 ? 1 : jobs ))
+        nproc=$(nproc)
+        jobs=$(( jobs > nproc ? nproc : jobs ))
+        cmake --build build-vision --target strata-vision -j${jobs}
+      args:
+        chdir: "{{ strata_dir }}"
+        executable: "/bin/bash"
+      environment:
+        PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      register: "strata_vision_build_result"
+      changed_when: "strata_vision_build_result.rc == 0"
+      when: >-
+        (not strata_vision_binary.stat.exists)
+        or (strata_git.changed | default(false))
+        or (force_rebuild | default(false) | bool)
+
+    # Source GGUFs: the same AtomicChat shards as llamacpp-radeon-rocm.yml.
+    - name: "19/49 {{ l_playbookname }} - Check for GGUF model shard 1"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file }}"
+      register: "model_stat"
+
+    - name: "20/49 {{ l_playbookname }} - Check for GGUF model shard 1 checksum sidecar"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file }}.sha256"
+      register: "model_stat_checksum"
+
+    - name: "21/49 {{ l_playbookname }} - Download GGUF model shard 1 (if not present)"
+      ansible.builtin.get_url:
+        url: "{{ model_url }}"
+        dest: "{{ models_dir }}/{{ model_file }}"
+        mode: 0644
+        timeout: 7200
+        force: false
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_stat_checksum.stat.exists else omit }}"
+      when: "not model_stat.stat.exists"
+
+    - name: "22/49 {{ l_playbookname }} - Write GGUF model shard 1 checksum sidecar"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
+      args:
+        executable: "/bin/bash"
+        creates: "{{ models_dir }}/{{ model_file }}.sha256"
+
+    - name: "23/49 {{ l_playbookname }} - Check for GGUF model shard 2 (PLE)"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file_2 }}"
+      register: "model_stat_2"
+
+    - name: "24/49 {{ l_playbookname }} - Check for GGUF model shard 2 checksum sidecar"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+      register: "model_stat_2_checksum"
+
+    - name: "25/49 {{ l_playbookname }} - Download GGUF model shard 2 (if not present)"
+      ansible.builtin.get_url:
+        url: "{{ model_url_2 }}"
+        dest: "{{ models_dir }}/{{ model_file_2 }}"
+        mode: 0644
+        timeout: 7200
+        force: false
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file_2 + '.sha256') | trim).split() | first)) if model_stat_2_checksum.stat.exists else omit }}"
+      when: "not model_stat_2.stat.exists"
+
+    - name: "26/49 {{ l_playbookname }} - Write GGUF model shard 2 checksum sidecar"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ model_file_2 }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file_2 }}.sha256"
+      args:
+        executable: "/bin/bash"
+        creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+
+    # Vision projector (picture reader): the same BF16 mmproj
+    # llamacpp-radeon-rocm.yml downloads into /opt/llama-models. Reused when
+    # present, downloaded otherwise (same checksum-sidecar pattern).
+    - name: "27/49 {{ l_playbookname }} - Check for Vision Projector"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ mmproj_file }}"
+      register: "mmproj_stat"
+
+    - name: "28/49 {{ l_playbookname }} - Check for Vision Projector checksum sidecar"
+      ansible.builtin.stat:
+        path: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      register: "mmproj_stat_checksum"
+
+    - name: "29/49 {{ l_playbookname }} - Download Vision Projector (if not present)"
+      ansible.builtin.get_url:
+        url: "{{ mmproj_url }}"
+        dest: "{{ models_dir }}/{{ mmproj_file }}"
+        mode: 0644
+        timeout: 7200
+        force: false
+        checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + mmproj_file + '.sha256') | trim).split() | first)) if mmproj_stat_checksum.stat.exists else omit }}"
+      when: "not mmproj_stat.stat.exists and mmproj_file | length > 0"
+
+    - name: "30/49 {{ l_playbookname }} - Write Vision Projector checksum sidecar"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ models_dir }}/{{ mmproj_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      args:
+        executable: "/bin/bash"
+        creates: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+      when: "mmproj_file | length > 0"
+
+    # --- conversion pipeline (all creates:-guarded; the artifacts already exist
+    # on a host that ran the 2026-12-22 A/B, so every step is a no-op there) ---
+
+    # Trunk split: llama.cpp layout (41 blocks incl. the in-file MTP block,
+    # merged tensors) -> Strata qwen4exp trunk view (40 layers, tensors apart,
+    # MTP block and PLE table cut out).
+    - name: "31/49 {{ l_playbookname }} - Split trunk GGUF (40 layers, no MTP/PLE)"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/qwen4_split_gguf.py
+          --gguf {{ models_dir }}/{{ model_file }}
+          --out {{ conv_dir }}/atomicchat-trunk40.gguf
+        creates: "{{ conv_dir }}/atomicchat-trunk40.gguf"
+
+    # Native expert pack from the trunk GGUF (IQ4_XS experts kept native,
+    # dense tensors rounded to BF16 via --compat-bf16).
+    - name: "32/49 {{ l_playbookname }} - Pack native experts (iq_pack)"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/iq_pack.py
+          --gguf {{ conv_dir }}/atomicchat-trunk40.gguf
+          --out {{ pack_dir }}
+          --compat-bf16
+        creates: "{{ pack_dir }}/index.txt"
+
+    # PLE converter: the repo ships no Q4_1->Q8_0 PLE tool, so the playbook
+    # templates it (session-written, verified 2026-12-22). Reads the Q4_1
+    # per_layer_token_embd.weight from shard 2 and writes a PLE-only Q8_0 GGUF.
+    - name: "33/49 {{ l_playbookname }} - Deploy PLE Q4_1->Q8_0 converter"
+      ansible.builtin.copy:
+        dest: "{{ conv_dir }}/ple_q4_1_to_q8_0.py"
+        mode: 0755
+        validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
+        content: |
+          #!/usr/bin/env python3
+          # Convert a Q4_1 per_layer_token_embd.weight GGUF shard to a PLE-only Q8_0 GGUF for Strata.
+          import struct, sys
+          import numpy as np
+          sys.path.insert(0, '{{ strata_dir }}/terminal/tools')
+          from gguf_reader import GGUFFile
+
+          GGUF_TYPE_Q8_0 = 8
+          ALIGN = 32
+          CHUNK_BLOCKS = 1 << 20
+
+          def kv_str(k, v):
+              b = v.encode()
+              return struct.pack('<Q', len(k)) + k.encode() + struct.pack('<I', 8) + struct.pack('<Q', len(b)) + b
+
+          def main():
+              src, dst = sys.argv[1], sys.argv[2]
+              f = GGUFFile(src)
+              t = f.find('per_layer_token_embd.weight')[0]
+              assert t is not None and t.type_name == 'Q4_1', (t.type_name if t else None)
+              rows, dim = int(t.shape[1]), int(t.shape[0])
+              assert dim == 128, dim
+              bpr = dim // 32
+              blocks = rows * bpr
+              assert t.offset == 0
+              kvs = [kv_str('general.architecture', 'strata-ple'),
+                     kv_str('general.name', 'AtomicChat Qwen4-35B-A3B PLE table, Q4_1 -> Q8_0'),
+                     kv_str('strata.ple.source', src.split('/')[-1])]
+              head = b'GGUF' + struct.pack('<IQQ', 3, 1, len(kvs)) + b''.join(kvs)
+              head += struct.pack('<Q', len('per_layer_token_embd.weight')) + b'per_layer_token_embd.weight'
+              head += struct.pack('<I', 2) + struct.pack('<QQ', dim, rows)
+              head += struct.pack('<I', GGUF_TYPE_Q8_0) + struct.pack('<Q', 0)
+              head += b'\0' * ((-len(head)) % ALIGN)
+              print(f'{rows} rows x {dim}, {blocks} blocks, header {len(head)} B', flush=True)
+              tmp = dst + '.part'
+              with open(src, 'rb') as r, open(tmp, 'wb') as w:
+                  r.seek(f.data_start + t.offset)
+                  w.write(head)
+                  done = 0
+                  while done < blocks:
+                      n = min(CHUNK_BLOCKS, blocks - done)
+                      raw = r.read(n * 20)
+                      if len(raw) != n * 20:
+                          raise RuntimeError('short read')
+                      a = np.frombuffer(raw, dtype=np.uint8).reshape(n, 20)
+                      d = np.frombuffer(a[:, :2].tobytes(), dtype='<f2').astype(np.float32)[:, None]
+                      m = np.frombuffer(a[:, 2:4].tobytes(), dtype='<f2').astype(np.float32)[:, None]
+                      q = a[:, 4:].reshape(n, 16)
+                      lo = (q & 0x0F).astype(np.float32)
+                      hi = (q >> 4).astype(np.float32)
+                      codes = np.empty((n, 32), dtype=np.float32)
+                      codes[:, :16] = lo
+                      codes[:, 16:] = hi
+                      vals = d * codes + m
+                      scale = (np.max(np.abs(vals), axis=1) / 127.0).astype(np.float32)
+                      q8 = np.clip(np.rint(vals / scale[:, None]), -127, 127).astype(np.int8)
+                      out = np.empty((n, 34), dtype=np.uint8)
+                      out[:, :2] = np.frombuffer(scale.astype('<f2').tobytes(), dtype=np.uint8).reshape(n, 2)
+                      out[:, 2:] = q8.view(np.uint8).reshape(n, 32)
+                      w.write(out.tobytes())
+                      done += n
+                      if done % (16 << 20) == 0 or done == blocks:
+                          print(f'  {done}/{blocks} blocks ({done * 34 / 1e9:.1f} GB)', flush=True)
+              assert open(tmp, 'rb').seek(0, 2) == len(head) + blocks * 34
+              import os
+              os.replace(tmp, dst)
+              print('wrote', dst)
+
+          if __name__ == '__main__':
+              main()
+
+    - name: "34/49 {{ l_playbookname }} - Convert PLE table Q4_1 -> Q8_0 (shard 2)"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ conv_dir }}/ple_q4_1_to_q8_0.py
+          {{ models_dir }}/{{ model_file_2 }}
+          {{ conv_dir }}/atomicchat-ple-q8_0.gguf
+        creates: "{{ conv_dir }}/atomicchat-ple-q8_0.gguf"
+
+    # Neutral expert profile: the shipped profile ranks Flash-Next's 48x512
+    # shape; the engine refuses a profile of another shape, so the 40x256
+    # trunk gets a neutral one (every pair once, interleaved; mirrors
+    # strata_control.setup_config.neutral_profile_if_other_shape).
+    - name: "35/49 {{ l_playbookname }} - Write neutral expert profile (40x256)"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        {{ strata_venv }}/bin/python - <<'PYEOF'
+        import struct, sys
+        sys.path.insert(0, "{{ strata_dir }}/terminal/tools")
+        from gguf_reader import GGUFFile
+        meta = GGUFFile("{{ conv_dir }}/atomicchat-trunk40.gguf").metadata
+        n_layer = next(int(v) for k, v in meta.items() if k.endswith(".block_count"))
+        n_expert = next(int(v) for k, v in meta.items() if k.endswith(".expert_count"))
+        out = "{{ pack_dir }}/expert-profile-{}x{}.bin".format(n_layer, n_expert)
+        ranked = [(layer, e) for e in range(n_expert) for layer in range(n_layer)]
+        table = [[-1] * n_expert for _ in range(n_layer)]
+        for slot, (layer, e) in enumerate(ranked):
+            table[layer][e] = slot
+        with open(out, "wb") as f:
+            f.write(b"STRP" + struct.pack("<5I", 1, n_layer, n_expert, len(ranked), len(ranked)))
+            for layer, e in ranked:
+                f.write(struct.pack("<HH", layer, e))
+            for layer in range(n_layer):
+                f.write(struct.pack("<%di" % n_expert, *table[layer]))
+        print("wrote", out)
+        PYEOF
+      args:
+        executable: "/bin/bash"
+        creates: "{{ pack_dir }}/expert-profile-40x256.bin"
+
+    # MTP draft pack (mandatory for the speed win): fetch the pinned BF16 MTP
+    # tensors from HF, pack them as Q4_0, then build the runtime pack.
+    - name: "36/49 {{ l_playbookname }} - Fetch MTP draft tensors from Hugging Face"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_fetch.py fetch
+          --out {{ mtp_dir }}
+          --family qwen4-35b-a3b
+        creates: "{{ mtp_dir }}/mtp-manifest.json"
+
+    - name: "37/49 {{ l_playbookname }} - Pack MTP draft (Q4_0 experts)"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_pack.py
+          --src {{ mtp_dir }}
+          --experts q4_0
+          --out {{ mtp_dir }}/mtp-q4_0.gguf
+        creates: "{{ mtp_dir }}/mtp-q4_0.gguf"
+
+    - name: "38/49 {{ l_playbookname }} - Build MTP runtime pack"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        mkdir -p {{ mtp_dir }}/rt-q4
+        {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_rt.py \
+          --gguf {{ mtp_dir }}/mtp-q4_0.gguf \
+          --out {{ mtp_dir }}/rt-q4
+      args:
+        executable: "/bin/bash"
+        creates: "{{ mtp_dir }}/rt-q4/experts.bin"
+
+    # API key shared with llama-server: one file, both units read it. server.py
+    # takes --api-key from $STRATA_API_KEY or the command line (the config JSON
+    # carries no key); the unit passes --api-key ${LLAMA_API_KEY} in ExecStart,
+    # because systemd expands ${LLAMA_API_KEY} there from the EnvironmentFile
+    # variable but NOT inside an Environment= assignment (systemd 255 resolves
+    # those against the manager environment only - a literal ${LLAMA_API_KEY}
+    # would be passed through and every request would 401).
+    - name: "39/49 {{ l_playbookname }} - Create API key directory"
+      ansible.builtin.file:
+        path: "/etc/llama-server"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0750
+
+    - name: "40/49 {{ l_playbookname }} - Generate shared API key (idempotent)"
+      ansible.builtin.shell: |
+        [ -s /etc/llama-server/api-key ] || \
+        printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > /etc/llama-server/api-key
+      changed_when: false
+
+    - name: "41/49 {{ l_playbookname }} - Secure API key file"
+      ansible.builtin.file:
+        path: "/etc/llama-server/api-key"
+        owner: "root"
+        group: "root"
+        mode: 0640
+
+    # Server config: same model id/alias and port as llama-server so clients
+    # need no change when switching. No api_key in the JSON - the unit's
+    # ExecStart passes --api-key ${LLAMA_API_KEY} from the EnvironmentFile
+    # (single source of truth: /etc/llama-server/api-key).
+    # --- image generation (Qwen-Image-2.1-Turbo, POST /v1/images/generations) ---
+
+    # sd-cli (stable-diffusion.cpp) for the image endpoint: the repo's own
+    # installer compiles it for gfx1100 against /opt/rocm and stamps the build
+    # (engine-image/BUILD.json); a matching stamp makes it a no-op.
+    - name: "42/49 {{ l_playbookname }} - Build sd-cli image engine (HIP, gfx1100)"
+      ansible.builtin.command:
+        cmd: >-
+          {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/image/install.py
+          --backend hip --arch gfx1100 --build-only
+        chdir: "{{ strata_dir }}/terminal"
+      register: "sdcli_build"
+      changed_when: "'already built' not in sdcli_build.stdout"
+      when: "strata_images | bool"
+
+    # The three model files at their pinned Hugging Face revisions (the
+    # checksums are the ones tools/image/qimage.py pins; get_url verifies and
+    # skips when the file already matches).
+    - name: "43/49 {{ l_playbookname }} - Download image denoiser ({{ strata_image_quant }})"
+      ansible.builtin.get_url:
+        url: "{{ strata_image_dit_url }}"
+        dest: "{{ strata_image_models_dir }}/qwen-image-2.1-turbo-{{ strata_image_quant }}.gguf"
+        mode: 0644
+        timeout: 7200
+        checksum: "sha256:{{ strata_image_dit_sha256 }}"
+      when: "strata_images | bool"
+
+    - name: "44/49 {{ l_playbookname }} - Download image VAE"
+      ansible.builtin.get_url:
+        url: "{{ strata_image_vae_url }}"
+        dest: "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors"
+        mode: 0644
+        timeout: 7200
+        checksum: "sha256:{{ strata_image_vae_sha256 }}"
+      when: "strata_images | bool"
+
+    - name: "45/49 {{ l_playbookname }} - Download image text encoder"
+      ansible.builtin.get_url:
+        url: "{{ strata_image_llm_url }}"
+        dest: "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+        mode: 0644
+        timeout: 7200
+        checksum: "sha256:{{ strata_image_llm_sha256 }}"
+      when: "strata_images | bool"
+
+    - name: "46/49 {{ l_playbookname }} - Deploy Strata server config"
+      ansible.builtin.copy:
+        dest: "{{ strata_dir }}/strata.json"
+        owner: "root"
+        group: "root"
+        mode: 0644
+        validate: "python3 -m json.tool %s"
+        # The engine reads the config only at start: every config change needs
+        # the restart (the unit task's notify alone would miss a config-only
+        # change - that is how parallel: 2 once landed without --batch).
+        notify: "HANDLER {{ l_playbookname }} - Restart strata-server"
+        content: |
+          {
+            "exe": "{{ strata_build_dir }}/strata",
+            "args": [
+              "--pack", "{{ pack_dir }}",
+              "--native", "{{ conv_dir }}/atomicchat-trunk40.gguf",
+              "--ple-gguf", "{{ conv_dir }}/atomicchat-ple-q8_0.gguf",
+              "--expert-profile", "{{ pack_dir }}/expert-profile-40x256.bin",
+              "--expert-cache", "{{ strata_expert_cache }}",
+              "--prefill", "{{ strata_prefill }}",
+              "--max-context", "{{ strata_max_context }}",
+              "--kv", "int8",
+              "--spec", "{{ strata_spec_tokens }}",
+              "--spec-min-p", "{{ strata_spec_min_p }}",
+              "--mtp", "{{ mtp_dir }}/rt-q4"
+            ],
+            "cwd": "{{ strata_dir }}",
+            "tokenizer": "{{ pack_dir }}/tokenizer",
+            "model_name": "{{ strata_model_name }}",
+            "aliases": ["{{ strata_model_alias }}"],
+            "log": "{{ strata_dir }}/strata-server.log",
+            "host": "0.0.0.0",
+            "port": {{ server_port }},
+            "backend": "hip",
+            "gpu": [0, 1],
+            "parallel": {{ strata_parallel }},
+            {%- if strata_images %}
+            "images": {
+              "model_name": "qwen-image-2.1-turbo",
+              "exe": "{{ strata_dir }}/terminal/engine-image/sd-cli",
+              "backend": "hip",
+              "quant": "{{ strata_image_quant }}",
+              "diffusion_model": "{{ strata_image_models_dir }}/qwen-image-2.1-turbo-{{ strata_image_quant }}.gguf",
+              "vae": "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors",
+              "llm": "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+              "args": ["--diffusion-fa"],
+              "gpu_policy": "{{ strata_image_policy }}",
+              "gpu": {{ strata_image_gpu }},
+              "uma": false,
+              "sd_cpp": "2988060",
+              "native": false,
+              "lib_dirs": ["{{ rocm_path }}/lib"]
+            },
+            {%- endif %}
+            "env": {
+              "HIP_VISIBLE_DEVICES": "0,1",
+              "HSA_ENABLE_SDMA": "0",
+              "LD_LIBRARY_PATH": "{{ rocm_path }}/lib:{{ rocm_path }}/lib64:/usr/lib/x86_64-linux-gnu",
+              "STRATA_HIPBLASLT_TABLE": "on",
+              "STRATA_SCORES_THREAD": "1",
+              "STRATA_XTX_Q4": "1"
+            },
+            "reasoning_budget_tokens": {{ strata_reasoning_budget }},
+            "vision": {
+              "exe": "{{ strata_vision_dir }}/bin/strata-vision",
+              "mmproj": "{{ models_dir }}/{{ mmproj_file }}",
+              "model": "{{ conv_dir }}/atomicchat-trunk40.gguf",
+              "gpu": false,
+              "max_tokens": 300,
+              "threads": {{ strata_vision_threads }}
+            }
+          }
+
+    # Mutual exclusion with llama-server: both load the model onto the same two
+    # GPUs. Conflicts= makes systemd stop the other one when this starts.
+    - name: "47/49 {{ l_playbookname }} - Deploy systemd service file"
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Strata ROCm Inference Server (AtomicChat Qwen4-35B-A3B)
+          After=network.target
+          # Same model on the same GPUs as llama-server: starting one stops the other.
+          Conflicts=llama-server.service
+
+          [Service]
+          Type=simple
+          WorkingDirectory={{ strata_dir }}
+
+          # API key shared with llama-server: one file, both units read it.
+          # systemd expands ${LLAMA_API_KEY} in ExecStart= from the
+          # EnvironmentFile variable (it does NOT expand it inside an
+          # Environment= assignment - systemd 255 resolves those against the
+          # manager environment only, so a literal ${LLAMA_API_KEY} would be
+          # passed through and every request would 401). Same pattern as the
+          # llama-server unit: --api-key ${LLAMA_API_KEY} on the command line.
+          EnvironmentFile=/etc/llama-server/api-key
+
+          # ROCm environment (same as the llama.cpp unit).
+          Environment=HSA_ENABLE_SDMA=0
+          Environment=LD_LIBRARY_PATH={{ rocm_path }}/lib:{{ rocm_path }}/lib64:/usr/lib/x86_64-linux-gnu
+          Environment=PATH={{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+          # HIP/ROCm JIT needs read/write access to /tmp and /var/tmp.
+          PrivateTmp=false
+          ProtectSystem=full
+          ProtectHome=read-only
+
+          # No restrictive privilege or device filters (often block HIP).
+          NoNewPrivileges=no
+
+          ExecStart={{ strata_venv }}/bin/python {{ strata_dir }}/terminal/serve/server.py \
+            --engine strata \
+            --config {{ strata_dir }}/strata.json \
+            --api-key ${LLAMA_API_KEY} \
+            --host 0.0.0.0 \
+            --port {{ server_port }}
+
+          Restart=on-failure
+          RestartSec=15
+          StandardOutput=journal
+          StandardError=journal
+          SyslogIdentifier={{ service_name }}
+
+          ReadWritePaths={{ strata_dir }} /tmp /var/tmp
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: "/etc/systemd/system/{{ service_name }}.service"
+        owner: "root"
+        group: "root"
+        mode: 0644
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-server"
+
+    - name: "48/49 {{ l_playbookname }} - Allow Strata port through UFW"
+      community.general.ufw:
+        rule: "allow"
+        port: "{{ server_port }}"
+        proto: "tcp"
+      notify: "HANDLER {{ l_playbookname }} - reload ufw"
+
+    # Activation switch: strata_active=true hands the GPUs to Strata, false
+    # hands them back to llama-server. The Conflicts= directives on both units
+    # do the stopping (starting one stops the other); these tasks only set the
+    # enabled state so the inactive server does not come back at boot.
+    # CAVEAT: switching to strata stops llama-server - on a host whose agent/LLM
+    # runs on llama-server that kills the agent mid-request. The switch is
+    # deliberate; switch back with strata_active=false (or systemctl start
+    # llama-server, which Conflicts= flips back).
+    # Normalize once: -e strata_active=false arrives as the STRING "false",
+    # and both "false" | bool and a bare `when: strata_active` treat a
+    # non-empty string as truthy. The membership test below is the only
+    # reliable form for CLI overrides.
+    - name: "49/49 {{ l_playbookname }} - Resolve active server"
+      ansible.builtin.set_fact:
+        l_strata_active: "{{ (strata_active | string | trim | lower) in ['true', '1', 'yes', 'y', 'on'] }}"
+
+    - name: "49a/49 {{ l_playbookname }} - Enable and start strata-server (active)"
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        enabled: true
+        state: "started"
+        daemon_reload: true
+      when: l_strata_active
+
+    # Disable only; the stop happens via Conflicts=llama-server.service when
+    # strata-server starts above. The systemd module returns a status dict (no
+    # rc); a missing unit fails with a "Could not find the unit" message, which
+    # is tolerated so a host without the llama.cpp playbook still switches.
+    - name: "49b/49 {{ l_playbookname }} - Disable llama-server (strata active)"
+      ansible.builtin.systemd:
+        name: "llama-server"
+        enabled: false
+      register: "strata_disable_llama"
+      failed_when: >-
+        (strata_disable_llama.msg | default('')) != '' and
+        'Could not find the unit' not in (strata_disable_llama.msg | default(''))
+      when: l_strata_active
+
+    - name: "49c/49 {{ l_playbookname }} - Enable and start llama-server (strata inactive)"
+      ansible.builtin.systemd:
+        name: "llama-server"
+        enabled: true
+        state: "started"
+        daemon_reload: true
+      when: not l_strata_active
+
+    # Disable only; the stop happens via Conflicts=strata-server.service when
+    # llama-server starts above.
+    - name: "49d/49 {{ l_playbookname }} - Disable strata-server (strata inactive)"
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        enabled: false
+      register: "strata_disable_self"
+      failed_when: >-
+        (strata_disable_self.msg | default('')) != '' and
+        'Could not find the unit' not in (strata_disable_self.msg | default(''))
+      when: not l_strata_active
+
+  handlers:
+
+    - name: "HANDLER {{ l_playbookname }} - reload ufw"
+      ansible.builtin.command: "ufw reload"
+
+    # Only restart Strata when it is the active server; otherwise the unit may
+    # be installed-but-inactive (llama-server holds the GPUs) and a restart
+    # handler would start it on top of llama-server.
+    - name: "HANDLER {{ l_playbookname }} - Restart strata-server"
+      ansible.builtin.systemd:
+        name: "{{ service_name }}"
+        state: "restarted"
+        daemon_reload: true
+      when: l_strata_active | default(true)
