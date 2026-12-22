@@ -1,11 +1,11 @@
 # docs:
 #   name: llama.cpp ROCm (Chat, classic)
 #   description: >
-#     Installiert llama.cpp Server (classic Build) mit AMD ROCm 10.2.0
-#     (TheRock-Tarball, stable) und AtomicChat Qwen4-35B-A3B-Uncensored-
-#     Unlooped (GGUF, AD-IQ4_XS) auf gfx1100. Laeuft als Systemd Service
-#     auf Port 8080. (ROCm 7.2.4 bleibt via /opt/rocm-Symlink fuer
-#     ComfyUI; rdna-boosts + ROCm 10.2.0 waren 2026-12-11 instabil.)
+#     Installiert llama.cpp Server (classic Build) mit AMD ROCm (TheRock-
+#     Tarball, installiert von radeon-rocm.yml via /opt/rocm-Symlink) und
+#     AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped (GGUF, AD-IQ4_XS) auf
+#     gfx1100. Laeuft als Systemd Service auf Port 8080. (rdna-boosts +
+#     ROCm 10.x waren 2026-12-11 instabil - der classic Build ist stabil.)
 #   category: linux-mint
 #   target:
 #     type: linux-mint
@@ -26,23 +26,23 @@
   vars:
     l_playbookname: "llamacpp-radeon-rocm.yml"
     llama_user: "llama"
-    # Classic llama.cpp + ROCm 10.2.0 is the combo on this host (switched
-    # 2026-12-22). ROCm 7.2.4 stays as the /opt/rocm symlink for ComfyUI
-    # (torch 2.14.0+rocm7.2); only this service points at the versioned
-    # path. (rdna-boosts + ROCm 10.2.0 proved unstable on 2x RX 7900 XTX/
-    # gfx1100, 2026-12-11 - the classic build is the stable choice.)
+    # Classic llama.cpp + ROCm 10 (TheRock) is the combo on this host.
+    # ROCm comes from radeon-rocm.yml (tarball install, /opt/rocm symlink);
+    # this playbook builds against the symlink target and rebuilds whenever
+    # the target changes. (rdna-boosts + ROCm 10.x proved unstable on
+    # 2x RX 7900 XTX/gfx1100, 2026-12-11 - the classic build is stable.)
     llama_dir: "/opt/llama.cpp"
     models_dir: "/opt/llama-models"
     server_port: 8080
     model_alias: "qwen4-35b-a3b-uncensored"
     service_name: "llama-server"
 
-    # ROCm 10.2.0 (TheRock tarball, latest stable production release; the
-    # nightly channel runs 10.4.0a). Versioned path on purpose: the
-    # /opt/rocm symlink stays on 7.2.4 for ComfyUI (torch 2.14.0+rocm7.2),
-    # only llama-server moves to 10.2.0. Revert = point this back to
-    # /opt/rocm and rebuild (force_rebuild).
-    rocm_path: "/opt/rocm-10.2.0"
+    # ROCm via the /opt/rocm symlink (radeon-rocm.yml keeps it on the newest
+    # TheRock stable tarball; a former dpkg ROCm 7.2.4 stays at
+    # /opt/rocm-7.2.4 as emergency fallback only). Build and unit resolve
+    # the symlink at run time, so a ROCm update only needs a rebuild -
+    # task 09 re-triggers when the symlink target changes.
+    rocm_path: "/opt/rocm"
     rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
 
     llama_repo: "https://github.com/ggml-org/llama.cpp.git"
@@ -147,8 +147,29 @@
       changed_when: false
       failed_when: "rocm_verify.rc != 0"
 
-    # Classic llama.cpp, rebuilt against the rocm_path prefix (a ROCm
-    # switch needs force_rebuild so the binary matches the runtime).
+    # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
+    # newer TheRock version. The stamp records the symlink target of the
+    # last build; a mismatch (or a missing stamp) re-triggers task 09.
+    - name: "05b/27 {{ l_playbookname }} - Check ROCm symlink target"
+      ansible.builtin.stat:
+        path: "{{ rocm_path }}"
+        follow: false
+      register: "rocm_link"
+
+    - name: "05c/27 {{ l_playbookname }} - Read last-build ROCm stamp"
+      ansible.builtin.slurp:
+        src: "{{ llama_dir }}/{{ llama_build_dir }}/.rocm-target"
+      register: "rocm_stamp"
+      failed_when: false
+
+    - name: "05d/27 {{ l_playbookname }} - ROCm target changed since last build"
+      ansible.builtin.set_fact:
+        rocm_target_changed: >-
+          {{ (not rocm_link.stat.exists)
+             or (rocm_link.stat.lnk_source | default('') != (rocm_stamp.content | default('') | b64decode | trim)) }}
+
+    # Classic llama.cpp, rebuilt against the rocm_path prefix. Re-triggers
+    # on a git update, a ROCm symlink change or force_rebuild.
     - name: "06/27 {{ l_playbookname }} - Clone/Update llama.cpp repository"
       ansible.builtin.git:
         repo: "{{ llama_repo }}"
@@ -199,8 +220,17 @@
         PATH: "{{ rocm_path }}/bin:{{ rocm_llvm_bin }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
       register: "build_result"
       changed_when: "build_result.rc == 0"
-      when: "(not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (force_rebuild | default(false) | bool)"
+      when: "(not llama_binary.stat.exists) or (llama_git.changed | default(false)) or (rocm_target_changed | default(false) | bool) or (force_rebuild | default(false) | bool)"
       notify: "HANDLER {{ l_playbookname }} - Restart llama-server"
+
+    # Stamp the symlink target this build was made against; task 05d reads
+    # it back on the next run to detect a ROCm update.
+    - name: "09b/27 {{ l_playbookname }} - Write ROCm build stamp"
+      ansible.builtin.copy:
+        content: "{{ rocm_link.stat.lnk_source | default('') }}\n"
+        dest: "{{ llama_dir }}/{{ llama_build_dir }}/.rocm-target"
+        mode: 0644
+      when: "build_result is changed"
 
     - name: "10/27 {{ l_playbookname }} - Check for existing GGUF model (shard 1)"
       ansible.builtin.stat:

@@ -1,50 +1,59 @@
 # docs:
-#   name: AMD ROCm Radeon Treiber
+#   name: AMD ROCm Radeon (TheRock tarball)
 #   description: >
-#     Installiert AMD ROCm 6.4.4 und Radeon GPU Treiber fuer Linux Mint.
-#     Benoetigt kompatible AMD GPU (z.B. RX 7900 XTX).
+#     Installiert und aktualisiert AMD ROCm fuer Linux Mint/Radeon-GPUs als
+#     TheRock-Tarball vom stable-Kanal (gfx110X = RX 7900 XTX). Fragt die
+#     neuste Stable-Version ab, laedt das Tarball nach /opt/tmp, entpackt es
+#     nach /opt/rocm-<version> und zeigt den /opt/rocm-Symlink darauf; ein
+#     neueres Tarball wird beim nächsten Lauf automatisch installiert.
+#     Ein frueher dpkg/amdgpu-install-Rock (7.x) bleibt als Notfall-Fallback
+#     auf der Platte (/opt/rocm-7.2.4), wird aber nicht mehr installiert.
 #   category: linux-mint
 #   target:
 #     type: linux-mint
-#     description: AMD ROCm Treiber
+#     description: AMD ROCm (TheRock tarball)
 #   healthcheck:
 #     command: rocminfo 2>/dev/null | grep -q "Agent" && echo ok || exit 1
 ---
-- name: "{{ l_playbookname }} - Install and update AMD ROCm"
+- name: "{{ l_playbookname }} - Install and update AMD ROCm (TheRock tarball)"
   hosts: "all"
   gather_facts: false
 
   vars:
     l_playbookname: "radeon-rocm.yml"
-    amdgpu_url: >-
-      {{ 
-        'https://repo.radeon.com/amdgpu-install/latest/ubuntu/noble/' ~
-        (lookup('url', 'https://repo.radeon.com/amdgpu-install/latest/ubuntu/noble/', split_lines=False) 
-         | regex_findall('href="(amdgpu-install_[\d.]+-[^"]+\.deb)"') 
-         | first)
-      }}
-    # Pinned checksum for the currently targeted installer package. The URL
-    # resolves "latest", so update this constant together with a version bump.
-    amdgpu_install_checksum: "sha256:1f41127e0efaf7578b28d285c6e5dbe15b091d404ed092efe238ac77f1e4df5b"
+    # TheRock stable channel. The index page is HTML with an embedded JSON
+    # file list; the tarball names carry the version (therock-dist-linux-
+    # gfx110X-all-<version>.tar.gz, the -tests- variants are skipped by the
+    # digit requirement in the regex). No checksum files are published, so
+    # the first verified download writes a local sidecar that later runs
+    # check against (same pattern as the GGUF model downloads).
+    rocm_tarball_index: "https://stable.repo.amd.com/rocm/core/tarball/"
+    # GPU target family: gfx110X covers the RX 7900 XTX (gfx1100).
+    rocm_gpu_target: "gfx110X"
+    rocm_install_root: "/opt"
+    rocm_symlink: "/opt/rocm"
+    rocm_tarball_dir: "/opt/tmp"
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
     # pre tasks
-    - name: "01/10 {{ l_playbookname }} - Update APT cache"
+    - name: "01/12 {{ l_playbookname }} - Update APT cache"
       ansible.builtin.apt:
         update_cache: true
       tags: "always"
       changed_when: false
 
-    - name: "02/10 {{ l_playbookname }} - tmp-dir for following model downlaods,..."
+    - name: "02/12 {{ l_playbookname }} - tmp-dir for tarball downloads"
       ansible.builtin.file:
-        path: "/opt/tmp"
+        path: "{{ rocm_tarball_dir }}"
         state: "directory"
         owner: "root"
         group: "root"
-        mode: "1777"
+        # 0755, not 1777: llamacpp-radeon-rocm.yml manages the same dir with
+        # 0755 - a differing mode would flip-flop changed on every run.
+        mode: "0755"
 
-    - name: "03/10 {{ l_playbookname }} - Install base packages (curl, tar, zstd, ca-certificates, wget)"
+    - name: "03/12 {{ l_playbookname }} - Install base packages (curl, tar, zstd, ca-certificates, wget)"
       ansible.builtin.apt:
         name:
           - "curl"
@@ -54,51 +63,79 @@
           - "wget"
         state: "present"
 
-    # AMDGPU + ROCm driver installation (based on AMD installer)
-    - name: "04/10 {{ l_playbookname }} - Download amdgpu-install.deb"
-      ansible.builtin.get_url:
-        url: "{{ amdgpu_url }}"
-        dest: "/opt/amdgpu-install.deb"
-        mode: 0644
-        force: true
-        checksum: "{{ amdgpu_install_checksum }}"
-      changed_when: false
-
-    - name: "05/10 {{ l_playbookname }} - Install/Update amdgpu-install package"
-      ansible.builtin.apt:
-        deb: "/opt/amdgpu-install.deb"
-        state: "present"
-        update_cache: true
-      register: "amdgpu_install"
-
-    - name: "06/10 {{ l_playbookname }} - empty amdgpu-proprietary.list - needs to be there"
-      ansible.builtin.copy:
-        content: ""
-        dest: "/etc/apt/sources.list.d/amdgpu-proprietary.list"
-
-    - name: "07/10 {{ l_playbookname }} - Run amdgpu-install with graphics and ROCm usecases"
-      ansible.builtin.command:
-        cmd: "amdgpu-install -y --usecase=graphics,rocm --vulkan=radv --opencl=rocr --accept-eula"
-      when: "amdgpu_install.changed"
-
-    - name: "08/10 {{ l_playbookname }} - get latest ROCm-dir"
+    # ROCm version detection (stable channel, newest version wins)
+    - name: "04/12 {{ l_playbookname }} - Query latest stable ROCm version"
       ansible.builtin.shell: |
-        ls -d /opt/rocm-* 2>/dev/null | sort -V | tail -n1
-      register: "rocm_latest_dir"
+        set -euo pipefail
+        curl -fsSL "{{ rocm_tarball_index }}" \
+          | grep -oE "therock-dist-linux-{{ rocm_gpu_target }}-all-[0-9][0-9.]*\.tar\.gz" \
+          | sed -E "s/^therock-dist-linux-{{ rocm_gpu_target }}-all-//; s/\.tar\.gz$//" \
+          | sort -V | tail -n1
+      args:
+        executable: "/bin/bash"
+      register: "rocm_latest"
       changed_when: false
-      failed_when: false
+      failed_when: "rocm_latest.rc != 0 or (rocm_latest.stdout | trim | length == 0)"
 
-    - name: "09/10 {{ l_playbookname }} - create /opt/rocm symlink"
+    - name: "05/12 {{ l_playbookname }} - Set ROCm version facts"
+      ansible.builtin.set_fact:
+        rocm_version: "{{ rocm_latest.stdout | trim }}"
+        rocm_dir: "{{ rocm_install_root }}/rocm-{{ rocm_latest.stdout | trim }}"
+        rocm_tarball: "{{ rocm_tarball_dir }}/therock-dist-linux-{{ rocm_gpu_target }}-all-{{ rocm_latest.stdout | trim }}.tar.gz"
+
+    - name: "06/12 {{ l_playbookname }} - Check installed ROCm version marker"
+      ansible.builtin.stat:
+        path: "{{ rocm_install_root }}/rocm-{{ rocm_version }}/.info/version"
+      register: "rocm_installed"
+
+    - name: "07/12 {{ l_playbookname }} - Check tarball checksum sidecar"
+      ansible.builtin.stat:
+        path: "{{ rocm_tarball }}.sha256"
+      register: "rocm_sidecar"
+
+    # 2.8 GB download; skipped entirely when the version is already installed.
+    - name: "08/12 {{ l_playbookname }} - Download ROCm tarball (if not installed)"
+      ansible.builtin.get_url:
+        url: "{{ rocm_tarball_index }}therock-dist-linux-{{ rocm_gpu_target }}-all-{{ rocm_version }}.tar.gz"
+        dest: "{{ rocm_tarball }}"
+        mode: 0644
+        timeout: 7200
+        force: false
+        checksum: "{{ ('sha256:' + ((lookup('file', rocm_tarball + '.sha256') | trim).split() | first)) if rocm_sidecar.stat.exists else omit }}"
+      when: "not rocm_installed.stat.exists"
+
+    - name: "09/12 {{ l_playbookname }} - Write tarball checksum sidecar"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sha256sum "{{ rocm_tarball }}" | awk '{print $1}' > "{{ rocm_tarball }}.sha256"
+      args:
+        executable: "/bin/bash"
+        creates: "{{ rocm_tarball }}.sha256"
+
+    # The tarball extracts as ./... (no wrapper dir), so the target dir is
+    # created first. .info/version inside marks a complete extraction.
+    - name: "10/12 {{ l_playbookname }} - Extract ROCm tarball to versioned dir"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        mkdir -p "{{ rocm_dir }}"
+        tar -xzf "{{ rocm_tarball }}" -C "{{ rocm_dir }}"
+      args:
+        executable: "/bin/bash"
+      when: "not rocm_installed.stat.exists"
+
+    # The symlink is the single switch point for all consumers (llama-server
+    # build prefix, ComfyUI LD_LIBRARY_PATH/PATH). force: true re-points it
+    # when a newer version was installed; the old versioned dirs stay as
+    # fallback (e.g. /opt/rocm-7.2.4 from the former dpkg install).
+    - name: "11/12 {{ l_playbookname }} - Point /opt/rocm symlink at the installed version"
       ansible.builtin.file:
-        src: "{{ rocm_latest_dir.stdout }}"
-        dest: "/opt/rocm"
+        src: "{{ rocm_dir }}"
+        dest: "{{ rocm_symlink }}"
         state: "link"
         force: true
-      when: "rocm_latest_dir.stdout | length > 0"
-
 
     # Generic GPU / ROCm helper tools
-    - name: "10/10 {{ l_playbookname }} - Install generic GPU/ROCm helper packages"
+    - name: "12/12 {{ l_playbookname }} - Install generic GPU/ROCm helper packages"
       ansible.builtin.apt:
         name:
           - "pciutils"
@@ -106,4 +143,3 @@
           - "clinfo"
           - "radeontop"
         state: "present"
-
