@@ -54,7 +54,7 @@
     # and no observed '//////' reasoning loop in live testing (2026-12-11).
     # Size: Q4_K_M ~33.5 GB + BF16 mmproj ~0.84 GB = ~34.4 GB weights.
     # 131072 context fits on 2x RX 7900 XTX (48 GB) with q4_0 KV cache and
-    # tensor-split 6,35; 192k is borderline on GPU1 (only ~4 GiB headroom at 131k).
+    # tensor-split 10,31; 192k is borderline on GPU1 (only ~4 GiB headroom at 131k).
     # MTP: embedded drafter exists in this GGUF (blk.40.nextn.* plus the MTP
     # block, qwen4exp.nextn_predict_layers=1). Re-enabled 2026-12-22 for the
     # Unlooped model and verified stable (the previous model showed reasoning
@@ -77,18 +77,23 @@
     # 192k was borderline on GPU1 (~4 GiB VRAM headroom observed at 131k); 160k is
     # a safer increase. Watch GPU1 VRAM and ROCm stability after deploy.
     context_length: 163840
+    # q4_0 for both K and V. K=q8_0 was A/B tested on 2026-12-22 (classic build,
+    # ROCm 10.2.0, Unlooped AD-IQ4_XS, -c 163840): needle retrieval at 66k context
+    # failed deterministically (model echoed the question instead of answering)
+    # while q4_0 passed at 66k and 87k, and decode lost ~3%. q8_0 K stays off.
     cache_type: "q4_0"
     # Single slot avoids KV contention on large shared context with big prompts.
     parallel_slots: 1
     # Layer split across 2x RX 7900 XTX. Auto split is ~50/50 by VRAM but decode
     # is sequential (one GPU waits for the other), so an asymmetric split that
-    # keeps fewer layers on GPU0 reduces the idle gap. A/B measured on 2026-12-11
-    # (rdna-boosts b13055-50a4a43d9, ROCm 10.2.0, Qwen4-35B-A3B AD-IQ4_XS,
-    # -c 262144 -b 1024 -ub 512 --parallel 1 --spec-draft-n-max 2): auto 101 t/s
-    # decode / 2437 t/s prefill -> 6,35 144 t/s decode / 2584 t/s prefill (+43%).
+    # keeps fewer layers on GPU0 reduces the idle gap. Sweep on 2026-12-22
+    # (classic build, ROCm 10.2.0, Unlooped AD-IQ4_XS, -c 163840 --parallel 1
+    # --spec-draft-n-max 2, two runs each): 6,35 ~79 t/s / 8,33 ~83 (noisy) /
+    # 10,31 ~82.6 (consistent) / 14,27 ~74. Winner 10,31 (+4-5% vs 6,35) with
+    # VRAM headroom on both GPUs (GPU0 ~8.6 GiB, GPU1 ~19.2 GiB used).
     # row/tensor split is unsupported on this ROCm/HIP build ("device ROCm0 does
     # not support split buffers" / fit failure), so layer split is required.
-    tensor_split: "6,35"
+    tensor_split: "10,31"
     # 1536 (lowered from 2048 on 2026-12-21): user reported no perceptible difference at 2048.
     reasoning_budget: 1536
     # DRY sampler: 0.0 disables (default). DRY 0.8 stopped '//////' reasoning loops
