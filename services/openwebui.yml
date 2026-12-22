@@ -93,6 +93,12 @@
     service_name: "openwebui"
     service_domain: "openwebui.{{ base_domain }}"
     ai_host: "ai.lan"
+    # Provider pinned for OpenAI connection index 0 (symbios-openwebui-db.sh
+    # sync-openai): llama.cpp makes get_reasoning_format() return
+    # 'reasoning_content', so Continue turns use continue_final_message /
+    # add_generation_prompt=false instead of OpenWebUI re-rendering the chat
+    # template and scraping reasoning tags out of the text.
+    openai_provider: "llama.cpp"
     secret_vars:
       - "ai_apikey"
       - "ai_stt_key"
@@ -100,7 +106,7 @@
       - "openwebui_terminal_apikey"
 
   pre_tasks:
-    - name: "01/36 {{ l_playbookname }} - Ensure Open Terminal API key exists in the central store"
+    - name: "01/37 {{ l_playbookname }} - Ensure Open Terminal API key exists in the central store"
       ansible.builtin.shell: |
         "{{ git_root }}/scripts/symbios-secret.sh" init >/dev/null
         if ! "{{ git_root }}/scripts/symbios-secret.sh" list 2>/dev/null | grep -qx openwebui_terminal_apikey
@@ -112,12 +118,12 @@
       changed_when: "'created' in openwebui_terminal_secret_result.stdout"
       no_log: true
 
-    - name: "02/36 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "02/37 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
   tasks:
 
-    - name: "03/36 {{ l_playbookname }} - Create /symbios/services/openwebui dir"
+    - name: "03/37 {{ l_playbookname }} - Create /symbios/services/openwebui dir"
       ansible.builtin.file:
         path: "/symbios/services/openwebui"
         owner: "root"
@@ -130,7 +136,7 @@
     # updates. Owned by the container user (uid 1000); useradd creates the
     # per-user homes inside it as root, the entrypoint seeds dotfiles into
     # an empty mount.
-    - name: "04/36 {{ l_playbookname }} - Create open-terminal-data dir (persisted /home)"
+    - name: "04/37 {{ l_playbookname }} - Create open-terminal-data dir (persisted /home)"
       ansible.builtin.file:
         path: "/symbios/services/openwebui/open-terminal-data"
         owner: "1000"
@@ -138,7 +144,7 @@
         state: "directory"
         mode: 0755
 
-    - name: "05/36 {{ l_playbookname }} - Ensure OIDC secret files exist (placeholder for template)"
+    - name: "05/37 {{ l_playbookname }} - Ensure OIDC secret files exist (placeholder for template)"
       ansible.builtin.copy:
         dest: "/symbios/services/openwebui/{{ item }}"
         content: "placeholder"
@@ -149,18 +155,18 @@
         - "oidc_digest"
       changed_when: false
 
-    - name: "06/36 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for openwebui"
+    - name: "06/37 INCLUDE traefik-access.yml {{ l_playbookname }} - Resolve Traefik host access for openwebui"
       ansible.builtin.include_tasks: "../shared-tasks/traefik-access.yml"
       tags:
         - "traefik-route"
 
-    - name: "07/36 {{ l_playbookname }} - Render Traefik access middlewares for openwebui"
+    - name: "07/37 {{ l_playbookname }} - Render Traefik access middlewares for openwebui"
       tags:
         - "traefik-route"
       ansible.builtin.set_fact:
         openwebui_access_block: "{{ traefik_access_middlewares | map('regex_replace', '^(.*)$', '        - \"\\1\"') | join('\n') }}"
 
-    - name: "08/36 {{ l_playbookname }} - /symbios/base-services/traefik/providers/openwebui.yml OpenWebUI<->Traefik provider"
+    - name: "08/37 {{ l_playbookname }} - /symbios/base-services/traefik/providers/openwebui.yml OpenWebUI<->Traefik provider"
       tags:
         - "traefik-route"
       ansible.builtin.blockinfile:
@@ -195,7 +201,7 @@
 #### OIDC Authelia ####
 #######################
 
-    - name: "09/36 {{ l_playbookname }} - Drop placeholder OIDC secrets so real ones get generated"
+    - name: "09/37 {{ l_playbookname }} - Drop placeholder OIDC secrets so real ones get generated"
       ansible.builtin.shell: |
         for f in /symbios/services/openwebui/oidc_password /symbios/services/openwebui/oidc_digest; do
           [ "$(cat "$f" 2>/dev/null)" = "placeholder" ] && rm -f "$f"
@@ -203,13 +209,13 @@
         echo cleaned
       changed_when: false
 
-    - name: "10/36 {{ l_playbookname }} - Create oidc client secret"
+    - name: "10/37 {{ l_playbookname }} - Create oidc client secret"
       ansible.builtin.shell: |
         /symbios/base-services/authelia/gen-oidc-client-secret.sh /symbios/services/openwebui
       changed_when: false
       failed_when: false
 
-    - name: "11/36 {{ l_playbookname }} - Deploy OpenWebUI start wrapper (chat waits for transcription)"
+    - name: "11/37 {{ l_playbookname }} - Deploy OpenWebUI start wrapper (chat waits for transcription)"
       ansible.builtin.copy:
         src: "openwebui/files/openwebui-start.sh"
         dest: "/symbios/services/openwebui/openwebui-start.sh"
@@ -223,7 +229,7 @@
     # appears in `docker inspect` or in the process environment. 0444 is
     # intentional: the image user is uid 1000, while the parent directory
     # stays root:docker 0550.
-    - name: "12/36 {{ l_playbookname }} - Deploy Open Terminal API key file"
+    - name: "12/37 {{ l_playbookname }} - Deploy Open Terminal API key file"
       ansible.builtin.copy:
         dest: "/symbios/services/openwebui/open-terminal-api-key"
         content: "{{ openwebui_terminal_apikey }}"
@@ -235,7 +241,7 @@
 
     # Rendered AFTER the secret exists, so OAUTH_CLIENT_SECRET always holds
     # the real password (rendering before generation baked "placeholder" in).
-    - name: "13/36 {{ l_playbookname }} - /symbios/services/openwebui/docker-compose.yml Container Configuration"
+    - name: "13/37 {{ l_playbookname }} - /symbios/services/openwebui/docker-compose.yml Container Configuration"
       ansible.builtin.template:
         src: "openwebui/files/docker-compose.yml.j2"
         dest: "/symbios/services/openwebui/docker-compose.yml"
@@ -245,10 +251,10 @@
         validate: "/usr/local/bin/yq e '.' %s"
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
 
-    - name: "14/36 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (openwebui-users / openwebui-admins)"
+    - name: "14/37 INCLUDE oidc-groups.yml {{ l_playbookname }} - Ensure LDAP groups for OIDC login (openwebui-users / openwebui-admins)"
       ansible.builtin.include_tasks: "../shared-tasks/oidc-groups.yml"
 
-    - name: "15/36 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for openwebui"
+    - name: "15/37 INCLUDE authelia-oidc.yml {{ l_playbookname }} - Write OIDC config in authelias configuration.yml for openwebui"
       ansible.builtin.include_tasks: "../shared-tasks/authelia-oidc.yml"
       vars:
         oidc_client_name: "Open WebUI"
@@ -264,7 +270,7 @@
         oidc_redirect_uris:
           - "https://ai.{{ base_domain }}/oauth/oidc/callback"
 
-    - name: "16/36 {{ l_playbookname }} - Deploy LDAP group-change hook (immediate admin sync on membership changes)"
+    - name: "16/37 {{ l_playbookname }} - Deploy LDAP group-change hook (immediate admin sync on membership changes)"
       ansible.builtin.copy:
         dest: "{{ data_root }}/ldap-groups.d/openwebui-admin-sync.hook"
         content: |
@@ -285,17 +291,17 @@
 #### OpenWebUI Automation #
 ###########################
 
-    - name: "17/36 {{ l_playbookname }} - Flush handlers - restart OpenWebUI with new config"
+    - name: "17/37 {{ l_playbookname }} - Flush handlers - restart OpenWebUI with new config"
       ansible.builtin.meta: "flush_handlers"
 
-    - name: "18/36 {{ l_playbookname }} - Install sqlite3 CLI"
+    - name: "18/37 {{ l_playbookname }} - Install sqlite3 CLI"
       ansible.builtin.apt:
         name: "sqlite3"
         state: "present"
       tags:
         - "prereqs"
 
-    - name: "19/36 {{ l_playbookname }} - Wait for OpenWebUI to initialize the database"
+    - name: "19/37 {{ l_playbookname }} - Wait for OpenWebUI to initialize the database"
       ansible.builtin.shell:
         cmd: >
           timeout 60 bash -c '
@@ -305,7 +311,7 @@
           '
       changed_when: false
 
-    - name: "20/36 {{ l_playbookname }} - Wait for OpenWebUI container to accept docker exec"
+    - name: "20/37 {{ l_playbookname }} - Wait for OpenWebUI container to accept docker exec"
       ansible.builtin.shell:
         cmd: >
           timeout 60 bash -c '
@@ -313,13 +319,13 @@
           '
       changed_when: false
 
-    - name: "21/36 {{ l_playbookname }} - Create / retrieve OpenWebUI API key (ensure admin user exists)"
+    - name: "21/37 {{ l_playbookname }} - Create / retrieve OpenWebUI API key (ensure admin user exists)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh api-key"
       register: "openwebui_api_key"
       changed_when: false
       no_log: true
 
-    - name: "22/36 {{ l_playbookname }} - Save API key to file"
+    - name: "22/37 {{ l_playbookname }} - Save API key to file"
       ansible.builtin.copy:
         dest: "/symbios/services/openwebui/comfyui_api_key"
         content: "{{ openwebui_api_key.stdout | default('ERROR') }}"
@@ -329,13 +335,13 @@
     # upstream passes payload.negative_prompt (Optional[str] = None) directly to ComfyUI
     # causing 400 when None → replace with empty string fallback
     # Applied via docker exec to survive container rebuilds; idempotent (check first).
-    - name: "23/36 {{ l_playbookname }} - Patch comfyui.py inside container (negative_prompt None fix)"
+    - name: "23/37 {{ l_playbookname }} - Patch comfyui.py inside container (negative_prompt None fix)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh patch-comfyui"
       args:
         chdir: "/symbios/services/openwebui"
       changed_when: false
 
-    - name: "24/36 {{ l_playbookname }} - Set ComfyUI workflows in DB (key-value schema)"
+    - name: "24/37 {{ l_playbookname }} - Set ComfyUI workflows in DB (key-value schema)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh workflows"
       environment:
         OWUI_AI_SERVER: "{{ ai_server | default('') }}"
@@ -346,18 +352,20 @@
 
     # Keep openai.base_url/api_key in sync after the inventory changed
     # (openai.enable is written once on first run by the task above).
-    - name: "25/36 {{ l_playbookname }} - Store OpenAI settings in OpenWebUI DB (base_url/api_key sync)"
+    # Also pins the connection provider (openai.api_configs index 0).
+    - name: "25/37 {{ l_playbookname }} - Store OpenAI settings in OpenWebUI DB (base_url/api_key/provider sync)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-openai"
       environment:
         OWUI_AI_SERVER: "{{ ai_server }}"
         OWUI_AI_APIKEY: "{{ ai_apikey }}"
+        OWUI_OPENAI_PROVIDER: "{{ openai_provider }}"
       register: "openai_db_result"
       changed_when: "'changed' in openai_db_result.stdout"
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
       no_log: true
       when: "ai_server | default('', true) | length > 0"
 
-    - name: "26/36 {{ l_playbookname }} - Store speech backends in OpenWebUI DB (STT/TTS sync)"
+    - name: "26/37 {{ l_playbookname }} - Store speech backends in OpenWebUI DB (STT/TTS sync)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-speech"
       environment:
         OWUI_STT_URL: "{{ ai_stt_url | default('', true) }}"
@@ -372,7 +380,7 @@
       no_log: true
       when: "(ai_stt_url | default('', true) | length > 0) or (ai_tts_url | default('', true) | length > 0)"
 
-    - name: "27/36 {{ l_playbookname }} - Store image backend in OpenWebUI DB (ComfyUI sync)"
+    - name: "27/37 {{ l_playbookname }} - Store image backend in OpenWebUI DB (ComfyUI sync)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-image"
       environment:
         OWUI_IMG_URL: "{{ ai_image_url | default('', true) }}"
@@ -385,7 +393,7 @@
       no_log: true
       when: "ai_image_url | default('', true) | length > 0"
 
-    - name: "28/36 {{ l_playbookname }} - Store retrieval backends in OpenWebUI DB (Tika/SearXNG sync)"
+    - name: "28/37 {{ l_playbookname }} - Store retrieval backends in OpenWebUI DB (Tika/SearXNG sync)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-retrieval"
       environment:
         OWUI_TIKA_URL: "{{ ai_tika_url | default('', true) }}"
@@ -396,7 +404,7 @@
       no_log: true
       when: "(ai_tika_url | default('', true) | length > 0) or (ai_searxng_url | default('', true) | length > 0)"
 
-    - name: "29/36 {{ l_playbookname }} - Register Open Terminal machine and default model metadata"
+    - name: "29/37 {{ l_playbookname }} - Register Open Terminal machine and default model metadata"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-terminal"
       environment:
         OWUI_TERMINAL_KEY_FILE: "/symbios/services/openwebui/open-terminal-api-key"
@@ -405,7 +413,7 @@
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
       no_log: true
 
-    - name: "30/36 {{ l_playbookname }} - Sync safe model metadata defaults (disable broken knowledge builtin without RAG)"
+    - name: "30/37 {{ l_playbookname }} - Sync safe model metadata defaults (knowledge builtin off, empty reasoning_tags repair)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-model-defaults"
       register: "model_defaults_db_result"
       changed_when: "'changed' in model_defaults_db_result.stdout"
@@ -416,7 +424,7 @@
     # file is the source of truth for the system prompt; the DB keeps the value
     # Open WebUI reads. This task also pins the global terminal file display
     # mode (inline) so every user gets it without per-user setup.
-    - name: "31/36 {{ l_playbookname }} - Sync instance-wide interface defaults (system prompt + terminal file display)"
+    - name: "31/37 {{ l_playbookname }} - Sync instance-wide interface defaults (system prompt + terminal file display)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-global-defaults"
       environment:
         OWUI_GLOBAL_PROMPT_FILE: "/symbios/services/openwebui/global-system-prompt.txt"
@@ -425,16 +433,30 @@
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
       no_log: true
 
-    - name: "32/36 {{ l_playbookname }} - Flush handlers - restart OpenWebUI to pick up DB config"
+    # Safety net for the per-character message-item split: the tag handler
+    # pops/rewrites the last message item at every tag boundary and the
+    # streaming loop creates a fresh item per delta (upstream #28058). The
+    # main space-loss cause was an empty reasoning_tags pair (["", ""]) in
+    # models.default_params, repaired by sync-model-defaults (task 30);
+    # this filter merges adjacent message items back into one and recomputes
+    # the content field. DB-only; the outlet path reloads the filter from
+    # the DB per request, so no restart is needed.
+    - name: "32/37 {{ l_playbookname }} - Sync outlet filter (merge adjacent message items)"
+      ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-outlet-filter"
+      register: "outlet_filter_db_result"
+      changed_when: "'changed' in outlet_filter_db_result.stdout"
+      notify: "HANDLER {{ l_playbookname }} - Restart openwebui"
+
+    - name: "33/37 {{ l_playbookname }} - Flush handlers - restart OpenWebUI to pick up DB config"
       ansible.builtin.meta: "flush_handlers"
 
     # Deploy the shared HTTP healthcheck (shared-tasks/runcheck.yml)
-    - name: "33/36 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
+    - name: "34/37 INCLUDE runcheck.yml {{ l_playbookname }} - Deploy healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck.yml"
       vars:
         healthcheck_url: "https://ai.{{ base_domain }}"
 
-    - name: "34/36 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy Open Terminal healthcheck"
+    - name: "35/37 INCLUDE runcheck-docker.yml {{ l_playbookname }} - Deploy Open Terminal healthcheck"
       ansible.builtin.include_tasks: "../shared-tasks/runcheck-docker.yml"
       vars:
         service_name: "open-terminal"
@@ -444,10 +466,10 @@
           docker exec open-terminal curl -fsS http://127.0.0.1:8000/health
           | jq -e '.status == "ok"' >/dev/null
 
-    - name: "35/36 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure openwebui is running"
+    - name: "36/37 INCLUDE docker-start.yml {{ l_playbookname }} - Ensure openwebui is running"
       ansible.builtin.include_tasks: "../shared-tasks/docker-start.yml"
 
-    - name: "36/36 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "37/37 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
 
   handlers:

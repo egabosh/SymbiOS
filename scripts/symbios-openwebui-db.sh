@@ -11,13 +11,16 @@
 #   api-key          ensure admin user + comfyui-automation key, print the key
 #   patch-comfyui    negative_prompt None fix inside the container (no output)
 #   workflows        ComfyUI workflow/node rows (prints restart|done)
-#   sync-openai      base_url/api_key rows (prints changed on drift)
+#   sync-openai      base_url/api_key/provider rows (prints changed on drift)
 #   sync-speech      STT/TTS backend rows (prints changed on drift)
 #   sync-image       ComfyUI image backend rows (prints changed on drift)
 #   sync-retrieval   Tika/SearXNG rows (prints changed on drift)
-#   sync-model-defaults  Merge safe model metadata defaults (prints changed on drift)
+#   sync-model-defaults  Merge safe model metadata defaults + empty
+#                        reasoning_tags repair (prints changed on drift)
 #   sync-global-defaults Instance-wide interface defaults: system prompt from
 #                         OWUI_GLOBAL_PROMPT_FILE + terminal file display mode
+#   sync-outlet-filter   Outlet filter row that merges adjacent message items
+#                        (Qwen special-token tag-split workaround)
 #   sync-terminal    Open Terminal machine + default model metadata (OWUI_TERMINAL_KEY_FILE)
 
 function f_usage {
@@ -27,14 +30,18 @@ Usage: $(basename "$0") <subcommand>
   api-key          Ensure admin user + comfyui-automation API key, print key
   patch-comfyui    Apply negative_prompt None fix in the container
   workflows        Write ComfyUI workflow/node rows (OWUI_AI_SERVER/OWUI_AI_APIKEY)
-  sync-openai      Sync openai base_url/api_key rows (OWUI_AI_SERVER/OWUI_AI_APIKEY)
+  sync-openai      Sync openai base_url/api_key rows + connection provider
+                   (OWUI_AI_SERVER/OWUI_AI_APIKEY, OWUI_OPENAI_PROVIDER)
   sync-speech      Sync STT/TTS rows (OWUI_STT_URL/KEY/MODEL, OWUI_TTS_URL/KEY/MODEL)
   sync-image       Sync image backend rows (OWUI_IMG_URL/MODEL/EDIT_URL/EDIT_MODEL)
   sync-retrieval   Sync Tika/SearXNG rows (OWUI_TIKA_URL, OWUI_SEARXNG_URL)
-  sync-model-defaults  Merge safe model metadata defaults (knowledge builtin off)
+  sync-model-defaults  Merge safe model metadata defaults (knowledge builtin
+                     off) + repair empty reasoning_tags in default params
   sync-global-defaults Sync instance-wide interface defaults: system prompt
                        from a text file (OWUI_GLOBAL_PROMPT_FILE) and the
                        terminal file display mode (inline, no sidebar tab)
+  sync-outlet-filter Sync the outlet filter that merges adjacent message items
+                     in the assistant output (per-character tag-split workaround)
   sync-terminal    Sync Open Terminal machine connection and model defaults
                    (OWUI_TERMINAL_KEY_FILE points to a root-readable key file)
 
@@ -217,9 +224,17 @@ function f_owui_sync_kv {
   fi
 }
 
+# Sync the OpenAI connection rows with the inventory. The provider for
+# connection index 0 is pinned via OWUI_OPENAI_PROVIDER (default llama.cpp):
+# get_reasoning_format() then returns 'reasoning_content' and Continue turns
+# use continue_final_message / add_generation_prompt=false, instead of
+# OpenWebUI re-rendering the chat template and scraping reasoning tags out of
+# the text. Merged into the existing per-index config, so additional
+# connections an admin added survive.
 function f_owui_sync_openai {
+  local f_provider="${OWUI_OPENAI_PROVIDER:-llama.cpp}"
   local f_base="[\"${OWUI_AI_SERVER:-}\"]" f_key="[\"${OWUI_AI_APIKEY:-}\"]"
-  local f_cur_base f_cur_key f_now
+  local f_cur_base f_cur_key f_cur_configs f_want_configs f_now f_changed=""
   f_now=$(date +%s%3N)
   f_cur_base=$(sqlite3 "${g_db}" "SELECT value FROM config WHERE key='openai.api_base_urls'")
   f_cur_key=$(sqlite3 "${g_db}" "SELECT value FROM config WHERE key='openai.api_keys'")
@@ -231,8 +246,22 @@ function f_owui_sync_openai {
          ('openai.api_base_urls', '${f_base}', ${f_now}),
          ('openai.api_keys', '${f_key}', ${f_now})
        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at;"
-    echo changed
+    f_changed="changed"
   fi
+
+  f_cur_configs=$(sqlite3 "${g_db}" "SELECT value FROM config WHERE key='openai.api_configs'")
+  [[ -z "${f_cur_configs}" ]] && f_cur_configs='{}'
+  f_want_configs=$(printf '%s' "${f_cur_configs}" | jq -c --arg p "${f_provider}" \
+    '.["0"] = ((.["0"] // {}) + {provider: $p})')
+  if [[ "${f_want_configs}" != "${f_cur_configs}" ]]
+  then
+    sqlite3 "${g_db}" \
+      "INSERT INTO config (key, value, updated_at) VALUES ('openai.api_configs', '${f_want_configs}', ${f_now})
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at;"
+    f_changed="changed"
+  fi
+
+  echo "${f_changed}"
 }
 
 function f_owui_sync_speech {
@@ -313,6 +342,34 @@ if changed:
         ("models.default_metadata", json.dumps(metadata, ensure_ascii=False), now),
     )
     con.commit()
+
+# An empty reasoning tag pair (["", ""]) in models.default_params makes the
+# streaming tag handler match at every position: the empty start tag matches
+# everywhere, so every delta pops/rewrites the message item and the .strip()/
+# .lstrip() at each tag boundary eats the spaces between deltas. Drop the key
+# so the upstream DEFAULT_REASONING_TAGS apply instead.
+cur.execute("SELECT value FROM config WHERE key='models.default_params'")
+row = cur.fetchone()
+params = {}
+if row and row[0]:
+    try:
+        params = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+    except Exception:
+        params = {}
+
+tags = params.get("reasoning_tags")
+if isinstance(tags, list) and len(tags) == 2 and (not tags[0] or not tags[1]):
+    del params["reasoning_tags"]
+    now = int(time.time() * 1000)
+    cur.execute(
+        "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        ("models.default_params", json.dumps(params, ensure_ascii=False), now),
+    )
+    con.commit()
+    changed = True
+
+if changed:
     print("changed")
 
 con.close()
@@ -385,6 +442,193 @@ if changed:
     print("changed")
 
 db.close()
+PYEOF
+}
+
+# Outlet filter that merges adjacent message items in the assistant output.
+# Workaround for the per-character item split: the streaming tag handler can
+# rewrite a message item on every delta (Qwen <|begin_of_thought|> /
+# <|begin_of_solution|> tokens are in DEFAULT_REASONING_TAGS/SOLUTION_TAGS),
+# producing hundreds of single-character message items (upstream #28058).
+# The filter folds adjacent message items back into one item (keeping the
+# first item's id) and recomputes the content field with get_output_text
+# semantics, so the persisted diff and the chat:outlet event stay consistent.
+# Clean outputs pass through unchanged (only ADJACENT message items merge).
+#
+# 0.14.x loads functions via load_function_module_by_id(), which requires a
+# Filter/Pipe/Action/Event CLASS in the module - a bare module-level
+# `async def outlet()` fails with "No Function class found in the module".
+# The source is therefore self-checked (AST + behavior) before it reaches the
+# DB. No container restart needed: the outlet path reloads the filter from the
+# DB per request (content comparison).
+function f_owui_sync_outlet_filter {
+  OWUI_DB="${g_db}" python3 <<'PYEOF'
+import ast
+import asyncio
+import json
+import os
+import sqlite3
+import time
+
+DB = os.environ["OWUI_DB"]
+FILTER_ID = "symbios-outlet-merge"
+
+FILTER_CONTENT = '''"""Merge adjacent message items in the assistant output.
+
+Workaround for the per-character item split: the streaming tag handler can
+rewrite a message item on every delta (Qwen <|begin_of_thought|> /
+<|begin_of_solution|> tokens), producing hundreds of single-character
+message items. This outlet filter merges adjacent message items back into
+one item (keeping the first item's id) and recomputes the content field
+with get_output_text semantics, so the persisted diff and the chat:outlet
+event stay consistent.
+"""
+
+
+class Filter:
+    async def outlet(self, body):
+        for message in body.get('messages', []):
+            output = message.get('output')
+            if not isinstance(output, list):
+                continue
+
+            merged = []
+            for item in output:
+                prev = merged[-1] if merged else None
+                if (
+                    item.get('type') == 'message'
+                    and prev is not None
+                    and prev.get('type') == 'message'
+                    and item.get('role', 'assistant') == prev.get('role', 'assistant')
+                ):
+                    # fold this item's parts into the previous message item
+                    prev_parts = prev.setdefault('content', [])
+                    for part in item.get('content', []):
+                        if (
+                            isinstance(part, dict)
+                            and part.get('type') == 'output_text'
+                            and prev_parts
+                            and isinstance(prev_parts[-1], dict)
+                            and prev_parts[-1].get('type') == 'output_text'
+                        ):
+                            prev_parts[-1]['text'] = str(prev_parts[-1].get('text') or '') + str(
+                                part.get('text') or ''
+                            )
+                        else:
+                            prev_parts.append(part)
+                else:
+                    merged.append(item)
+
+            if len(merged) != len(output):
+                message['output'] = merged
+                # get_output_text semantics: join item texts with a newline, skip blank items
+                texts = []
+                for item in merged:
+                    if item.get('type') != 'message':
+                        continue
+                    text = ''.join(
+                        str(part.get('text'))
+                        for part in (item.get('content') or [])
+                        if isinstance(part, dict) and part.get('text') is not None
+                    )
+                    if text and not text.isspace():
+                        texts.append(text)
+                message['content'] = '\\n'.join(texts)
+
+        return body
+'''
+
+META = json.dumps(
+    {
+        "description": "Merge adjacent message items in the assistant output "
+        "(workaround for the per-character item split with Qwen special tokens)."
+    }
+)
+
+
+# Self-check: the source must be valid Python exposing a Filter class with an
+# async outlet() (0.14.x loader requirement), and it must merge glitch-shaped
+# output (function_call + function_call_output + four single-char messages)
+# into fc + fco + one message item with the first id kept.
+tree = ast.parse(FILTER_CONTENT)
+filter_cls = next(
+    (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == "Filter"), None
+)
+if filter_cls is None:
+    raise SystemExit("filter source has no Filter class")
+if not any(
+    isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "outlet"
+    for n in filter_cls.body
+):
+    raise SystemExit("Filter class has no outlet() method")
+
+glitch_out = [
+    {"type": "function_call", "id": "fc_1", "call_id": "fc_1",
+     "name": "run_command", "status": "completed"},
+    {"type": "function_call_output", "id": "fco_1", "call_id": "fc_1",
+     "output": [{"type": "input_text", "text": "ok"}], "status": "completed"},
+    {"type": "message", "id": "msg_a", "status": "completed", "role": "assistant",
+     "content": [{"type": "output_text", "text": "M"}]},
+    {"type": "message", "id": "msg_b", "status": "completed", "role": "assistant",
+     "content": [{"type": "output_text", "text": "o"}]},
+    {"type": "message", "id": "msg_c", "status": "completed", "role": "assistant",
+     "content": [{"type": "output_text", "text": "in"}]},
+    {"type": "message", "id": "msg_d", "status": "completed", "role": "assistant",
+     "content": [{"type": "output_text", "text": " Olli!"}]},
+]
+body = {"messages": [{"id": "m1", "role": "assistant", "content": "", "output": glitch_out}]}
+ns = {}
+exec(compile(FILTER_CONTENT, "<filter>", "exec"), ns)
+result = asyncio.run(ns["Filter"]().outlet(body))
+out = result["messages"][0]["output"]
+if len(out) != 3 or out[2]["id"] != "msg_a" or result["messages"][0]["content"] != "Moin Olli!":
+    raise SystemExit("filter behavior check failed")
+
+
+db = sqlite3.connect(DB)
+admin = db.execute("SELECT id FROM \"user\" ORDER BY role='admin' DESC LIMIT 1").fetchone()
+if admin is None:
+    raise SystemExit("no admin user found - run the api-key subcommand first")
+
+row = db.execute(
+    "SELECT content, meta, is_active, is_global, user_id FROM function WHERE id=?",
+    (FILTER_ID,),
+).fetchone()
+
+changed = False
+if row is None:
+    now = int(time.time())
+    db.execute(
+        "INSERT INTO function "
+        "(id, version_id, user_id, name, type, content, meta, valves, "
+        " is_active, is_global, updated_at, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (FILTER_ID, None, admin[0], "SymbiOS Outlet Merge", "filter",
+         FILTER_CONTENT, META, None, 1, 1, now, now),
+    )
+    changed = True
+elif (
+    row[0] != FILTER_CONTENT
+    or row[1] != META
+    or not row[2]
+    or not row[3]
+    or row[4] != admin[0]
+):
+    # Declarative desired state: keep the filter active and global; created_at
+    # survives an update.
+    db.execute(
+        "UPDATE function SET user_id=?, name=?, type=?, content=?, meta=?, "
+        "is_active=1, is_global=1, updated_at=? WHERE id=?",
+        (admin[0], "SymbiOS Outlet Merge", "filter", FILTER_CONTENT, META,
+         int(time.time()), FILTER_ID),
+    )
+    changed = True
+
+db.commit()
+db.close()
+
+if changed:
+    print("changed")
 PYEOF
 }
 
@@ -531,6 +775,9 @@ case "${f_cmd}" in
     ;;
   sync-global-defaults)
     f_owui_sync_global_defaults
+    ;;
+  sync-outlet-filter)
+    f_owui_sync_outlet_filter
     ;;
   sync-terminal)
     f_owui_sync_terminal
