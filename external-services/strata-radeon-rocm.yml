@@ -12,7 +12,10 @@
 #     against each other (both load the model onto the same GPUs); strata_active
 #     selects which one is enabled+started - the other is stopped and disabled.
 #     A/B verdict 2026-12-22 (gfx1100, 60k ctx, MTP): Strata wins decode
-#     (+11% short / +27% at 60k) and prefill, needle test clean.
+#     (+11% short / +27% at 60k) and prefill, needle test clean. Tuned
+#     2026-12-23 (pipeline windows + pinned MTP depth + prefill 2048):
+#     decode +84%, agent decode +84-115%, prefill +35-66% over the
+#     untuned stack (strata_bench, 3 runs each).
 #   category: linux-mint
 #   target:
 #     type: linux-mint
@@ -94,9 +97,24 @@
     # 69.7k-token prompt ("leaves no room to answer").
     strata_max_context: 163840
     strata_expert_cache: 9000
-    strata_prefill: 512
+    # 2048 (was 512): with the pipeline windows on, the larger prompt chunks
+    # read 4K prompts +35% and 16K prompts +50-66% faster (A/B 2026-12-23).
+    strata_prefill: 2048
     strata_spec_tokens: 4
     strata_spec_min_p: "0.5"
+    # Pipeline windows (docs/MULTI_GPU.md): with a two-GPU layer split the
+    # first card starts the next verify window while the second still
+    # verifies this one, so decode overlaps across the cards. On by default
+    # for RDNA4 (gfx12) only - gfx1100 needs the explicit flag. The two env
+    # switches belong to the same set: PW_WITH_BATCH keeps the pipeline on
+    # the solo path beside --batch 2 (batch windows run without it), and
+    # SPEC_COST=0 pins the MTP draft depth - the cost-aware window otherwise
+    # prices the (pricier) pipelined drafts and switches them off after a
+    # few requests. A/B 2026-12-23 (strata_bench, 3 runs): chat decode
+    # 93 -> 171 tok/s (+84%), agent decode 90 -> 166-194 (+84-115%), 4K
+    # prompt 3535 -> 4785 (+35%), 16K prompt 3628 -> 5439-6031 (+50-66%);
+    # live long conversations decode 173-261 tok/s.
+    strata_pipeline_windows: 2
     strata_reasoning_budget: 1536
     # Batch slots (the engine's --batch N): AMD's default is 1, so further
     # requests queue. 2 keeps the main conversation cached while a client sends
@@ -660,10 +678,6 @@
         group: "root"
         mode: 0644
         validate: "python3 -m json.tool %s"
-        # The engine reads the config only at start: every config change needs
-        # the restart (the unit task's notify alone would miss a config-only
-        # change - that is how parallel: 2 once landed without --batch).
-        notify: "HANDLER {{ l_playbookname }} - Restart strata-server"
         content: |
           {
             "exe": "{{ strata_build_dir }}/strata",
@@ -678,7 +692,8 @@
               "--kv", "int8",
               "--spec", "{{ strata_spec_tokens }}",
               "--spec-min-p", "{{ strata_spec_min_p }}",
-              "--mtp", "{{ mtp_dir }}/rt-q4"
+              "--mtp", "{{ mtp_dir }}/rt-q4",
+              "--pipeline-windows", "{{ strata_pipeline_windows }}"
             ],
             "cwd": "{{ strata_dir }}",
             "tokenizer": "{{ pack_dir }}/tokenizer",
@@ -714,7 +729,9 @@
               "LD_LIBRARY_PATH": "{{ rocm_path }}/lib:{{ rocm_path }}/lib64:/usr/lib/x86_64-linux-gnu",
               "STRATA_HIPBLASLT_TABLE": "on",
               "STRATA_SCORES_THREAD": "1",
-              "STRATA_XTX_Q4": "1"
+              "STRATA_XTX_Q4": "1",
+              "STRATA_PW_WITH_BATCH": "1",
+              "STRATA_SPEC_COST": "0"
             },
             "reasoning_budget_tokens": {{ strata_reasoning_budget }},
             "vision": {
@@ -726,6 +743,10 @@
               "threads": {{ strata_vision_threads }}
             }
           }
+      # The engine reads the config only at start: every config change needs
+      # the restart (the unit task's notify alone would miss a config-only
+      # change - that is how parallel: 2 once landed without --batch).
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-server"
 
     # Mutual exclusion with llama-server: both load the model onto the same two
     # GPUs. Conflicts= makes systemd stop the other one when this starts.
