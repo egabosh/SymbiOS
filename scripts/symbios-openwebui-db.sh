@@ -13,7 +13,8 @@
 #   workflows        ComfyUI workflow/node rows (prints restart|done)
 #   sync-openai      base_url/api_key/provider rows (prints changed on drift)
 #   sync-speech      STT/TTS backend rows (prints changed on drift)
-#   sync-image       ComfyUI image backend rows (prints changed on drift)
+#   sync-image       SymbiOS image connection + default model (prints changed
+#                    on drift)
 #   sync-retrieval   Tika/SearXNG rows (prints changed on drift)
 #   sync-model-defaults  Merge safe model metadata defaults + empty
 #                        reasoning_tags repair (prints changed on drift)
@@ -33,7 +34,7 @@ Usage: $(basename "$0") <subcommand>
   sync-openai      Sync openai base_url/api_key rows + connection provider
                    (OWUI_AI_SERVER/OWUI_AI_APIKEY, OWUI_OPENAI_PROVIDER)
   sync-speech      Sync STT/TTS rows (OWUI_STT_URL/KEY/MODEL, OWUI_TTS_URL/KEY/MODEL)
-  sync-image       Sync image backend rows (OWUI_IMG_URL/MODEL/EDIT_URL/EDIT_MODEL)
+  sync-image       Sync the SymbiOS image connection (OWUI_IMG_URL/MODEL/KEY)
   sync-retrieval   Sync Tika/SearXNG rows (OWUI_TIKA_URL, OWUI_SEARXNG_URL)
   sync-model-defaults  Merge safe model metadata defaults (knowledge builtin
                      off) + repair empty reasoning_tags in default params
@@ -283,13 +284,154 @@ function f_owui_sync_speech {
   echo "${f_changed}"
 }
 
+# Sync the SymbiOS-managed image generation connection with the inventory.
+# The connection system (images.connections) is the source of truth for the
+# image dispatch; the legacy image_generation.* keys only feed the one-time
+# migration. SymbiOS owns exactly one connection (id symbios-image, type
+# openai, Bearer auth) pointing at the Strata /v1 endpoint. The model name
+# is a label - Strata ignores the request's model field - defaulting to the
+# engine's built-in name. Admin-owned fields (size, steps, params,
+# access_grants, ...) on the existing row survive the sync; everything else
+# (name, url, key, model_ids, capabilities, auth_type) is pinned. Foreign
+# connections are not touched (the old ComfyUI row is removed once by hand).
+# image_generation.default_model points at the connection; the two enable
+# flags gate the middleware/tools image features (Strata has no edit
+# endpoint, so edit stays off).
 function f_owui_sync_image {
-  local f_changed=""
-  [[ -n "${OWUI_IMG_URL:-}" ]] && f_changed="${f_changed}$(f_owui_sync_kv image_generation.comfyui.base_url "\"${OWUI_IMG_URL}\"")"
-  [[ -n "${OWUI_IMG_MODEL:-}" ]] && f_changed="${f_changed}$(f_owui_sync_kv image_generation.model "\"${OWUI_IMG_MODEL}\"")"
-  [[ -n "${OWUI_IMG_EDIT_URL:-}" ]] && f_changed="${f_changed}$(f_owui_sync_kv images.edit.comfyui.base_url "\"${OWUI_IMG_EDIT_URL}\"")"
-  [[ -n "${OWUI_IMG_EDIT_MODEL:-}" ]] && f_changed="${f_changed}$(f_owui_sync_kv images.edit.model "\"${OWUI_IMG_EDIT_MODEL}\"")"
-  echo "${f_changed}"
+  OWUI_DB="${g_db}" OWUI_IMG_URL="${OWUI_IMG_URL:-}" \
+  OWUI_IMG_MODEL="${OWUI_IMG_MODEL:-}" OWUI_IMG_KEY="${OWUI_IMG_KEY:-}" \
+  python3 <<'PYEOF'
+import json
+import os
+import sqlite3
+import time
+
+DB = os.environ["OWUI_DB"]
+URL = os.environ.get("OWUI_IMG_URL", "").strip()
+MODEL = os.environ.get("OWUI_IMG_MODEL", "").strip() or "qwen-image-2.1-turbo"
+KEY = os.environ.get("OWUI_IMG_KEY", "").strip()
+CONN_ID = "symbios-image"
+
+if not URL:
+    raise SystemExit("OWUI_IMG_URL is empty - nothing to sync")
+
+
+def load_json(db, key, default):
+    row = db.execute("SELECT value FROM config WHERE key = ?", (key,)).fetchone()
+    if not row or row[0] is None:
+        return default
+    value = row[0]
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def encode(value):
+    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+db = sqlite3.connect(DB)
+connections = load_json(db, "images.connections", [])
+if not isinstance(connections, list):
+    connections = []
+
+# Fields SymbiOS pins; everything else on the row (size, steps, params,
+# access_grants, ...) belongs to the admin and survives the sync.
+managed = {
+    "id": CONN_ID,
+    "name": "Strata",
+    "type": "openai",
+    "url": URL,
+    "key": KEY,
+    "config": {
+        "enable": True,
+        "capabilities": {"image_generation": True, "image_edit": False},
+        "model_ids": [MODEL],
+        "auth_type": "bearer",
+    },
+}
+
+changed = False
+index = next(
+    (i for i, c in enumerate(connections)
+     if isinstance(c, dict) and c.get("id") == CONN_ID),
+    None,
+)
+if index is None:
+    connection = json.loads(json.dumps(managed))
+    connection["config"]["access_grants"] = [
+        {"principal_type": "user", "principal_id": "*", "permission": "read"}
+    ]
+    connections.append(connection)
+    changed = True
+else:
+    connection = dict(connections[index])
+    config = dict(connection.get("config") or {})
+    for key, value in managed.items():
+        if key != "config":
+            connection[key] = value
+    for key, value in managed["config"].items():
+        config[key] = value
+    connection["config"] = config
+    if connection != connections[index]:
+        connections[index] = connection
+        changed = True
+
+# The default model reference and the two enable flags the middleware and
+# the tools gate read (edit stays off: the engine has no edit endpoint).
+# The config table is a SQLAlchemy JSON column, so every value is stored
+# JSON-encoded (the default model reference needs its quotes).
+default_model = f"{CONN_ID}:{MODEL}"
+flags = {
+    "image_generation.enable": True,
+    "images.edit.enable": False,
+}
+
+with db:
+    if changed:
+        db.execute(
+            "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+            "updated_at = excluded.updated_at",
+            ("images.connections", encode(connections), int(time.time() * 1000)),
+        )
+    row = db.execute(
+        "SELECT value FROM config WHERE key = ?", ("image_generation.default_model",)
+    ).fetchone()
+    if not row or row[0] != json.dumps(default_model):
+        db.execute(
+            "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+            "updated_at = excluded.updated_at",
+            ("image_generation.default_model", json.dumps(default_model),
+             int(time.time() * 1000)),
+        )
+        changed = True
+    for key, want in flags.items():
+        row = db.execute("SELECT value FROM config WHERE key = ?", (key,)).fetchone()
+        current = None
+        if row and row[0] is not None:
+            try:
+                current = json.loads(row[0])
+            except (TypeError, ValueError):
+                current = row[0]
+        if current != want:
+            db.execute(
+                "INSERT INTO config (key, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                "updated_at = excluded.updated_at",
+                (key, json.dumps(want), int(time.time() * 1000)),
+            )
+            changed = True
+
+db.close()
+
+if changed:
+    print("changed")
+PYEOF
 }
 
 function f_owui_sync_retrieval {

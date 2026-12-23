@@ -189,6 +189,26 @@ def _render_generic(request, slug, entry, script):
             elif not isinstance(value, (str, bool)):
                 value = json.dumps(value)
             field['value'] = value
+    # Auto-discover (registry 'discover' entry): ask the server which model
+    # it serves. An empty field gets pre-filled with the discovered name
+    # (saved on the next Save); a filled field keeps the admin's value and
+    # only gets the hint. Failures stay silent - the test button reports.
+    discover = entry.get('discover')
+    if not isinstance(discover, dict):
+        discover = None
+    discover_model = ''
+    if discover:
+        ok, stdout, _stderr = _script('{} discover'.format(entry['script']),
+                                      timeout=30)
+        if ok:
+            discover_model = stdout.strip()
+        if discover_model:
+            target = discover.get('field', '')
+            for field in fields:
+                if field['name'] == target and not field['value']:
+                    field['value'] = discover_model
+                if field['name'] == target:
+                    field['discover_hint'] = discover_model
     grouped = any(field['group'] for field in fields)
     groups = _build_groups(fields) if grouped else []
     badge = get_page_badge(entry.get('explain') or slug, vars_)

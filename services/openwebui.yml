@@ -380,13 +380,18 @@
       no_log: true
       when: "(ai_stt_url | default('', true) | length > 0) or (ai_tts_url | default('', true) | length > 0)"
 
-    - name: "27/37 {{ l_playbookname }} - Store image backend in OpenWebUI DB (ComfyUI sync)"
+    # The connection system (images.connections) is the source of truth for
+    # the image dispatch; sync-image owns one SymbiOS connection (id
+    # symbios-image, type openai, Bearer) at the image server's /v1 endpoint.
+    # The model name is a label only (Strata ignores the request's model
+    # field), so it defaults to the engine's built-in name and the settings
+    # page may leave it empty.
+    - name: "27/37 {{ l_playbookname }} - Store image connection in OpenWebUI DB (Strata sync)"
       ansible.builtin.shell: "{{ git_root }}/scripts/symbios-openwebui-db.sh sync-image"
       environment:
         OWUI_IMG_URL: "{{ ai_image_url | default('', true) }}"
         OWUI_IMG_MODEL: "{{ ai_image_model | default('', true) }}"
-        OWUI_IMG_EDIT_URL: "{{ ai_image_edit_url | default('', true) or ai_image_url | default('', true) }}"
-        OWUI_IMG_EDIT_MODEL: "{{ ai_image_edit_model | default('', true) or ai_image_model | default('', true) }}"
+        OWUI_IMG_KEY: "{{ ai_apikey | default('', true) }}"
       register: "image_db_result"
       changed_when: "'changed' in image_db_result.stdout"
       notify: "HANDLER {{ l_playbookname }} - Restart openwebui"

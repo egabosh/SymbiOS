@@ -17,9 +17,11 @@
 
 from django.http import JsonResponse
 from .decorators import login_required
+from .utils.ssh_exec import run_command
 from .views import _get_inventory_config
 
 import json
+import shlex
 import urllib.request
 import urllib.error
 
@@ -161,7 +163,44 @@ def settings_ai_speech_test(request):
 
 @login_required
 def settings_ai_image_test(request):
-    return _test_url_list(request, {}, ['ai_image_url', 'ai_image_edit_url'])
+    """AJAX POST - probe the image URL, then discover the image model name.
+
+    The probe checks reachability (any HTTP answer counts). The discover
+    step runs the host-side settings script, which queries the server's
+    /v1/status with the stored API key and prints the image model name the
+    server serves (the name is a label; the engine ignores the request's
+    model field).
+    """
+    if request.method != 'POST':
+        return JsonResponse({'valid': False, 'error': 'POST required'}, status=400)
+    config = _get_inventory_config()
+    vars_ = config.get('all', {}).get('vars', {})
+    url = (request.POST.get('ai_image_url', '').strip() or vars_.get('ai_image_url', '')).strip()
+    if not url:
+        return JsonResponse({'valid': False,
+                             'error': 'No image URL configured. Enter one or save first.'})
+    if not url.startswith(('http://', 'https://')):
+        url = 'https://' + url
+    try:
+        req = urllib.request.Request(url, headers={'Accept': 'application/json'})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            message = f'Server reachable ({url}, HTTP {resp.status}).'
+    except urllib.error.HTTPError as e:
+        # Any HTTP answer proves the host is alive (auth errors count as reachable).
+        message = f'Server reachable ({url}, HTTP {e.code}).'
+    except Exception as e:
+        return JsonResponse({'valid': False, 'error': f'Could not reach {url}: {e}'})
+
+    # Discover the model name host-side: the API key lives in the central
+    # secret store, which only the host can read.
+    cmd = 'symbios-settings-ai-image.sh discover'
+    posted_url = request.POST.get('ai_image_url', '').strip()
+    if posted_url:
+        cmd += f' --url {shlex.quote(posted_url)}'
+    ok, stdout, _stderr = run_command(cmd, timeout=30)
+    if ok and stdout.strip():
+        message += f' Image model: {stdout.strip()}.'
+    return JsonResponse({'valid': True, 'message': message})
 
 
 @login_required

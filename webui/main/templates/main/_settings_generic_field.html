@@ -49,4 +49,7 @@
   {% if field.note %}
   <div class="form-text">{{ field.note }}</div>
   {% endif %}
+  {% if field.discover_hint %}
+  <div class="form-text"><i class="bi bi-magic me-1"></i>Discovered from the image server: <code>{{ field.discover_hint }}</code>{% if field.value == field.discover_hint %} (saved on the next Save){% endif %}.</div>
+  {% endif %}
 </div>

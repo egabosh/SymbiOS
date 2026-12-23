@@ -27,6 +27,9 @@ Commands:
                                   (for generic WebUI form rendering)
   apply [--dry-run]               Resolve consuming playbooks (or show them
                                   with --dry-run) and run each in order.
+  discover [--url URL]            Query the image server's /v1/status with
+                                  the stored API key and print the image
+                                  model name it serves (one line).
   -h, --help                      Show this help and exit
 
 Output: human status lines. The final line carries a machine-readable
@@ -59,7 +62,7 @@ case "${f_command}" in
     f_usage
     exit 0
     ;;
-  get|set|schema|apply)
+  get|set|schema|apply|discover)
     shift
     ;;
   *)
@@ -80,7 +83,7 @@ then
 [
   {"name": "ai_image_url", "type": "url", "label": "Image server URL",
    "required": false, "default": "", "secret": false},
-  {"name": "ai_image_model", "type": "text", "label": "Image model",
+  {"name": "ai_image_model", "type": "text", "label": "Image model (optional, default: qwen-image-2.1-turbo)",
    "required": false, "default": "", "secret": false},
   {"name": "ai_image_edit_url", "type": "url", "label": "Image edit server URL",
    "required": false, "default": "", "secret": false},
@@ -89,6 +92,74 @@ then
 ]
 EOF
   exit 0
+fi
+
+# --- subcommand: discover ------------------------------------------------------
+
+# Probe the image server's /v1/status with the stored API key and print the
+# image model name it serves. The name is a label (Strata ignores the
+# request's model field); this only tells the admin what the server calls its
+# image model. The key resolves from the inventory's ai_apikey reference
+# (central secret store or legacy plaintext), never via argv.
+if [[ "${f_command}" == "discover" ]]
+then
+  f_disc_url=""
+  while [[ $# -gt 0 ]]
+  do
+    case "$1" in
+      --url)
+        [[ $# -ge 2 ]] || f_ss_fail_usage
+        f_disc_url="$2"
+        shift 2
+        ;;
+      -h|--help)
+        f_usage
+        exit 0
+        ;;
+      *)
+        echo "Unknown option for discover: $1" >&2
+        f_ss_fail_usage
+        ;;
+    esac
+  done
+
+  f_disc_url="${f_disc_url:-$(f_symbios_var ai_image_url "")}"
+  if [[ -z "${f_disc_url}" ]]
+  then
+    f_ss_fail_validation "No image URL - pass --url or set ai_image_url"
+  fi
+  [[ "${f_disc_url}" == http* ]] || f_disc_url="https://${f_disc_url}"
+  f_disc_url="${f_disc_url%/}"
+
+  # Candidates: the URL as entered, plus the /v1 variant when it is missing
+  # (the settings page may hold the base URL without the API prefix).
+  f_disc_candidates=("${f_disc_url}/status")
+  if [[ "${f_disc_url}" != */v1 ]]
+  then
+    f_disc_candidates+=("${f_disc_url}/v1/status")
+  fi
+
+  # API key from the inventory reference (secret store or legacy plaintext).
+  f_disc_key="$(f_secret_var ai_apikey)"
+
+  for f_disc_cand in "${f_disc_candidates[@]}"
+  do
+    f_disc_args=(-sS -m 10 -H "Accept: application/json")
+    [[ -n "${f_disc_key}" ]] && f_disc_args+=(-H "Authorization: Bearer ${f_disc_key}")
+    if f_disc_body="$(curl "${f_disc_args[@]}" "${f_disc_cand}")"
+    then
+      f_disc_model="$(printf '%s' "${f_disc_body}" | jq -r '.image_generation.model // empty')"
+      if [[ -n "${f_disc_model}" ]]
+      then
+        echo "${f_disc_model}"
+        exit 0
+      fi
+      f_disc_last="no image model reported by ${f_disc_cand}"
+    else
+      f_disc_last="could not reach ${f_disc_cand}"
+    fi
+  done
+  f_ss_fail_technical "${f_disc_last}"
 fi
 
 if [[ "${f_command}" == "get" ]]

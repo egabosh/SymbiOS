@@ -71,6 +71,9 @@ SETTINGS = {
         'message': 'AI settings saved.',
         'tests': [{'endpoint': '/settings/ai-image/test/',
                  'label': 'Test connection'}],
+        # Auto-discover on page render: ask the image server which model it
+        # serves and pre-fill the field when empty (see views_settings_generic).
+        'discover': {'field': 'ai_image_model'},
     },
     'ai-search': {
         'script': 'symbios-settings-ai-search.sh',
