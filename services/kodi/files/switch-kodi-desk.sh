@@ -122,11 +122,25 @@ f_enable_addons_in_db() {
   done
 }
 
+# The Jellyfin addon rewrites its settings.xml from memory whenever Kodi
+# saves addon settings, which can flip the stream-mode pin (useDirectPaths=0,
+# written by kodi.yml) back to the addon default 1 (native/direct paths). In
+# native mode the addon validates every library path against the local media
+# directories - empty in stream mode - and pops the "Kodi can't locate file"
+# dialog during the sync. Re-pin stream mode while Kodi is stopped (same
+# convergence point as f_enable_addons_in_db) so the next start loads 0.
+f_pin_stream_mode() {
+  local f_settings=/home/kodi/.kodi/userdata/addon_data/plugin.video.jellyfin/settings.xml
+  [[ -f "$f_settings" ]] || return 0
+  sed -i -E 's|(<setting id="useDirectPaths"[^>]*>)[^<]*(</setting>)|\10\2|' "$f_settings"
+}
+
 # Start Kodi with the shared library when the database answers
 # within the grace period, with the local library otherwise.
 f_start_kodi() {
   local f_i
   f_enable_addons_in_db
+  f_pin_stream_mode
   if ! f_db_up
   then
     echo "waiting up to 60s for the media database $(f_db_target)"
