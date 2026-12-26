@@ -28,7 +28,13 @@
 #   - name: Debian
 #     versions:
 #     - '13'
+#   - name: Linux Mint
+#     versions:
+#     - '22'
 #   category: Container runtime
+#   target:
+#     type: linux-mint
+#     description: Docker engine and compose plugin for external Linux systems
 #   service_control:
 #     services:
 #     - name: docker
@@ -57,6 +63,13 @@
     # First /24 of this pool becomes docker0; its gateway is the first address.
     docker_bridge_pool: "10.42.0.0/16"
     docker_bridge_pool_size: 24
+    # Root dirs: inventory vars on a SymbiOS host, defaults on an external
+    # target (the remote runner supplies none); saved playbook_vars can
+    # override per target.
+    base_services_root: "{{ base_services_root | default('/symbios/base-services') }}"
+    services_root: "{{ services_root | default('/symbios/services') }}"
+    docker_root: "{{ docker_root | default('/symbios/docker') }}"
+    containerd_root: "{{ containerd_root | default('/symbios/containerd') }}"
   tasks:
 
 ### Docker ###
@@ -401,15 +414,22 @@
           #innodb_log_buffer_size=512K
         backup: true
 
+    # Platform networks + state registration only on a SymbiOS host (git_root
+    # comes from the inventory; symbios-state.sh is deployed by basics.yml).
+    # On an external target the remote runner records the playbook state
+    # itself, and the fixed platform subnets (192.168.41/42.0/24) may already
+    # belong to another network there - docker-networks.yml would fail on the
+    # overlap. The external install only needs the engine.
     - name: "34/35 INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
       ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
-
+      when: "git_root is defined"
 
     - name: "35/35 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "docker"
         state_playbook: "base-services/docker.yml"
+      when: "git_root is defined"
   handlers:
 
     - name: "HANDLER {{ l_playbookname }} - Restart docker"

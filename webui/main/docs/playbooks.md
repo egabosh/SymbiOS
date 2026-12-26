@@ -1164,6 +1164,24 @@ blocks (mailcow, turn, rustdesk, ...). Interface- or policy-only rules
         ufw_port: '3478'
 ```
 
+### `shared-tasks/strata-data.yml` - Strata data preparation
+
+Repo checkout, venv, the AtomicChat Qwen4 GGUF downloads, the conversion
+artifacts (trunk split, expert pack, PLE Q8_0, expert profile), the MTP
+draft pack, the shared API key and the image-generation models. Callers:
+`external-services/strata-radeon-rocm.yml` (native) and
+`external-services/strata-docker.yml` (container). The engine/vision
+builds and the service wiring stay in the calling playbook.
+
+```yaml
+    # Required vars: strata_dir, strata_repo, strata_rev, strata_venv,
+    #   models_dir + model_file/model_url (+ _2, mmproj), conv_dir,
+    #   pack_dir, mtp_dir, strata_images, strata_image_quant,
+    #   strata_image_models_dir + dit/vae/llm url+sha256 pairs
+    - name: Include shared Strata data preparation
+      include_tasks: ../shared-tasks/strata-data.yml
+```
+
 ### `shared-tasks/compose-recreate.yml` - recreate compose stack
 
 Recreates a service compose stack (`up -d --force-recreate` in

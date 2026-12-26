@@ -1,0 +1,402 @@
+# Shared task: Strata data preparation - everything both Strata playbooks
+# need before serving: repo checkout + venv, the source GGUFs (AtomicChat
+# Qwen4-35B-A3B AD-IQ4_XS shards + vision mmproj), the conversion artifacts
+# (trunk split, native expert pack, PLE Q4_1->Q8_0, neutral expert profile),
+# the MTP draft pack, the shared API key and the image-generation models.
+#
+# Callers: external-services/strata-radeon-rocm.yml (native server) and
+# external-services/strata-docker.yml (containerized server). The engine and
+# vision builds plus the service wiring stay in the calling playbook; the
+# container playbook additionally builds sd-cli in a throwaway container from
+# the same pinned image, so no host ROCm is needed there.
+#
+# Required vars:
+#   strata_dir, strata_repo, strata_rev, strata_venv
+#   models_dir, model_file, model_url, model_file_2, model_url_2
+#   mmproj_file, mmproj_url
+#   conv_dir, pack_dir, mtp_dir
+#   strata_images (bool), strata_image_quant, strata_image_models_dir
+#   strata_image_dit_url, strata_image_dit_sha256
+#   strata_image_vae_url, strata_image_vae_sha256
+#   strata_image_llm_url, strata_image_llm_sha256
+
+# Host packages for the checkout, the conversion tools and the API key.
+- name: "01/33 SHARED strata-data.yml {{ l_playbookname }} - Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: "02/33 SHARED strata-data.yml {{ l_playbookname }} - Install data-prep packages"
+  ansible.builtin.apt:
+    name:
+      - "git"
+      - "python3-venv"
+      - "python3-pip"
+      - "wget"
+      - "curl"
+      - "pwgen"
+      - "ufw"
+    state: "present"
+
+# Conversion artifacts and the venv live beside the checkout.
+- name: "03/33 SHARED strata-data.yml {{ l_playbookname }} - Create Strata directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    mode: 0755
+  loop:
+    - "{{ strata_dir }}"
+    - "{{ conv_dir }}"
+    - "{{ pack_dir }}"
+    - "{{ mtp_dir }}"
+
+# Pinned revision; update: true re-checks out the pin on later runs.
+- name: "04/33 SHARED strata-data.yml {{ l_playbookname }} - Clone/Update Strata repository"
+  ansible.builtin.git:
+    repo: "{{ strata_repo }}"
+    dest: "{{ strata_dir }}"
+    version: "{{ strata_rev }}"
+    update: true
+  register: "strata_git"
+
+- name: "05/33 SHARED strata-data.yml {{ l_playbookname }} - Configure Strata git safe.directory"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    git config --global --get-all safe.directory | grep -Fxq "{{ strata_dir }}" || \
+    git config --global --add safe.directory "{{ strata_dir }}"
+  args:
+    executable: "/bin/bash"
+  changed_when: false
+
+# Python venv for the server and the conversion tools (pinned requirements).
+- name: "06/33 SHARED strata-data.yml {{ l_playbookname }} - Create Python venv"
+  ansible.builtin.command:
+    cmd: "python3 -m venv {{ strata_venv }}"
+    creates: "{{ strata_venv }}/bin/python"
+
+- name: "07/33 SHARED strata-data.yml {{ l_playbookname }} - Install Python requirements into venv"
+  ansible.builtin.command:
+    cmd: "{{ strata_venv }}/bin/pip install -r {{ strata_dir }}/terminal/requirements.txt"
+  register: "strata_pip"
+  changed_when: "'Successfully installed' in strata_pip.stdout"
+
+# Source GGUFs: the same AtomicChat shards as llamacpp-radeon-rocm.yml.
+- name: "08/33 SHARED strata-data.yml {{ l_playbookname }} - Check for GGUF model shard 1"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ model_file }}"
+  register: "model_stat"
+
+- name: "09/33 SHARED strata-data.yml {{ l_playbookname }} - Check for GGUF model shard 1 checksum sidecar"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ model_file }}.sha256"
+  register: "model_stat_checksum"
+
+- name: "10/33 SHARED strata-data.yml {{ l_playbookname }} - Download GGUF model shard 1 (if not present)"
+  ansible.builtin.get_url:
+    url: "{{ model_url }}"
+    dest: "{{ models_dir }}/{{ model_file }}"
+    mode: 0644
+    timeout: 7200
+    force: false
+    checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file + '.sha256') | trim).split() | first)) if model_stat_checksum.stat.exists else omit }}"
+  when: "not model_stat.stat.exists"
+
+- name: "11/33 SHARED strata-data.yml {{ l_playbookname }} - Write GGUF model shard 1 checksum sidecar"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sha256sum "{{ models_dir }}/{{ model_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file }}.sha256"
+  args:
+    executable: "/bin/bash"
+    creates: "{{ models_dir }}/{{ model_file }}.sha256"
+
+- name: "12/33 SHARED strata-data.yml {{ l_playbookname }} - Check for GGUF model shard 2 (PLE)"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ model_file_2 }}"
+  register: "model_stat_2"
+
+- name: "13/33 SHARED strata-data.yml {{ l_playbookname }} - Check for GGUF model shard 2 checksum sidecar"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+  register: "model_stat_2_checksum"
+
+- name: "14/33 SHARED strata-data.yml {{ l_playbookname }} - Download GGUF model shard 2 (if not present)"
+  ansible.builtin.get_url:
+    url: "{{ model_url_2 }}"
+    dest: "{{ models_dir }}/{{ model_file_2 }}"
+    mode: 0644
+    timeout: 7200
+    force: false
+    checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + model_file_2 + '.sha256') | trim).split() | first)) if model_stat_2_checksum.stat.exists else omit }}"
+  when: "not model_stat_2.stat.exists"
+
+- name: "15/33 SHARED strata-data.yml {{ l_playbookname }} - Write GGUF model shard 2 checksum sidecar"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sha256sum "{{ models_dir }}/{{ model_file_2 }}" | awk '{print $1}' > "{{ models_dir }}/{{ model_file_2 }}.sha256"
+  args:
+    executable: "/bin/bash"
+    creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
+
+# Vision projector (picture reader): the same BF16 mmproj
+# llamacpp-radeon-rocm.yml downloads into /opt/llama-models. Reused when
+# present, downloaded otherwise (same checksum-sidecar pattern).
+- name: "16/33 SHARED strata-data.yml {{ l_playbookname }} - Check for Vision Projector"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ mmproj_file }}"
+  register: "mmproj_stat"
+
+- name: "17/33 SHARED strata-data.yml {{ l_playbookname }} - Check for Vision Projector checksum sidecar"
+  ansible.builtin.stat:
+    path: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+  register: "mmproj_stat_checksum"
+
+- name: "18/33 SHARED strata-data.yml {{ l_playbookname }} - Download Vision Projector (if not present)"
+  ansible.builtin.get_url:
+    url: "{{ mmproj_url }}"
+    dest: "{{ models_dir }}/{{ mmproj_file }}"
+    mode: 0644
+    timeout: 7200
+    force: false
+    checksum: "{{ ('sha256:' + ((lookup('file', models_dir + '/' + mmproj_file + '.sha256') | trim).split() | first)) if mmproj_stat_checksum.stat.exists else omit }}"
+  when: "not mmproj_stat.stat.exists and mmproj_file | length > 0"
+
+- name: "19/33 SHARED strata-data.yml {{ l_playbookname }} - Write Vision Projector checksum sidecar"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sha256sum "{{ models_dir }}/{{ mmproj_file }}" | awk '{print $1}' > "{{ models_dir }}/{{ mmproj_file }}.sha256"
+  args:
+    executable: "/bin/bash"
+    creates: "{{ models_dir }}/{{ mmproj_file }}.sha256"
+  when: "mmproj_file | length > 0"
+
+# --- conversion pipeline (all creates:-guarded; the artifacts already exist
+# on a host that ran the 2026-12-22 A/B, so every step is a no-op there) ---
+
+# Trunk split: llama.cpp layout (41 blocks incl. the in-file MTP block,
+# merged tensors) -> Strata qwen4exp trunk view (40 layers, tensors apart,
+# MTP block and PLE table cut out).
+- name: "20/33 SHARED strata-data.yml {{ l_playbookname }} - Split trunk GGUF (40 layers, no MTP/PLE)"
+  ansible.builtin.command:
+    cmd: >-
+      {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/qwen4_split_gguf.py
+      --gguf {{ models_dir }}/{{ model_file }}
+      --out {{ conv_dir }}/atomicchat-trunk40.gguf
+    creates: "{{ conv_dir }}/atomicchat-trunk40.gguf"
+
+# Native expert pack from the trunk GGUF (IQ4_XS experts kept native,
+# dense tensors rounded to BF16 via --compat-bf16).
+- name: "21/33 SHARED strata-data.yml {{ l_playbookname }} - Pack native experts (iq_pack)"
+  ansible.builtin.command:
+    cmd: >-
+      {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/iq_pack.py
+      --gguf {{ conv_dir }}/atomicchat-trunk40.gguf
+      --out {{ pack_dir }}
+      --compat-bf16
+    creates: "{{ pack_dir }}/index.txt"
+
+# PLE converter: the repo ships no Q4_1->Q8_0 PLE tool, so the playbook
+# templates it (session-written, verified 2026-12-22). Reads the Q4_1
+# per_layer_token_embd.weight from shard 2 and writes a PLE-only Q8_0 GGUF.
+- name: "22/33 SHARED strata-data.yml {{ l_playbookname }} - Deploy PLE Q4_1->Q8_0 converter"
+  ansible.builtin.copy:
+    dest: "{{ conv_dir }}/ple_q4_1_to_q8_0.py"
+    mode: 0755
+    validate: "python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' %s"
+    content: |
+      #!/usr/bin/env python3
+      # Convert a Q4_1 per_layer_token_embd.weight GGUF shard to a PLE-only Q8_0 GGUF for Strata.
+      import struct, sys
+      import numpy as np
+      sys.path.insert(0, '{{ strata_dir }}/terminal/tools')
+      from gguf_reader import GGUFFile
+
+      GGUF_TYPE_Q8_0 = 8
+      ALIGN = 32
+      CHUNK_BLOCKS = 1 << 20
+
+      def kv_str(k, v):
+          b = v.encode()
+          return struct.pack('<Q', len(k)) + k.encode() + struct.pack('<I', 8) + struct.pack('<Q', len(b)) + b
+
+      def main():
+          src, dst = sys.argv[1], sys.argv[2]
+          f = GGUFFile(src)
+          t = f.find('per_layer_token_embd.weight')[0]
+          assert t is not None and t.type_name == 'Q4_1', (t.type_name if t else None)
+          rows, dim = int(t.shape[1]), int(t.shape[0])
+          assert dim == 128, dim
+          bpr = dim // 32
+          blocks = rows * bpr
+          assert t.offset == 0
+          kvs = [kv_str('general.architecture', 'strata-ple'),
+                 kv_str('general.name', 'AtomicChat Qwen4-35B-A3B PLE table, Q4_1 -> Q8_0'),
+                 kv_str('strata.ple.source', src.split('/')[-1])]
+          head = b'GGUF' + struct.pack('<IQQ', 3, 1, len(kvs)) + b''.join(kvs)
+          head += struct.pack('<Q', len('per_layer_token_embd.weight')) + b'per_layer_token_embd.weight'
+          head += struct.pack('<I', 2) + struct.pack('<QQ', dim, rows)
+          head += struct.pack('<I', GGUF_TYPE_Q8_0) + struct.pack('<Q', 0)
+          head += b'\0' * ((-len(head)) % ALIGN)
+          print(f'{rows} rows x {dim}, {blocks} blocks, header {len(head)} B', flush=True)
+          tmp = dst + '.part'
+          with open(src, 'rb') as r, open(tmp, 'wb') as w:
+              r.seek(f.data_start + t.offset)
+              w.write(head)
+              done = 0
+              while done < blocks:
+                  n = min(CHUNK_BLOCKS, blocks - done)
+                  raw = r.read(n * 20)
+                  if len(raw) != n * 20:
+                      raise RuntimeError('short read')
+                  a = np.frombuffer(raw, dtype=np.uint8).reshape(n, 20)
+                  d = np.frombuffer(a[:, :2].tobytes(), dtype='<f2').astype(np.float32)[:, None]
+                  m = np.frombuffer(a[:, 2:4].tobytes(), dtype='<f2').astype(np.float32)[:, None]
+                  q = a[:, 4:].reshape(n, 16)
+                  lo = (q & 0x0F).astype(np.float32)
+                  hi = (q >> 4).astype(np.float32)
+                  codes = np.empty((n, 32), dtype=np.float32)
+                  codes[:, :16] = lo
+                  codes[:, 16:] = hi
+                  vals = d * codes + m
+                  scale = (np.max(np.abs(vals), axis=1) / 127.0).astype(np.float32)
+                  q8 = np.clip(np.rint(vals / scale[:, None]), -127, 127).astype(np.int8)
+                  out = np.empty((n, 34), dtype=np.uint8)
+                  out[:, :2] = np.frombuffer(scale.astype('<f2').tobytes(), dtype=np.uint8).reshape(n, 2)
+                  out[:, 2:] = q8.view(np.uint8).reshape(n, 32)
+                  w.write(out.tobytes())
+                  done += n
+                  if done % (16 << 20) == 0 or done == blocks:
+                      print(f'  {done}/{blocks} blocks ({done * 34 / 1e9:.1f} GB)', flush=True)
+          assert open(tmp, 'rb').seek(0, 2) == len(head) + blocks * 34
+          import os
+          os.replace(tmp, dst)
+          print('wrote', dst)
+
+      if __name__ == '__main__':
+          main()
+
+- name: "23/33 SHARED strata-data.yml {{ l_playbookname }} - Convert PLE table Q4_1 -> Q8_0 (shard 2)"
+  ansible.builtin.command:
+    cmd: >-
+      {{ strata_venv }}/bin/python {{ conv_dir }}/ple_q4_1_to_q8_0.py
+      {{ models_dir }}/{{ model_file_2 }}
+      {{ conv_dir }}/atomicchat-ple-q8_0.gguf
+    creates: "{{ conv_dir }}/atomicchat-ple-q8_0.gguf"
+
+# Neutral expert profile: the shipped profile ranks Flash-Next's 48x512
+# shape; the engine refuses a profile of another shape, so the 40x256
+# trunk gets a neutral one (every pair once, interleaved; mirrors
+# strata_control.setup_config.neutral_profile_if_other_shape).
+- name: "24/33 SHARED strata-data.yml {{ l_playbookname }} - Write neutral expert profile (40x256)"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    {{ strata_venv }}/bin/python - <<'PYEOF'
+    import struct, sys
+    sys.path.insert(0, "{{ strata_dir }}/terminal/tools")
+    from gguf_reader import GGUFFile
+    meta = GGUFFile("{{ conv_dir }}/atomicchat-trunk40.gguf").metadata
+    n_layer = next(int(v) for k, v in meta.items() if k.endswith(".block_count"))
+    n_expert = next(int(v) for k, v in meta.items() if k.endswith(".expert_count"))
+    out = "{{ pack_dir }}/expert-profile-{}x{}.bin".format(n_layer, n_expert)
+    ranked = [(layer, e) for e in range(n_expert) for layer in range(n_layer)]
+    table = [[-1] * n_expert for _ in range(n_layer)]
+    for slot, (layer, e) in enumerate(ranked):
+        table[layer][e] = slot
+    with open(out, "wb") as f:
+        f.write(b"STRP" + struct.pack("<5I", 1, n_layer, n_expert, len(ranked), len(ranked)))
+        for layer, e in ranked:
+            f.write(struct.pack("<HH", layer, e))
+        for layer in range(n_layer):
+            f.write(struct.pack("<%di" % n_expert, *table[layer]))
+    print("wrote", out)
+    PYEOF
+  args:
+    executable: "/bin/bash"
+    creates: "{{ pack_dir }}/expert-profile-40x256.bin"
+
+# MTP draft pack (mandatory for the speed win): fetch the pinned BF16 MTP
+# tensors from HF, pack them as Q4_0, then build the runtime pack.
+- name: "25/33 SHARED strata-data.yml {{ l_playbookname }} - Fetch MTP draft tensors from Hugging Face"
+  ansible.builtin.command:
+    cmd: >-
+      {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_fetch.py fetch
+      --out {{ mtp_dir }}
+      --family qwen4-35b-a3b
+    creates: "{{ mtp_dir }}/mtp-manifest.json"
+
+- name: "26/33 SHARED strata-data.yml {{ l_playbookname }} - Pack MTP draft (Q4_0 experts)"
+  ansible.builtin.command:
+    cmd: >-
+      {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_pack.py
+      --src {{ mtp_dir }}
+      --experts q4_0
+      --out {{ mtp_dir }}/mtp-q4_0.gguf
+    creates: "{{ mtp_dir }}/mtp-q4_0.gguf"
+
+- name: "27/33 SHARED strata-data.yml {{ l_playbookname }} - Build MTP runtime pack"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    mkdir -p {{ mtp_dir }}/rt-q4
+    {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/mtp_rt.py \
+      --gguf {{ mtp_dir }}/mtp-q4_0.gguf \
+      --out {{ mtp_dir }}/rt-q4
+  args:
+    executable: "/bin/bash"
+    creates: "{{ mtp_dir }}/rt-q4/experts.bin"
+
+# API key shared with llama-server: one file, both servers read it. The
+# native unit passes --api-key ${LLAMA_API_KEY} in ExecStart (systemd
+# expands it from the EnvironmentFile there, but NOT inside an Environment=
+# assignment); the container reads it into a private serve.env.
+- name: "28/33 SHARED strata-data.yml {{ l_playbookname }} - Create API key directory"
+  ansible.builtin.file:
+    path: "/etc/llama-server"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: 0750
+
+- name: "29/33 SHARED strata-data.yml {{ l_playbookname }} - Generate shared API key (idempotent)"
+  ansible.builtin.shell: |
+    [ -s /etc/llama-server/api-key ] || \
+    printf 'LLAMA_API_KEY=%s\n' "$(pwgen -s 64)" > /etc/llama-server/api-key
+  changed_when: false
+
+- name: "30/33 SHARED strata-data.yml {{ l_playbookname }} - Secure API key file"
+  ansible.builtin.file:
+    path: "/etc/llama-server/api-key"
+    owner: "root"
+    group: "root"
+    mode: 0640
+
+# --- image generation (Qwen-Image-2.1-Turbo, POST /v1/images/generations) ---
+# The three model files at their pinned Hugging Face revisions (the
+# checksums are the ones tools/image/qimage.py pins; get_url verifies and
+# skips when the file already matches). The sd-cli binary itself is built by
+# the calling playbook (native: on the host, container: in a throwaway
+# container from the same image).
+- name: "31/33 SHARED strata-data.yml {{ l_playbookname }} - Download image denoiser ({{ strata_image_quant }})"
+  ansible.builtin.get_url:
+    url: "{{ strata_image_dit_url }}"
+    dest: "{{ strata_image_models_dir }}/qwen-image-2.1-turbo-{{ strata_image_quant }}.gguf"
+    mode: 0644
+    timeout: 7200
+    checksum: "sha256:{{ strata_image_dit_sha256 }}"
+  when: "strata_images | bool"
+
+- name: "32/33 SHARED strata-data.yml {{ l_playbookname }} - Download image VAE"
+  ansible.builtin.get_url:
+    url: "{{ strata_image_vae_url }}"
+    dest: "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors"
+    mode: 0644
+    timeout: 7200
+    checksum: "sha256:{{ strata_image_vae_sha256 }}"
+  when: "strata_images | bool"
+
+- name: "33/33 SHARED strata-data.yml {{ l_playbookname }} - Download image text encoder"
+  ansible.builtin.get_url:
+    url: "{{ strata_image_llm_url }}"
+    dest: "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+    mode: 0644
+    timeout: 7200
+    checksum: "sha256:{{ strata_image_llm_sha256 }}"
+  when: "strata_images | bool"

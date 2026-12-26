@@ -1,0 +1,480 @@
+# docs:
+#   name: Strata Docker (Chat)
+#   description: >
+#     Containerized Strata inference server on port 8080 (1:1 replacement for
+#     strata-server.service, same API key from /etc/llama-server/api-key, no
+#     client config change). Uses the pinned image 0.2.44-rocm-gfx110x whose
+#     q4_lite shape engine (component:strata-q4-lite, 0.1.94) loads the
+#     AtomicChat Qwen4-35B-A3B-Uncensored AD-IQ4_XS pack and its qwen4
+#     tokenizer (the Flash-Next default engine refuses both). Self-contained
+#     on a fresh host: the shared data preparation (repo, venv, GGUF
+#     downloads, conversions, MTP, API key, image models) runs first, the
+#     prepared artifacts are hardlinked into /opt/strata-docker (zero extra
+#     disk), and sd-cli is compiled in a throwaway container from the same
+#     pinned image - the image's bundled component engine dir provides the
+#     ROCm runtime libs, so no host ROCm is needed. A run config is written
+#     directly and started with `strata serve` (the `strata launch` setup
+#     flow rejects AD-IQ4_XS).
+#     Image generation (POST /v1/images/generations, Qwen-Image-2.1-Turbo)
+#     reuses the container-built sd-cli, mounted read-only. Managed by
+#     strata-docker.service which Conflicts= strata-server and llama-server,
+#     so either the compose service or an old systemd service can be started
+#     during transition; strata_docker_active selects the one enabled at boot.
+#     A/B 2026-12-26 (0.1.94 q4_lite vs native 0.1.90, ship config, vision
+#     on): chat 148.9 vs 151.7, 4K 4814 vs 4714, 16K 6414 vs 5957 tok/s,
+#     concurrent writer 84.5/90.8 vs 75.1/93.0, reader 6349/4560 vs
+#     6495/4824, TTFT 0.17-0.23 vs 0.19-0.22 s, needle 32k FOUND 4 s vs 5 s.
+#     Image generation 8 steps: 512 6.4-8.6 s vs 8.5 s, 1024 19.4-22.0 s vs
+#     18.8 s, 1344x768 20.4 s vs 18.4 s; same sd-cli binary, same models
+#     and seed, deterministic per stack - byte-identical PNGs against the
+#     native ones while the host ROCm libs were mounted, mean diff <1/255
+#     with the image-bundled ROCm libs (different GEMM rounding only).
+#     Critical: HSA_ENABLE_SDMA=0 and exclusive GPU ownership (without them
+#     the container drops to ~45% of native speed).
+#     Web UI after the switch: 0.2.44 moved image generation out of its own
+#     "Images" tab into the composer ("Create image" button with size/seed);
+#     the server sends Cache-Control only for app.js, not for index.html, so
+#     a browser that still holds the native index.html shows neither the old
+#     tab (the new app.js does not unhide it) nor the new button - hard-reload
+#     the page once after switching.
+#   category: linux-mint
+#   target:
+#     type: linux-mint
+#     description: Containerized Strata chat server with ROCm (gfx1100), switchable against strata-server and llama-server
+#   healthcheck:
+#     command: systemctl is-active strata-docker
+---
+- name: "{{ l_playbookname }} - Setup Strata Docker inference server"
+  hosts: "all"
+  gather_facts: false
+  become: true
+
+  vars:
+    l_playbookname: "strata-docker.yml"
+    strata_docker_image: "ghcr.io/niko1221/strata:0.2.44-rocm-gfx110x"
+    strata_docker_root: "/opt/strata-docker"
+    strata_docker_data: "{{ strata_docker_root }}/data"
+    strata_docker_models: "{{ strata_docker_root }}/models"
+    strata_docker_compose_dir: "/symbios/services/strata"
+    # --- shared-tasks/strata-data.yml vars (same values as the native playbook) ---
+    strata_dir: "/opt/strata"
+    strata_repo: "https://github.com/Niko1221/Strata.git"
+    strata_rev: "dcdffb052c29d7268b7ada8e3e761ba32f438170"
+    strata_venv: "{{ strata_dir }}/terminal/.venv"
+    models_dir: "/opt/llama-models"
+    model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
+    model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
+    model_file_2: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
+    model_url_2: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
+    mmproj_file: "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
+    mmproj_url: "https://huggingface.co/Abiray/Qwen4-35B-A3B-Uncensored-abliterated-i1-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
+    conv_dir: "{{ strata_dir }}/conv"
+    pack_dir: "{{ strata_dir }}/packs/atomicchat"
+    mtp_dir: "{{ strata_dir }}/mtp"
+    strata_images: true
+    strata_image_quant: "Q4_K_M"
+    strata_image_models_dir: "/opt/Strata-data/models/qwen-image-2.1-turbo"
+    strata_image_dit_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF/resolve/5d1f9f759ea877ae556cda88dbec958b62ad3809/qwen-image-2.1-turbo-Q4_K_M.gguf"
+    strata_image_dit_sha256: "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20"
+    strata_image_vae_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-FP8/resolve/bb21a8ba7f0371c19ad1f72c82a5e8fc10f39939/vae/qwen_image_2.1_vae_bf16.safetensors"
+    strata_image_vae_sha256: "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"
+    strata_image_llm_url: "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+    strata_image_llm_sha256: "e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e"
+    # --- docker-only vars ---
+    strata_api_key_file: "/etc/llama-server/api-key"
+    strata_engine_image_dir: "{{ strata_dir }}/terminal/engine-image"
+    server_port: 8080
+    # Docker is the active 1:1 stack; false hands the GPUs back to the native
+    # strata-server.service (when one is installed).
+    strata_docker_active: true
+
+  handlers:
+    - name: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+      ansible.builtin.systemd:
+        name: "strata-docker"
+        state: "restarted"
+      when: "l_strata_docker_active | default(true)"
+
+  tasks:
+    # Data preparation shared with strata-radeon-rocm.yml: repo, venv, GGUF
+    # downloads, conversions, MTP, API key and the image models (33 tasks,
+    # all creates:-guarded or checksum-pinned, no-op on an existing host).
+    - name: "01/24 {{ l_playbookname }} - Include shared Strata data preparation"
+      ansible.builtin.include_tasks: "../shared-tasks/strata-data.yml"
+
+    # Guard after the data prep: the hardlinks and the sd-cli build below
+    # need the prepared artifacts and the image models.
+    - name: "02/24 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: "l_required"
+      failed_when: "not l_required.stat.exists"
+      loop:
+        - "{{ pack_dir }}/index.txt"
+        - "{{ pack_dir }}/expert-profile-40x256.bin"
+        - "{{ conv_dir }}/atomicchat-trunk40.gguf"
+        - "{{ conv_dir }}/atomicchat-ple-q8_0.gguf"
+        - "{{ mtp_dir }}/rt-q4/dense.bin"
+        - "{{ strata_engine_image_dir }}"
+        - "{{ strata_image_models_dir }}/qwen-image-2.1-turbo-{{ strata_image_quant }}.gguf"
+        - "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors"
+        - "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+        - "{{ strata_api_key_file }}"
+
+    - name: "03/24 {{ l_playbookname }} - Create data, model and compose directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        mode: "0750"
+      loop:
+        - "{{ strata_docker_data }}/Strata-data/packs"
+        - "{{ strata_docker_data }}/Strata-data/conv"
+        - "{{ strata_docker_data }}/Strata-data/mtp"
+        - "{{ strata_docker_data }}/Strata-data/models"
+        - "{{ strata_docker_data }}/install"
+        - "{{ strata_docker_models }}"
+        - "{{ strata_docker_compose_dir }}"
+
+    - name: "04/24 {{ l_playbookname }} - Read shared API key"
+      ansible.builtin.slurp:
+        src: "{{ strata_api_key_file }}"
+      register: "l_api_key_raw"
+      no_log: true
+
+    - name: "05/24 {{ l_playbookname }} - Write private env file for the API key"
+      ansible.builtin.copy:
+        dest: "{{ strata_docker_compose_dir }}/serve.env"
+        content: "STRATA_API_KEY={{ (l_api_key_raw.content | b64decode | trim) | regex_replace('^LLAMA_API_KEY=', '') }}\n"
+        mode: "0600"
+      no_log: true
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+
+    # Hardlinks keep the source GGUFs and prepared artifacts on the same inode:
+    # no second 35 GB copy, and the container reads exactly the native model.
+    - name: "06/24 {{ l_playbookname }} - Hardlink prepared Qwen4 pack"
+      ansible.builtin.command: "cp -al {{ pack_dir }} {{ strata_docker_data }}/Strata-data/packs/atomicchat"
+      args:
+        creates: "{{ strata_docker_data }}/Strata-data/packs/atomicchat/index.txt"
+
+    - name: "07/24 {{ l_playbookname }} - Hardlink MTP draft runtime"
+      ansible.builtin.command: "cp -al {{ mtp_dir }}/rt-q4 {{ strata_docker_data }}/Strata-data/mtp/rt-q4"
+      args:
+        creates: "{{ strata_docker_data }}/Strata-data/mtp/rt-q4/dense.bin"
+
+    - name: "08/24 {{ l_playbookname }} - Hardlink converted trunk and PLE GGUFs"
+      ansible.builtin.command: "cp -al {{ conv_dir }}/{{ item }} {{ strata_docker_data }}/Strata-data/conv/{{ item }}"
+      args:
+        creates: "{{ strata_docker_data }}/Strata-data/conv/{{ item }}"
+      loop:
+        - "atomicchat-trunk40.gguf"
+        - "atomicchat-ple-q8_0.gguf"
+
+    - name: "09/24 {{ l_playbookname }} - Hardlink source AD-IQ4_XS GGUFs and vision projector"
+      ansible.builtin.command: "cp -al {{ models_dir }}/{{ item }} {{ strata_docker_models }}/{{ item }}"
+      args:
+        creates: "{{ strata_docker_models }}/{{ item }}"
+      loop:
+        - "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
+        - "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
+        - "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
+
+    - name: "10/24 {{ l_playbookname }} - Hardlink image-generation models"
+      ansible.builtin.command: "cp -al {{ strata_image_models_dir }} {{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo"
+      args:
+        creates: "{{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo/qwen-image-2.1-turbo-Q4_K_M.gguf"
+
+    # sd-cli (stable-diffusion.cpp) for the image endpoint: the container
+    # image ships neither sd-cli nor a host ROCm install - so the build runs
+    # in a throwaway container from the same pinned image: the repo is mounted
+    # read-write, cmake/build-essential/libomp5 come from apt (the image's
+    # bundled python3 runs tools/image/install.py), and the stamped binary
+    # lands in the mounted engine-image/ directory. A matching BUILD.json
+    # stamp makes install.py print "already built" and exit without compiling.
+    # The image ENTRYPOINT is tini + entrypoint.sh (the serve dispatcher), so
+    # the build overrides it with plain bash. --network host: the host's
+    # systemd-resolved stub (127.0.0.53) is not reachable from the bridge
+    # network, so apt in a bridged container cannot resolve the Ubuntu mirrors.
+    - name: "11/24 {{ l_playbookname }} - Read sd-cli build stamp"
+      ansible.builtin.slurp:
+        src: "{{ strata_engine_image_dir }}/BUILD.json"
+      register: "l_sdcli_stamp"
+      failed_when: false
+
+    - name: "12/24 {{ l_playbookname }} - Build sd-cli in a throwaway container (HIP, gfx1100)"
+      ansible.builtin.command:
+        argv:
+          - "docker"
+          - "run"
+          - "--rm"
+          - "--network"
+          - "host"
+          - "-v"
+          - "{{ strata_dir }}:/repo"
+          - "-w"
+          - "/repo/terminal"
+          - "-e"
+          - "ROCM_PATH=/opt/rocm"
+          - "--entrypoint"
+          - "bash"
+          - "{{ strata_docker_image }}"
+          - "-ec"
+          - |
+            command -v cmake >/dev/null 2>&1 || {
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends cmake build-essential
+            }
+            # sd-cli needs libomp.so; the image ships no ROCm of its own
+            # (the previous compose masked this with a read-only host
+            # /opt/rocm mount). apt's libomp5 carries the OpenMP runtime;
+            # copy it next to sd-cli under the plain name the binary links.
+            if [ ! -e engine-image/lib/libomp.so ]; then
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends libomp5
+              mkdir -p engine-image/lib
+              cp -a /usr/lib/llvm-18/lib/libomp.so.5 engine-image/lib/libomp.so
+            fi
+            /opt/strata/terminal/python/bin/python3 tools/image/install.py --backend hip --arch gfx1100 --build-only
+      register: "l_sdcli_build"
+      changed_when: "'already built' not in l_sdcli_build.stdout"
+      timeout: 3600
+
+    - name: "13/24 {{ l_playbookname }} - Write Strata run config for the q4_lite shape engine"
+      ansible.builtin.copy:
+        dest: "{{ strata_docker_data }}/install/strata-iq3_s.json"
+        mode: "0644"
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
+        content: |
+          {
+            "exe": "component:strata-q4-lite",
+            "args": [
+              "--pack", "/data/Strata-data/packs/atomicchat",
+              "--native", "/data/Strata-data/conv/atomicchat-trunk40.gguf",
+              "--ple-gguf", "/data/Strata-data/conv/atomicchat-ple-q8_0.gguf",
+              "--expert-profile", "/data/Strata-data/packs/atomicchat/expert-profile-40x256.bin",
+              "--expert-cache", "9000",
+              "--prefill", "2048",
+              "--max-context", "163840",
+              "--kv", "int8",
+              "--spec", "4",
+              "--spec-min-p", "0.5",
+              "--mtp", "/data/Strata-data/mtp/rt-q4",
+              "--pipeline-windows", "2",
+              "--vision",
+              "--layer-split", "auto",
+              "--batch", "2"
+            ],
+            "cwd": "/opt/strata",
+            "tokenizer": "/data/Strata-data/packs/atomicchat/tokenizer",
+            "model_name": "atomicchat-qwen4-35b-a3b-ad-iq4-xs",
+            "log": "/data/strata-server.log",
+            "host": "::",
+            "port": 8080,
+            "backend": "hip",
+            "gpu": [0, 1],
+            "parallel": 2,
+            "vision": {
+              "exe": "/opt/strata/components/shapes/q4_lite/engine/0.1.94-linux-x86_64-hip-rx7900/strata-vision",
+              "mmproj": "/models/mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf",
+              "model": "/data/Strata-data/conv/atomicchat-trunk40.gguf",
+              "gpu": false,
+              "max_tokens": 300,
+              "threads": 8
+            },
+            "images": {
+              "model_name": "qwen-image-2.1-turbo",
+              "exe": "/opt/strata/terminal/engine-image/sd-cli",
+              "backend": "hip",
+              "quant": "Q4_K_M",
+              "diffusion_model": "/data/Strata-data/models/qwen-image-2.1-turbo/qwen-image-2.1-turbo-Q4_K_M.gguf",
+              "vae": "/data/Strata-data/models/qwen-image-2.1-turbo/qwen_image_2.1_vae_bf16.safetensors",
+              "llm": "/data/Strata-data/models/qwen-image-2.1-turbo/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+              "args": ["--diffusion-fa"],
+              "gpu_policy": "auto",
+              "gpu": 0,
+              "uma": false,
+              "lib_dirs": [
+                "/opt/strata/components/engine/0.1.94-linux-x86_64-hip-rx7900",
+                "/opt/strata/terminal/engine-image/lib"
+              ]
+            },
+            "env": {
+              "HSA_ENABLE_SDMA": "0",
+              "STRATA_HIPBLASLT_TABLE": "on",
+              "STRATA_SCORES_THREAD": "1",
+              "STRATA_XTX_Q4": "1",
+              "STRATA_PW_WITH_BATCH": "1",
+              "STRATA_SPEC_COST": "0",
+              "STRATA_PIPED_CONCURRENT": "1"
+            }
+          }
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+
+    - name: "14/24 {{ l_playbookname }} - Write docker-compose.yml"
+      ansible.builtin.copy:
+        dest: "{{ strata_docker_compose_dir }}/docker-compose.yml"
+        mode: "0640"
+        # docker compose config (the actual consumer) validates the compose
+        # schema, not just YAML syntax; yq from basics.yml is not deployed on
+        # external hosts and docker is a hard dependency of this playbook.
+        validate: "/usr/bin/docker compose -f %s config -q"
+        content: |
+          services:
+            strata:
+              container_name: strata-docker
+              image: ghcr.io/niko1221/strata:0.2.44-rocm-gfx110x
+              pull_policy: if_not_present
+              command:
+                - strata
+                - serve
+                - --engine
+                - strata
+                - --config
+                - /data/install/strata-iq3_s.json
+                - --host
+                - "::"
+                - --port
+                - "8080"
+                - --shutdown-timeout
+                - "120"
+              env_file:
+                - /symbios/services/strata/serve.env
+              environment:
+                HSA_ENABLE_SDMA: "0"
+              devices:
+                - /dev/kfd:/dev/kfd
+                - /dev/dri:/dev/dri
+              group_add:
+                - video
+                - "992"
+              ports:
+                - "0.0.0.0:8080:8080"
+                - "[::]:8080:8080"
+              ulimits:
+                memlock:
+                  soft: -1
+                  hard: -1
+              shm_size: 2g
+              stop_grace_period: 120s
+              restart: "no"
+              volumes:
+                - /opt/strata-docker/data:/data
+                - /opt/strata-docker/models:/models:ro
+                # sd-cli (built in a throwaway container from this same image)
+                # and the Qwen-Image models it loads; the image ships neither.
+                # Runtime libs: the image's bundled component engine dir
+                # (hipblas/rocblas/hip) plus engine-image/lib (libomp.so).
+                - /opt/strata/terminal/engine-image:/opt/strata/terminal/engine-image:ro
+              healthcheck:
+                test:
+                  - CMD
+                  - /opt/strata/terminal/python/bin/python3
+                  - -c
+                  - "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/v1/models', headers={'Authorization': 'Bearer ' + os.environ['STRATA_API_KEY']}), timeout=5)"
+                interval: 30s
+                timeout: 10s
+                retries: 3
+                start_period: 120s
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+
+    - name: "15/24 {{ l_playbookname }} - Write systemd unit wrapping docker compose"
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/strata-docker.service"
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Strata Docker Inference Server (AtomicChat Qwen4-35B-A3B)
+          After=network.target docker.service
+          Requires=docker.service
+          Conflicts=strata-server.service llama-server.service
+
+          [Service]
+          Type=simple
+          WorkingDirectory=/symbios/services/strata
+          ExecStart=/usr/bin/docker compose -f /symbios/services/strata/docker-compose.yml up --remove-orphans
+          ExecStop=/usr/bin/docker compose -f /symbios/services/strata/docker-compose.yml down --remove-orphans
+          Restart=on-failure
+          RestartSec=15
+          StandardOutput=journal
+          StandardError=journal
+          SyslogIdentifier=strata-docker
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+
+    # Mutual exclusion with the native servers: both load the model onto the
+    # same two GPUs. blockinfile create: true also works when the native
+    # strata-server.service is not installed (fresh host, Docker-only chain);
+    # insertafter then falls back to appending, and the Conflicts= line lands
+    # in the unit's own [Unit] section (the native playbook adds it there too).
+    - name: "16/24 {{ l_playbookname }} - Make native strata-server conflict with the compose unit"
+      ansible.builtin.blockinfile:
+        path: "/etc/systemd/system/strata-server.service"
+        block: "Conflicts=strata-docker.service"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK strata-docker-conflict"
+        insertafter: "^Conflicts=llama-server.service$"
+        create: true
+        mode: "0644"
+      notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+
+    - name: "17/24 {{ l_playbookname }} - Reload systemd"
+      ansible.builtin.systemd:
+        daemon_reload: true
+      changed_when: false
+
+    - name: "18/24 {{ l_playbookname }} - Pull pinned Strata image"
+      ansible.builtin.command: "docker image pull {{ strata_docker_image }}"
+      register: "l_pull"
+      changed_when: "'Image is up to date' not in l_pull.stdout and 'Status: Downloaded newer image' in l_pull.stdout"
+      failed_when: "l_pull.rc != 0"
+
+    # The ufw CLI applies the rule immediately (no reload handler needed,
+    # same as every other ufw-allow.yml caller).
+    - name: "19/24 {{ l_playbookname }} - Allow Strata port through UFW"
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
+      vars:
+        ufw_port: "{{ server_port }}"
+
+    # Activation switch: strata_docker_active=true hands the GPUs to the
+    # container, false hands them back to the native strata-server.service
+    # (when one is installed). The Conflicts= directives do the stopping;
+    # these tasks only set the enabled state. Normalize once: -e
+    # strata_docker_active=false arrives as the STRING "false", and both
+    # "false" | bool and a bare `when:` treat a non-empty string as truthy.
+    - name: "20/24 {{ l_playbookname }} - Resolve active server"
+      ansible.builtin.set_fact:
+        l_strata_docker_active: "{{ (strata_docker_active | string | trim | lower) in ['true', '1', 'yes', 'y', 'on'] }}"
+
+    - name: "21/24 {{ l_playbookname }} - Enable and start strata-docker (Docker active)"
+      ansible.builtin.systemd:
+        name: "strata-docker"
+        enabled: true
+        state: "started"
+      when: "l_strata_docker_active"
+
+    # Disable only; the stop happens via Conflicts=strata-server.service when
+    # strata-docker starts above. A missing unit (fresh host, Docker-only
+    # chain) is tolerated - the native playbook never ran.
+    - name: "22/24 {{ l_playbookname }} - Disable native strata-server (Docker active)"
+      ansible.builtin.systemd:
+        name: "strata-server"
+        enabled: false
+      register: "l_disable_native"
+      failed_when: >-
+        (l_disable_native.msg | default('')) != '' and
+        'Could not find the unit' not in (l_disable_native.msg | default(''))
+      when: "l_strata_docker_active"
+
+    - name: "23/24 {{ l_playbookname }} - Enable and start native strata-server (Docker inactive)"
+      ansible.builtin.systemd:
+        name: "strata-server"
+        enabled: true
+        state: "started"
+        daemon_reload: true
+      when: "not l_strata_docker_active"
+
+    - name: "24/24 {{ l_playbookname }} - Disable strata-docker (Docker inactive)"
+      ansible.builtin.systemd:
+        name: "strata-docker"
+        enabled: false
+      when: "not l_strata_docker_active"

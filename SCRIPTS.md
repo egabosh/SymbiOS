@@ -648,6 +648,7 @@ texts opportunistically).
 | `symbios-exec.sh` | SSH exec gateway: audit-logs and runs WebUI host commands | `<command>` |
 | `symbios-cron-run.sh` | Cron wrapper: captures output and stays silent on success, prints it on failure (no mail for successful jobs) | `<command> [args...]` |
 | `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` (`--tags <tags>` narrows to tagged tasks) |
+| `symbios-run-remote-playbook.sh` | Run one playbook from `external-services/` on an external system (target resolved from `external-systems.yml`, throwaway inventory, saved vars merged, shell-unsafe values rejected) | `<target_id> <playbook> [--vars-stdin]` |
 | `symbios-external-params-validate.sh` | Reject shell-unsafe parameter values (JSON on stdin) before saving or running external playbooks | `--json-stdin` |
 | `symbios-reapply.sh` | Re-run installed playbooks in background (from state file); skips `services/sftp-share.yml` while a backup writes into this host and defers it to the next update | `[--only [--force] <playbook> ...]` |
 | `symbios-run-detached.sh` | Detached host jobs pollable by the WebUI | `start\|poll\|... <job-id> <command>` |
