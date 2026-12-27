@@ -234,7 +234,11 @@
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
     - name: "13/100 {{ l_playbookname }} - Set Postfix inet_interfaces to loopback-only"
-      ansible.builtin.command: "postconf -e 'inet_interfaces = loopback-only'"
+      ansible.builtin.lineinfile:
+        path: "/etc/postfix/main.cf"
+        regexp: '^inet_interfaces\s*=.*'
+        line: 'inet_interfaces = loopback-only'
+        backrefs: false
       when: "nocontainer.stat.exists"
       notify: "HANDLER {{ l_playbookname }} - Restart postfix"
 
