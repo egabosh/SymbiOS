@@ -305,6 +305,13 @@
     # body.reasoning_budget_tokens is a hard per-request cap on thinking tokens
     # (server default 1024). Ladder: none < low < medium < high (= xhigh, same
     # as Default which sends no field and gets the template's xhigh default).
+    #
+    # limit.output doubles as max_tokens for the compaction summary request.
+    # 8192 was too small: reasoning (~1k) + summary on long sessions hit the
+    # cap, the server answered finish_reason=length and opencode turned that
+    # into compaction.failed ("Compaction summary reached the output token
+    # limit") with no retry. 16384 keeps prompt (~136k at the compaction
+    # threshold) + output under the 160k context; 32768 would not.
     - name: "15/20 {{ l_playbookname }} - /symbios/services/opencode/opencode-config/opencode.json"
       ansible.builtin.copy:
         content: |
@@ -336,7 +343,7 @@
                     },
                     "limit": {
                       "context": 160000,
-                      "output": 8192
+                      "output": 16384
                     },
                     "body": {
                       "temperature": 0.7,
