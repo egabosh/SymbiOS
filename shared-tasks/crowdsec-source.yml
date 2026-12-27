@@ -39,12 +39,14 @@
 
 - name: "02/05 SHARED crowdsec-source.yml {{ l_playbookname }} - Create missing CrowdSec log directories for {{ crowdsec_source_name }}"
   ansible.builtin.file:
-    path: "{{ item.source }}"
+    path: "{{ item.item.source }}"
     state: "directory"
     owner: "root"
     group: "root"
     mode: 0755
   loop: "{{ r_crowdsec_source_dirs.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.source }}"
   when: not (item.stat.exists | default(false))
 
 - name: "03/05 SHARED crowdsec-source.yml {{ l_playbookname }} - Register CrowdSec log sources for {{ crowdsec_source_name }}"
