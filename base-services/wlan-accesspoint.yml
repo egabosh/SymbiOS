@@ -68,11 +68,25 @@
       - "ap_passphrase"
 
   pre_tasks:
-    - name: "01/22 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
+    - name: "01/24 INCLUDE secret-resolve.yml {{ l_playbookname }} - Resolve secrets from the central store"
       ansible.builtin.include_tasks: "../shared-tasks/secret-resolve.yml"
 
+    # Wireless hardware detection: /sys/class/ieee80211/ holds one entry
+    # per wifi phy and needs no tooling (iw/nmcli may not be installed
+    # yet). Hosts without any (KVM guests, plain servers) would render an
+    # empty hostapd.conf and fail the start - they skip the whole play.
+    - name: "02/24 {{ l_playbookname }} - Detect wireless hardware"
+      ansible.builtin.shell: ls /sys/class/ieee80211/ 2>/dev/null | head -1
+      register: "_ap_wifi_phy"
+      changed_when: false
+
+    # Meta tasks do not template their name - hardcoded on purpose.
+    - name: "03/24 wlan-accesspoint.yml - End play on hosts without wireless hardware"
+      ansible.builtin.meta: end_play
+      when: "_ap_wifi_phy.stdout | trim | length == 0"
+
   tasks:
-    - name: "02/22 {{ l_playbookname }} - Install hostapd and iw"
+    - name: "04/24 {{ l_playbookname }} - Install hostapd and iw"
       ansible.builtin.apt:
         name:
           - "hostapd"
@@ -80,12 +94,12 @@
         state: "present"
         update_cache: true
 
-    - name: "03/22 {{ l_playbookname }} - Unmask hostapd service (managed by SymbiOS)"
+    - name: "05/24 {{ l_playbookname }} - Unmask hostapd service (managed by SymbiOS)"
       ansible.builtin.systemd:
         name: "hostapd"
         masked: false
 
-    - name: "04/22 {{ l_playbookname }} - Create hostapd config directory"
+    - name: "06/24 {{ l_playbookname }} - Create hostapd config directory"
       ansible.builtin.file:
         path: "{{ l_ap_conf_dir }}"
         state: "directory"
@@ -93,21 +107,21 @@
         group: "root"
         mode: 0750
 
-    - name: "05/22 {{ l_playbookname }} - Determine configured WiFi channel and band"
+    - name: "07/24 {{ l_playbookname }} - Determine configured WiFi channel and band"
       ansible.builtin.set_fact:
         _ap_channel_effective: "{{ ap_channel | default('1', true) | string | trim }}"
         _ap_hw_mode: "{{ 'a' if ((ap_channel | default('1', true) | string | trim | int) > 14) else 'g' }}"
       changed_when: false
 
     # Optional hostapd stanzas (single-line: no {% %} flow inside content:).
-    - name: "06/22 {{ l_playbookname }} - Render hostapd country and security blocks"
+    - name: "08/24 {{ l_playbookname }} - Render hostapd country and security blocks"
       ansible.builtin.set_fact:
         ap_country_block: "{{ 'country_code=' + (ap_country | default('', true) | upper or keyboard | default('', true) | upper) + '\nieee80211d=1' if (ap_country | default('', true) | upper or keyboard | default('', true) | upper) else '' }}"
         ap_security_block: "{{ 'wpa=2\nwpa_passphrase=' + (ap_passphrase | default('')) + '\nwpa_key_mgmt=WPA-PSK\nwpa_pairwise=TKIP\nrsn_pairwise=CCMP' if ap_passphrase | default('') else '# No passphrase - open network' }}"
       changed_when: false
       no_log: true
 
-    - name: "07/22 {{ l_playbookname }} - Set hostapd configuration"
+    - name: "09/24 {{ l_playbookname }} - Set hostapd configuration"
       ansible.builtin.copy:
         content: |
           # SymbiOS WLAN Access Point - managed by Ansible
@@ -138,7 +152,7 @@
         mode: 0600
       notify: "HANDLER {{ l_playbookname }} - restart hostapd"
 
-    - name: "08/22 {{ l_playbookname }} - Ensure hostapd config points to our config"
+    - name: "10/24 {{ l_playbookname }} - Ensure hostapd config points to our config"
       ansible.builtin.lineinfile:
         path: "/etc/default/hostapd"
         regexp: '^DAEMON_CONF='
@@ -151,7 +165,7 @@
     # base_services_root instead. A symlink satisfies the condition once the
     # data partition is mounted (hostapd starts post-mount via rc.local) and
     # keeps the rendered passphrase on the encrypted volume.
-    - name: "09/22 {{ l_playbookname }} - Satisfy unit ConditionFileNotEmpty with a symlink"
+    - name: "11/24 {{ l_playbookname }} - Satisfy unit ConditionFileNotEmpty with a symlink"
       ansible.builtin.file:
         src: "{{ l_ap_conf_file }}"
         dest: "/etc/hostapd/hostapd.conf"
@@ -160,12 +174,12 @@
     # The data partition (/symbios, fstab noauto) is unlocked after boot via the
     # LUKS boot-unlock page. hostapd is therefore NOT auto-started by systemd
     # (enabled: false) - instead rc.local starts it once /symbios is mounted.
-    - name: "10/22 {{ l_playbookname }} - Remove hostapd systemd wait drop-in (superseded by rc.local)"
+    - name: "12/24 {{ l_playbookname }} - Remove hostapd systemd wait drop-in (superseded by rc.local)"
       ansible.builtin.file:
         path: "/etc/systemd/system/hostapd.service.d/symbios-wait-for-data.conf"
         state: "absent"
 
-    - name: "11/22 {{ l_playbookname }} - Insert hostapd start into rc.local boot sequence"
+    - name: "13/24 {{ l_playbookname }} - Insert hostapd start into rc.local boot sequence"
       ansible.builtin.blockinfile:
         path: "/etc/rc.local"
         create: true
@@ -193,12 +207,12 @@
     # attaching one enables WiFi power save on the AP VIF and the firmware
     # stops beaconing. The config is honored at NetworkManager start; the
     # reload applies it to a running daemon.
-    - name: "12/22 {{ l_playbookname }} - Check whether NetworkManager is installed"
+    - name: "14/24 {{ l_playbookname }} - Check whether NetworkManager is installed"
       ansible.builtin.stat:
         path: "/usr/bin/nmcli"
       register: "_ap_nmcli"
 
-    - name: "13/22 {{ l_playbookname }} - Create NetworkManager conf.d directory"
+    - name: "15/24 {{ l_playbookname }} - Create NetworkManager conf.d directory"
       ansible.builtin.file:
         path: "/etc/NetworkManager/conf.d"
         state: "directory"
@@ -209,7 +223,7 @@
         - "ap_enabled | default(true) | bool"
         - "_ap_nmcli.stat.exists"
 
-    - name: "14/22 {{ l_playbookname }} - Mark the AP interface as unmanaged in NetworkManager"
+    - name: "16/24 {{ l_playbookname }} - Mark the AP interface as unmanaged in NetworkManager"
       ansible.builtin.blockinfile:
         path: "/etc/NetworkManager/conf.d/symbios-wlan-ap.conf"
         create: true
@@ -225,27 +239,27 @@
         - "ap_enabled | default(true) | bool"
         - "_ap_nmcli.stat.exists"
 
-    - name: "15/22 {{ l_playbookname }} - Apply NetworkManager configuration"
+    - name: "17/24 {{ l_playbookname }} - Apply NetworkManager configuration"
       ansible.builtin.command: "nmcli general reload conf"
       changed_when: false
       when:
         - "ap_enabled | default(true) | bool"
         - "_ap_nmcli.stat.exists"
 
-    - name: "16/22 {{ l_playbookname }} - Drop NetworkManager unmanaged override (AP disabled)"
+    - name: "18/24 {{ l_playbookname }} - Drop NetworkManager unmanaged override (AP disabled)"
       ansible.builtin.file:
         path: "/etc/NetworkManager/conf.d/symbios-wlan-ap.conf"
         state: "absent"
       when: "not (ap_enabled | default(true) | bool)"
 
-    - name: "17/22 {{ l_playbookname }} - Re-read NetworkManager configuration after removing the override"
+    - name: "19/24 {{ l_playbookname }} - Re-read NetworkManager configuration after removing the override"
       ansible.builtin.command: "nmcli general reload conf"
       changed_when: false
       when:
         - "not (ap_enabled | default(true) | bool)"
         - "_ap_nmcli.stat.exists"
 
-    - name: "18/22 {{ l_playbookname }} - Start hostapd (not enabled for boot - rc.local starts it after mount)"
+    - name: "20/24 {{ l_playbookname }} - Start hostapd (not enabled for boot - rc.local starts it after mount)"
       ansible.builtin.systemd:
         name: "hostapd"
         state: "started"
@@ -253,7 +267,7 @@
         daemon_reload: true
       when: "ap_enabled | default(true) | bool"
 
-    - name: "19/22 {{ l_playbookname }} - Disable WiFi power save on the AP interface"
+    - name: "21/24 {{ l_playbookname }} - Disable WiFi power save on the AP interface"
       ansible.builtin.command: iw dev {{ ap_interface | default('', true) | trim }} set power_save off
       register: "ap_powersave_result"
       changed_when: false
@@ -267,7 +281,7 @@
         - "ap_enabled | default(true) | bool"
         - "ap_interface | default('', true) | string | trim | length > 0"
 
-    - name: "20/22 {{ l_playbookname }} - Stop and disable hostapd"
+    - name: "22/24 {{ l_playbookname }} - Stop and disable hostapd"
       ansible.builtin.systemd:
         name: "hostapd"
         state: "stopped"
@@ -277,7 +291,7 @@
 
     # The repo copy is the single source of truth: an inline copy here used to
     # drift from it and reintroduced an error on hosts without an access point.
-    - name: "21/22 {{ l_playbookname }} - Deploy hostapd healthcheck"
+    - name: "23/24 {{ l_playbookname }} - Deploy hostapd healthcheck"
       ansible.builtin.copy:
         src: "{{ git_root }}/scripts/runchecks.d/symbios-healthcheck-wlan-ap.check"
         dest: "{{ data_root }}/runchecks.d/symbios-healthcheck-wlan-ap.check"
@@ -286,7 +300,7 @@
         mode: 0400
         validate: "/bin/bash -n %s"
 
-    - name: "22/22 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "24/24 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "wlan-accesspoint"
