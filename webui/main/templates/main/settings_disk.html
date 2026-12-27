@@ -619,11 +619,16 @@ function renderPhysicalDisk(dev) {
     if (health.snoozed) html += ' <span class="small ' + hcls + '">acknowledged</span>';
     html += '<br>';
   }
-  if (status === 'system') html += '<span class="badge bg-danger">System disk</span>';
-  else if (status === 'data') html += '<span class="badge bg-success">Data disk</span>';
-  else if (status === 'raid') html += '<span class="badge bg-warning text-dark">RAID: ' + raidRole(dev) + '</span>';
-  else if (status === 'luks') html += '<span class="badge bg-warning text-dark">holds LUKS data</span>';
-  else html += '<span class="badge bg-secondary">Available</span>';
+  /* Both badges when one disk hosts root and data (fresh installs that
+     adopted a partition of the system disk). */
+  var roles = diskMountRoles(dev);
+  if (roles.system) html += '<span class="badge bg-danger">System disk</span>';
+  if (roles.data) html += '<span class="badge bg-success">Data disk</span>';
+  if (!roles.system && !roles.data) {
+    if (status === 'raid') html += '<span class="badge bg-warning text-dark">RAID: ' + raidRole(dev) + '</span>';
+    else if (status === 'luks') html += '<span class="badge bg-warning text-dark">holds LUKS data</span>';
+    else html += '<span class="badge bg-secondary">Available</span>';
+  }
   html += '</td>';
   html += '</tr>';
   return html;
@@ -755,15 +760,35 @@ function hasLuksInTree(dev) {
   return walk(dev);
 }
 
-/* Determine disk status from mount points (this disk or any child) */
-function getStatus(dev) {
-  if (dev.mountpoint === '/') return 'system';
-  if (dev.mountpoint === '/symbios') return 'data';
+/* True when this device or any descendant has a mount point */
+function hasMountedChildren(dev) {
   for (var i = 0; i < (dev.children || []).length; i++) {
     var child = dev.children[i];
-    if (child.mountpoint === '/') return 'system';
-    if (child.mountpoint === '/symbios') return 'data';
+    if (child.mountpoint) return true;
+    if (hasMountedChildren(child)) return true;
   }
+  return false;
+}
+
+/* Mount roles of a disk: walk the WHOLE tree, not just direct children -
+   the /symbios mount can sit on a LUKS mapper two levels down (disk ->
+   crypto partition -> mapper). A disk can hold both roles at once. */
+function diskMountRoles(dev) {
+  var roles = { system: false, data: false };
+  function walk(d) {
+    if (d.mountpoint === '/') roles.system = true;
+    if (d.mountpoint === '/symbios') roles.data = true;
+    (d.children || []).forEach(walk);
+  }
+  walk(dev);
+  return roles;
+}
+
+/* Determine disk status from mount points (this disk or any descendant) */
+function getStatus(dev) {
+  var roles = diskMountRoles(dev);
+  if (roles.system) return 'system';
+  if (roles.data) return 'data';
   if (hasRaidInTree(dev)) return 'raid';
   if (hasLuksInTree(dev)) return 'luks';
   return 'available';
@@ -831,6 +856,18 @@ function addAdoptOptions(dev, select) {
   walk(dev);
 }
 
+/* Recursive lookup of a device node by path in the disk tree */
+function findDeviceByPath(devs, path) {
+  for (var i = 0; i < devs.length; i++) {
+    if (devs[i].path === path) return devs[i];
+    if (devs[i].children) {
+      var found = findDeviceByPath(devs[i].children, path);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 /* Unmounted mdadm arrays usable as setup/adopt candidates.
    Mounted arrays or LUKS/LVM/swap holders are never offered (the
    script refuses them server-side as a backstop). */
@@ -895,6 +932,13 @@ function devIdentLabel(dev) {
   var ident = dev.serial || dev.byid || '';
   if (ident) t += ' [' + ident + ']';
   return t;
+}
+
+/* Block a data-exec submit so hard the exec-modal interceptor (which
+   listens on document and ignores preventDefault) never fires. */
+function blockSubmit(e) {
+  e.preventDefault();
+  e.stopImmediatePropagation();
 }
 
 document.getElementById('adopt-form').addEventListener('submit', function(e) {
