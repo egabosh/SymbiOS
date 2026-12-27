@@ -1223,7 +1223,11 @@ def settings_disk_adopt(request):
         return JsonResponse({'ok': True, 'job': job_id,
                              'title': f'Adopting existing disk as {target}...',
                              'message': f'Switching {target} to {device} without formatting.',
-                             'command': cmd})
+                             'command': cmd,
+                             # --copy migrates the data and reboots to
+                             # finalize (same as setup); a plain adopt
+                             # only switches the mount.
+                             'reboot_expected': copy == 'yes' and not is_media})
 
     ok, stdout, stderr = run_command(cmd, timeout=900)
     output = stdout

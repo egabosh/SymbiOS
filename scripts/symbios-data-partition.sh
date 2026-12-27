@@ -68,8 +68,10 @@ Actions:
   adopt <device> [--copy] [--check]
                                 Use an existing partition (or open LUKS
                                 mapper) as /symbios without formatting.
-                                --copy migrates current data onto it,
-                                --check only reports what would happen.
+                                --copy migrates current data onto it
+                                (containers stopped during the copy)
+                                and reboots to finalize, --check only
+                                reports what would happen.
   wipe <device> <quick|zero|random> [--unmount]
                                 Erase a disk for reuse (RAID members
                                 allowed on purpose, the running system
@@ -164,6 +166,63 @@ function f_swap_activate {
       f_log "No swap activated (symbios-swap.service retries at boot)"
     fi
   fi
+}
+
+# Stop all Docker containers except the two the migration itself needs:
+# symbios-base-webui runs this script through its SSH exec gateway, so
+# stopping it would kill the migration mid-copy, and symbios-base-ldap
+# keeps the WebUI functional while it is stopped. Snapshots OpenLDAP
+# first so the data on the new disk is consistent even though the LDAP
+# container stays up during rsync. Records the stopped container names
+# in the global f_stopped_containers for f_restart_containers.
+function f_stop_containers {
+  command -v docker &>/dev/null || return 0
+  f_log_step "Stopping non-essential Docker services for consistent copy"
+  if docker ps --format '{{.Names}}' | grep -qx symbios-base-ldap
+  then
+    mkdir -p "${g_mountpoint}/backups"
+    docker exec symbios-base-ldap slapcat -F /ldap-config/slapd.d \
+      > "${g_mountpoint}/backups/ldap-pre-migration.ldif" 2>/dev/null || true
+    f_log_ok "OpenLDAP snapshot saved to ${g_mountpoint}/backups"
+  fi
+  local f_cid f_cname
+  f_stopped_containers=""
+  for f_cid in $(docker ps -q)
+  do
+    f_cname=$(docker inspect --format '{{.Name}}' "$f_cid" 2>/dev/null)
+    case "$f_cname" in
+      */symbios-base-webui|*/symbios-base-ldap)
+        f_log "Keeping $f_cname running"
+        ;;
+      *)
+        docker stop "$f_cid" >/dev/null 2>&1 || true
+        f_log "Stopped $f_cname"
+        f_stopped_containers="${f_stopped_containers} ${f_cname#/}"
+        ;;
+    esac
+  done
+  f_log_ok "Docker services stopped (symbios-base-webui and symbios-base-ldap kept running)"
+}
+
+# Restart the containers stopped by f_stop_containers: `docker stop`
+# marks them stopped, so unless-stopped policies would NOT bring them
+# back after the reboot (seen live on valiant). Best effort - the reboot
+# finalizes everything anyway.
+function f_restart_containers {
+  [[ -n "${f_stopped_containers:-}" ]] || return 0
+  command -v docker &>/dev/null || return 0
+  f_log_step "Restarting stopped Docker services"
+  local f_restart
+  for f_restart in ${f_stopped_containers}
+  do
+    if docker start "${f_restart}" >/dev/null 2>&1
+    then
+      f_log_ok "Restarted ${f_restart}"
+    else
+      f_log_error "Could not restart ${f_restart} (starts again after reboot via playbook if needed)"
+    fi
+  done
+  f_stopped_containers=""
 }
 
 function f_json_ok {
@@ -935,40 +994,8 @@ EOF
 
     # Docker/containerd data lives directly in ${g_mountpoint}/docker and
     # ${g_mountpoint}/containerd. Stop all containers so the data is consistent
-    # and can be copied together with everything else. The WebUI container
-    # (symbios-base-webui) must stay up - this script runs through its SSH exec
-    # gateway, so stopping it would kill the migration mid-copy. OpenLDAP
-    # keeps running too so the WebUI stays functional while it is stopped.
-    if command -v docker &>/dev/null
-    then
-      f_log_step "Stopping non-essential Docker services for consistent copy"
-      # Snapshot OpenLDAP before the copy so the data on the new disk is
-      # consistent even though the LDAP container stays up during rsync.
-      if docker ps --format '{{.Names}}' | grep -qx symbios-base-ldap
-      then
-        mkdir -p "${g_mountpoint}/backups"
-        docker exec symbios-base-ldap slapcat -F /ldap-config/slapd.d \
-          > "${g_mountpoint}/backups/ldap-pre-migration.ldif" 2>/dev/null || true
-        f_log_ok "OpenLDAP snapshot saved to ${g_mountpoint}/backups"
-      fi
-      local f_cid f_cname
-      f_stopped_containers=""
-      for f_cid in $(docker ps -q)
-      do
-        f_cname=$(docker inspect --format '{{.Name}}' "$f_cid" 2>/dev/null)
-        case "$f_cname" in
-          */symbios-base-webui|*/symbios-base-ldap)
-            f_log "Keeping $f_cname running"
-            ;;
-          *)
-            docker stop "$f_cid" >/dev/null 2>&1 || true
-            f_log "Stopped $f_cname"
-            f_stopped_containers="${f_stopped_containers} ${f_cname#/}"
-            ;;
-        esac
-      done
-      f_log_ok "Docker services stopped (symbios-base-webui and symbios-base-ldap kept running)"
-    fi
+    # and can be copied together with everything else (f_stop_containers).
+    f_stop_containers
 
     rsync -av --progress \
       --exclude='.trashed-*' \
@@ -1039,24 +1066,9 @@ EOF
      umount /symbios.new 2>/dev/null || true
     rm -rf /symbios.new 2>/dev/null || true
 
-    # Restart the containers stopped for the copy: `docker stop` marks
-    # them stopped, so unless-stopped policies would NOT bring them back
-    # after the reboot below (seen live on valiant). Best effort - the
-    # reboot finalizes everything anyway.
-    if [[ -n "${f_stopped_containers:-}" ]] && command -v docker &>/dev/null
-    then
-      f_log_step "Restarting stopped Docker services before reboot"
-      local f_restart
-      for f_restart in ${f_stopped_containers}
-      do
-        if docker start "${f_restart}" >/dev/null 2>&1
-        then
-          f_log_ok "Restarted ${f_restart}"
-        else
-          f_log_error "Could not restart ${f_restart} (starts again after reboot via playbook if needed)"
-        fi
-      done
-    fi
+    # Restart the containers stopped for the copy before rebooting
+    # (f_restart_containers).
+    f_restart_containers
 
     f_log_step "Migration complete!"
     f_log_ok "${g_mountpoint} is now on $f_device"
@@ -1312,6 +1324,9 @@ EOF
       f_log_step "Copying current ${g_mountpoint} onto adopted device"
       mkdir -p /symbios.new
       mount "${f_device}" /symbios.new || f_setup_error "Mount adopted device failed"
+      # Stop all containers so the copied data is consistent (same as
+      # setup - f_stop_containers keeps webui/ldap up).
+      f_stop_containers
       rsync -av --progress \
         --exclude='.trashed-*' \
         --exclude='.symbios-data-migration.state' \
@@ -1342,6 +1357,15 @@ EOF
     sed -i '\#.*[[:space:]]/symbios[[:space:]]#d' /etc/fstab
     f_mount_data "${f_device}" "${f_adopt_fs}" || f_setup_error "Mount ${g_mountpoint} failed"
     f_log_ok "${g_mountpoint} is now on ${f_device} (${f_adopt_fs}, data kept)"
+    # Re-save the rollback state onto the NEW disk: the state file was
+    # excluded from rsync and the old location was cleaned, so without
+    # this no rollback survives the copy (same as setup).
+    if [[ "${f_copy}" == "yes" ]]
+    then
+      f_save_state "${f_old_home_device}" "${f_old_home_fstype}" "${f_device}" \
+        "no" ""
+      f_log_ok "Rollback state re-saved on new disk"
+    fi
     # With --copy the previous location is superseded: retire our labels
     # there so the label-based boot mount cannot pick the old disk.
     # Mapper sources cannot be retired while open - refused below.
@@ -1360,8 +1384,18 @@ EOF
     if [[ "${f_copy}" == "yes" ]]
     then
       f_swap_activate
+      # Restart the containers stopped for the copy, then reboot to
+      # finalize - mirrors the setup flow.
+      f_restart_containers
+      f_log_step "Adoption complete!"
+      f_log "${g_mountpoint} is now on ${f_device}. Server will reboot in 1 minute to finalize. All services will restart automatically."
+      shutdown -c 2>/dev/null || true
+      shutdown -r +1 "Disk adoption complete - rebooting." 2>/dev/null || true
+      f_log_ok "Reboot scheduled in 1 minute"
+      f_json_ok '"message":"Adopted existing filesystem as /symbios without formatting. The server will reboot in about 1 minute. All services will restart automatically.","can_rollback":true'
+    else
+      f_json_ok '"message":"Adopted existing filesystem as /symbios without formatting.","can_rollback":true'
     fi
-    f_json_ok '"message":"Adopted existing filesystem as /symbios without formatting.","can_rollback":true'
     ;;
 
   # ------------------------------------------------------------------
