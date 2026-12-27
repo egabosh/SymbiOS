@@ -65,11 +65,10 @@
     docker_bridge_pool_size: 24
     # Root dirs: inventory vars on a SymbiOS host, defaults on an external
     # target (the remote runner supplies none); saved playbook_vars can
-    # override per target.
-    base_services_root: "{{ base_services_root | default('/symbios/base-services') }}"
-    services_root: "{{ services_root | default('/symbios/services') }}"
-    docker_root: "{{ docker_root | default('/symbios/docker') }}"
-    containerd_root: "{{ containerd_root | default('/symbios/containerd') }}"
+    # override per target. The defaults live at the use sites as
+    # `| default(...)` because a self-referencing play var
+    # (`x: "{{ x | default(...) }}"`) recurses on ansible-core 2.19 even
+    # when the inventory defines x.
   tasks:
 
 ### Docker ###
@@ -101,7 +100,7 @@
 
     - name: "04/35 {{ l_playbookname }} - Create base-services root dir"
       ansible.builtin.file:
-        path: "{{ base_services_root }}"
+        path: "{{ base_services_root | default('/symbios/base-services') }}"
         owner: "docker"
         group: "docker"
         state: "directory"
@@ -109,7 +108,7 @@
 
     - name: "05/35 {{ l_playbookname }} - Create services root dir"
       ansible.builtin.file:
-        path: "{{ services_root }}"
+        path: "{{ services_root | default('/symbios/services') }}"
         owner: "docker"
         group: "docker"
         state: "directory"
@@ -117,7 +116,7 @@
 
     - name: "06/35 {{ l_playbookname }} - Create docker data dir"
       ansible.builtin.file:
-        path: "{{ docker_root }}"
+        path: "{{ docker_root | default('/symbios/docker') }}"
         owner: "root"
         group: "root"
         state: "directory"
@@ -125,7 +124,7 @@
 
     - name: "07/35 {{ l_playbookname }} - Create containerd data dir"
       ansible.builtin.file:
-        path: "{{ containerd_root }}"
+        path: "{{ containerd_root | default('/symbios/containerd') }}"
         owner: "root"
         group: "root"
         state: "directory"
@@ -133,7 +132,7 @@
 
     - name: "08/35 {{ l_playbookname }} - Create dir for container defaults"
       ansible.builtin.file:
-        path: "{{ base_services_root }}/_defaults"
+        path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults"
         owner: "root"
         group: "docker"
         state: "directory"
@@ -208,7 +207,7 @@
 
     - name: "19/35 {{ l_playbookname }} - Check if Docker data dir has containers"
       ansible.builtin.stat:
-        path: "{{ docker_root }}/containers"
+        path: "{{ docker_root | default('/symbios/docker') }}/containers"
       register: "data_dir_stat"
 
     - name: "20/35 {{ l_playbookname }} - Packages for docker"
@@ -249,7 +248,7 @@
         validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
         content: |
           {
-            "data-root": "{{ docker_root }}",
+            "data-root": "{{ docker_root | default('/symbios/docker') }}",
             "default-address-pools": [
               {"base": "{{ docker_bridge_pool }}", "size": {{ docker_bridge_pool_size }}}
             ],
@@ -271,7 +270,7 @@
         dest: "/etc/containerd/config.toml"
         content: |
           version = 2
-          root = "{{ containerd_root }}"
+          root = "{{ containerd_root | default('/symbios/containerd') }}"
           state = "/run/containerd"
 
           [grpc]
@@ -319,16 +318,16 @@
       notify: "HANDLER {{ l_playbookname }} - Restart systemd-resolved"
 
 
-    - name: "29/35 {{ l_playbookname }} - {{ base_services_root }}/_defaults/mariadb/genrootpw"
+    - name: "29/35 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
       ansible.builtin.blockinfile:
-        path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
+        path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
         create: true
         mode: 0550
         owner: "root"
         group: "docker"
         marker: "# {mark} ANSIBLE MANAGED BLOCK"
         block: |
-          cd {{ base_services_root }}/_defaults/mariadb
+          cd {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb
 
           # Generate a random MySQL root password
           f_mysqlpassword=$(pwgen -s 32 1)
@@ -356,9 +355,9 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "30/35 {{ l_playbookname }} - {{ base_services_root }}/_defaults/mariadb/genrootpw shebang"
+    - name: "30/35 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw shebang"
       ansible.builtin.lineinfile:
-        path: "{{ base_services_root }}/_defaults/mariadb/genrootpw"
+        path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
@@ -366,12 +365,12 @@
     - name: "31/35 {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.shell: "./genrootpw"
       args:
-        chdir: "{{ base_services_root }}/_defaults/mariadb"
-        creates: "{{ base_services_root }}/_defaults/mariadb/envroot.db"
+        chdir: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb"
+        creates: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/envroot.db"
 
     - name: "32/35 {{ l_playbookname }} - mariadb env defaults"
       ansible.builtin.blockinfile:
-        path: "{{ base_services_root }}/_defaults/mariadb/mariadb.env"
+        path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/mariadb.env"
         mode: 0444
         owner: "root"
         group: "root"
@@ -393,7 +392,7 @@
 
     - name: "33/35 {{ l_playbookname }} - mariadb server config defaults"
       ansible.builtin.blockinfile:
-        path: "{{ base_services_root }}/_defaults/mariadb/99-server.cnf"
+        path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/99-server.cnf"
         mode: 0444
         owner: "root"
         group: "root"
