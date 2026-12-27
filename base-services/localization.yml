@@ -88,13 +88,25 @@
       check_mode: false
       when: "nocontainer.stat.exists == true"
 
-    # localectl writes /etc/locale.conf (the /etc/default/locale symlink points
-    # to it) and updates the systemd manager environment, so services started
-    # later inherit the new locale. Running sessions keep the environment they
-    # were started with - a desktop session shows the new language after the
-    # next login.
+    # Write /etc/locale.conf directly instead of going through localectl:
+    # Debian 13 ships a D-Bus policy (systemd-localed-read-only.conf, added
+    # in systemd 256.4-2) that denies SetLocale/SetVConsoleKeyboard/
+    # SetX11Keyboard to everyone including root, so localectl set-locale
+    # fails with "Access denied" on every Debian 13 host whose locale
+    # actually differs (seen on ds9, 2026-12; hosts that already matched
+    # just skipped the task). /etc/default/locale is a symlink to
+    # /etc/locale.conf, so pam_env picks the new locale up for login
+    # sessions and services started later; running sessions keep the
+    # environment they were started with.
     - name: "07/13 {{ l_playbookname }} - Set the system locale to {{ locale }}"
-      ansible.builtin.command: localectl set-locale LANG={{ locale }}
+      ansible.builtin.copy:
+        dest: "/etc/locale.conf"
+        content: |
+          # Managed by SymbiOS (base-services/localization.yml).
+          LANG={{ locale }}
+        mode: 0644
+        owner: "root"
+        group: "root"
       when:
         - "nocontainer.stat.exists == true"
         - '("LANG=" ~ locale) not in locale_current.stdout'
