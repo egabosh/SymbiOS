@@ -36,6 +36,10 @@
     openwrt_packages:
       - "ddns-scripts"
       - "luci-app-ddns"
+      # ddns-scripts detects the IP via "ip -js" (ip_source=interface),
+      # which needs ip-full; busybox ip (ip-tiny) has no -js support and
+      # the service then loops forever on "Retrying IP detection".
+      - "ip-full"
 
     uci_delete_vars:
       - "ddns.myddns_ipv4"
