@@ -71,8 +71,8 @@ dpkg --configure -a 2>/dev/null || true
 if ! which ansible >/dev/null 2>&1
 then
   DEBIAN_FRONTEND=noninteractive apt-get -y update --allowreleaseinfo-change
+  # community.general ships with Debian's ansible package - no galaxy pull needed
   DEBIAN_FRONTEND=noninteractive apt-get -y install ansible git
-  ansible-galaxy collection install community.general
 fi
 
 # Create the /symbios data root (optional LUKS partition may overlay it later)

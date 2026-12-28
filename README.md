@@ -447,7 +447,8 @@ sudo bash install.sh
 
 `install.sh` will:
 
-1. Install Ansible + `community.general`.
+1. Install Ansible (Debian package; includes the `community.general`
+   collection, so no `ansible-galaxy` download is needed).
 2. Clone this repo to `/symbios/git/SymbiOS` (or pull updates).
 3. Create `/symbios/base-services/symbios-ui/config/inventory.yml` from the bundled
    template on first run.

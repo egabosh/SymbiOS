@@ -299,12 +299,6 @@ chroot "${g_mount_point_root}" /bin/bash -c "
   rm -rf /var/lib/apt/lists/*
 "
 
-# Install ansible-galaxy collection
-chroot "${g_mount_point_root}" /bin/bash -c "
-  export LANG=C
-  ansible-galaxy collection install community.general 2>/dev/null || true
-"
-
 # Disable graphical interface in systemd so it does not start automatically.
 chroot "${g_mount_point_root}" /bin/bash -c "
   export LANG=C
