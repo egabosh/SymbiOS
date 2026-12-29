@@ -1137,12 +1137,14 @@ function startLog(name) {
     .catch(e => { if (unitPre[name]) unitPre[name].innerHTML = ansiToHtml('error: ' + e); });
 }
 
-function stopLog(name) {
+function stopLog(name, keepalive) {
   const job = unitJobs[name];
   if (!job) return;
   const fd = new FormData();
   fd.append('job', job);
-  fetch('/services/' + PLAYBOOK + '/log-stop/', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRFToken': getCsrfToken()}}).catch(() => {});
+  // keepalive lets the stop request survive a pagehide unload (tab close,
+  // navigation); the server closes the SSH channel and the host log tail.
+  fetch('/services/' + PLAYBOOK + '/log-stop/', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRFToken': getCsrfToken()}, keepalive: !!keepalive}).catch(() => {});
   delete unitJobs[name];
 }
 
@@ -1200,8 +1202,8 @@ function startAllLogs() {
   if (!logPollTimer) logPollTimer = setInterval(pollLogs, 300);
 }
 
-function stopAllLogs() {
-  LOG_UNITS.forEach(u => stopLog(u.name));
+function stopAllLogs(keepalive) {
+  LOG_UNITS.forEach(u => stopLog(u.name, keepalive));
   if (logPollTimer) { clearInterval(logPollTimer); logPollTimer = null; }
 }
 
@@ -1210,6 +1212,12 @@ function stopAllLogs() {
 // so the log pane stayed frozen on "waiting…" until a manual F5/click. Start
 // polling immediately on load; it is cheap and keeps the pane in tail -f sync.
 startAllLogs();
+
+// Stop the streams when the page goes away (tab close, navigation, bfcache):
+// without this the host-side "docker logs -f" and its SSH session leak until
+// the gunicorn worker is recycled. keepalive lets the POST survive the
+// unload; the backend reaper catches the cases where it does not arrive.
+window.addEventListener('pagehide', () => stopAllLogs(true));
 
 // When the Logs tab becomes visible, its panes may already have been filled by
 // background polling while the tab was hidden (zero height -> scrollTop stuck at

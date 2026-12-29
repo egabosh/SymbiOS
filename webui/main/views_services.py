@@ -44,6 +44,40 @@ from .utils.ssh_exec import (
 )
 from .utils.jobs import create_job, _JOBS, _JOBS_LOCK, _JOB_ID_RE
 
+# A live log stream whose browser has not polled for this long is orphaned
+# (page closed, tab crashed, network gone): the frontend stop call never
+# arrives and the host-side "docker logs -f" would run until the worker is
+# recycled. services_log_start reaps such streams. The browser polls every
+# 300 ms while a page is open, so this is a very safe margin; a background
+# tab throttled by the browser to once per minute still stays under it, and
+# a stream reaped by mistake restarts via the re-attach path on the next
+# poll. Only log-stream jobs are reaped: they carry a 'channel' key, while
+# detached action jobs (playbook runs, disk migrations) never do.
+_LOG_STREAM_POLL_TIMEOUT = 60
+
+
+def _reap_orphan_log_streams():
+    """Stop and forget log streams nobody polls anymore.
+
+    Called from services_log_start before a new stream is created. Detached
+    action jobs are skipped structurally (no 'channel' key), so a long
+    migration or playbook run is never touched.
+    """
+    now = time.time()
+    orphans = []
+    with _JOBS_LOCK:
+        for job_id, job in _JOBS.items():
+            if 'channel' not in job:
+                continue
+            if now - job.get('last_poll', 0) < _LOG_STREAM_POLL_TIMEOUT:
+                continue
+            orphans.append((job_id, job))
+    for job_id, job in orphans:
+        stop_log(job)
+        with _JOBS_LOCK:
+            _JOBS.pop(job_id, None)
+
+
 def _get_base_domain():
     """Read base_domain from inventory.yml."""
     config_path = os.environ.get('CONFIG_PATH', '/config/inventory.yml')
@@ -926,6 +960,9 @@ def services_log_tail(request, playbook):
         return JsonResponse({'error': 'Invalid job id'}, status=400)
     if job_id in _JOBS:
         job = _JOBS[job_id]
+        # Every poll proves the browser is still there: the reaper in
+        # services_log_start only stops streams that went silent.
+        job['last_poll'] = time.time()
         with job['lock']:
             out = job['output']
             total = job['total']
@@ -966,7 +1003,8 @@ def services_log_tail(request, playbook):
                 if job is None:
                     job = {'output': '', 'done': False, 'success': True,
                            'channel': None, 'lock': threading.Lock(),
-                           'total': 0, 'dropped': 0}
+                           'total': 0, 'dropped': 0,
+                           'last_poll': time.time()}
                     _JOBS[job_id] = job
                 # Claim the stream slot under the lock (False sentinel: not
                 # None, so concurrent polls skip the start; stream_log
@@ -974,6 +1012,7 @@ def services_log_tail(request, playbook):
                 if job.get('channel') is None and not job['done']:
                     job['channel'] = False
                     start_stream = True
+                job['last_poll'] = time.time()
             if start_stream:
                 threading.Thread(
                     target=stream_log,
@@ -1038,14 +1077,18 @@ def services_log_start(request, playbook):
     cmd = build_log_command(playbook, unit)
     if not cmd:
         return JsonResponse({'error': 'No log command for unit: ' + str(unit)}, status=400)
+    # Reap streams orphaned by earlier page visits whose stop call never
+    # arrived (outside the lock: the reaper takes it itself).
+    _reap_orphan_log_streams()
     # Drop finished jobs so stopped follow streams don't pile up in memory.
     with _JOBS_LOCK:
         for old in [k for k, v in _JOBS.items() if v['done']]:
             _JOBS.pop(old, None)
         job_id = uuid.uuid4().hex
         job = {'output': '', 'done': False, 'success': True,
-                'channel': None, 'lock': threading.Lock(),
-                'total': 0, 'dropped': 0}
+               'channel': None, 'lock': threading.Lock(),
+               'total': 0, 'dropped': 0,
+               'last_poll': time.time()}
         _JOBS[job_id] = job
     threading.Thread(
         target=stream_log,
