@@ -1169,7 +1169,10 @@ function pollLogs() {
     const job = unitJobs[name];
     const off = unitOffsets[name] || 0;
     // Non-blocking poll: the server returns only the new tail, no waiting.
-    fetch('/services/' + PLAYBOOK + '/log-tail/?job=' + job + '&offset=' + off)
+    // 'unit' lets the server re-attach the follow stream on its dedicated SSH
+    // connection when the in-memory registry was recycled (worker restart),
+    // so polls never saturate the shared SSH gateway.
+    fetch('/services/' + PLAYBOOK + '/log-tail/?job=' + job + '&offset=' + off + '&unit=' + encodeURIComponent(name))
       .then(r => r.json())
       .then(o => {
         const pre = unitPre[name];

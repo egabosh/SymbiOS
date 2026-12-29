@@ -18,6 +18,7 @@ import os
 import shlex
 import threading
 import logging
+import time
 
 import paramiko
 
@@ -177,7 +178,22 @@ def _exec(cmd, timeout=300, stdin_data=None):
                 # start read stdin (`cat > .input`) until EOF, and a still-open
                 # channel would block them until the command timeout.
                 channel.shutdown_write()
-                exit_status = channel.recv_exit_status()
+                # Bounded wait for the exit status: recv_exit_status() waits on
+                # an Event WITHOUT timeout (channel.settimeout does not apply
+                # to it), so a single lost exit-status packet would freeze the
+                # lock holder - and with it every gateway command - forever
+                # (observed on jarvis: 68 min total WebUI freeze). Poll
+                # exit_status_ready() against the command deadline instead; on
+                # timeout the channel is closed below and -1 is reported.
+                deadline = time.monotonic() + timeout
+                while not channel.exit_status_ready():
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.05)
+                if channel.status_event.is_set():
+                    exit_status = channel.recv_exit_status()
+                else:
+                    exit_status = -1
                 stdout = channel.makefile('r', -1).read()
                 stderr = channel.makefile_stderr('r', -1).read()
             finally:

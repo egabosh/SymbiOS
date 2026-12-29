@@ -907,8 +907,11 @@ def services_log_tail(request, playbook):
     rolling output window below (see stream_log).
 
     If the job is not in the in-memory registry (e.g. after gunicorn worker
-    recycle), fall back to polling the detached job directly on the host via
-    ``symbios-run-detached.sh poll``.
+    recycle), re-attach the follow stream when the browser sends its ``unit``
+    name: the stream restarts on a dedicated SSH connection (stream_log) and
+    further polls are served from memory. Only without a known unit does the
+    view fall back to polling the detached job on the host via
+    ``symbios-run-detached.sh poll`` (shared gateway, one command per poll).
     """
     import json
     job_id = request.GET.get('job')
@@ -945,7 +948,58 @@ def services_log_tail(request, playbook):
             'done': done,
             'success': success,
         })
-    # Job not in memory (worker recycled). Poll the detached host job directly.
+    # Job not in memory (worker recycled). Re-attach the live log stream when
+    # the log unit is known: the browser sends its unit name with every poll,
+    # so a recycled worker restarts the follow stream on a DEDICATED SSH
+    # connection (stream_log, never the shared client under _client_lock) and
+    # serves all further polls from memory. Without this, every browser poll
+    # (300 ms interval per unit) would go through the shared SSH gateway and
+    # saturate it - the jarvis log-tail overload that froze the whole WebUI.
+    unit = request.GET.get('unit')
+    if unit:
+        cmd = build_log_command(playbook, unit)
+        if cmd:
+            start_stream = False
+            with _JOBS_LOCK:
+                # Double-check: a concurrent poll may have re-attached first.
+                job = _JOBS.get(job_id)
+                if job is None:
+                    job = {'output': '', 'done': False, 'success': True,
+                           'channel': None, 'lock': threading.Lock(),
+                           'total': 0, 'dropped': 0}
+                    _JOBS[job_id] = job
+                # Claim the stream slot under the lock (False sentinel: not
+                # None, so concurrent polls skip the start; stream_log
+                # replaces it with the real channel, stop_log tolerates it).
+                if job.get('channel') is None and not job['done']:
+                    job['channel'] = False
+                    start_stream = True
+            if start_stream:
+                threading.Thread(
+                    target=stream_log,
+                    args=(cmd, job),
+                    daemon=True,
+                ).start()
+            with job['lock']:
+                out = job['output']
+                total = job['total']
+                done = job['done']
+                success = job['success']
+            win_start = total - len(out)
+            if offset <= win_start:
+                delta = out
+                new_offset = total
+            else:
+                delta = out[offset - win_start:]
+                new_offset = total
+            return JsonResponse({
+                'delta': delta,
+                'offset': new_offset,
+                'done': done,
+                'success': success,
+            })
+    # No unit known (or no log command for it): poll the detached host job
+    # directly through the shared gateway.
     from .utils.ssh_exec import run_command
     try:
         ok, stdout, _stderr = run_command(
