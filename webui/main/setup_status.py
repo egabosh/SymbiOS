@@ -36,6 +36,13 @@ PAGE_EXPLAIN = {
         '<code>my-server.dedyn.io</code>. All services will be reachable '
         'under this name and Let\u2019s Encrypt will issue certificates for it.'
     ),
+    'resolver': (
+        'Which DNS servers the system resolver uses. '
+        '<code>Digitalcourage (DNS-over-TLS)</code> suits hosts whose '
+        'network provides no DNS of its own. With the switch off, the DNS '
+        'assigned via DHCP (e.g. your router) is used - LAN names such as '
+        '<code>compute.lan</code> only resolve this way.'
+    ),
     'mailserver': (
         'For notifications and 2-Factor Authentication (2FA), the server '
         'needs the ability to send emails. For that, an SMTP account is '
@@ -264,6 +271,13 @@ def get_page_badge(page_key, inventory_vars):
                     'The DNS name is set up.')
         return ('missing', 'Not configured',
                 'The server has no name on the internet yet.')
+
+    if page_key == 'resolver':
+        if inventory_vars.get('resolver_dot') is False:
+            return ('ok', 'Configured',
+                    'The system resolver uses the DHCP-assigned DNS.')
+        return ('ok', 'Configured',
+                'The system resolver uses Digitalcourage via DNS-over-TLS.')
 
     if page_key == 'ai':
         if inventory_vars.get('ai_server'):

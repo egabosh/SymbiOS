@@ -22,7 +22,7 @@ Slug: `ai-image`
 | Name | Type | Label | Group | Help | Required | Default | Secret |
 |------|------|-------|-------|------|----------|---------|--------|
 | `ai_image_url` | url | Image server URL |  |  |  |  |  |
-| `ai_image_model` | text | Image model |  |  |  |  |  |
+| `ai_image_model` | text | Image model (optional, default: qwen-image-2.1-turbo) |  |  |  |  |  |
 | `ai_image_edit_url` | url | Image edit server URL |  |  |  |  |  |
 | `ai_image_edit_model` | text | Image edit model |  |  |  |  |  |
 
@@ -257,6 +257,13 @@ Slug: `rename`
 | `rules[].kind` | select | Purpose | Rename rules | audio, video and articles are applied by the media helpers; custom is stored for later use. |  |  |  |
 | `rules[].code` | multiline | Perl rules | Rename rules | Perl substitutions resolved by symbios-file-rename.pl -R, one per line. Review before saving. |  |  |  |
 
+## `symbios-settings-resolver`
+Slug: `resolver`
+
+| Name | Type | Label | Group | Help | Required | Default | Secret |
+|------|------|-------|-------|------|----------|---------|--------|
+| `resolver_dot` | bool | Digitalcourage DNS (DNS-over-TLS) |  | On: the system resolver uses the Digitalcourage DNS servers via DNS-over-TLS (for hosts whose network provides no DNS of its own). Off: the DNS assigned via DHCP is used (e.g. your router) - LAN names such as compute.lan only resolve this way. |  | true |  |
+
 ## `symbios-settings-security`
 Slug: `security`
 
@@ -265,6 +272,7 @@ Slug: `security`
 | `password_policy` | select | Password policy |  |  |  | medium |  |
 | `reboot_max_days` | number | Uptime in days after which a pending reboot may be applied automatically |  |  |  | 0 |  |
 | `reboot_auto` | bool | Automatic reboot in the daily maintenance window |  |  |  | false |  |
+| `webui_emergency_lan_enabled` | bool | WebUI LAN emergency access on port 8080 |  |  |  | true |  |
 
 ## `symbios-settings-setup`
 Slug: `setup`
@@ -300,5 +308,6 @@ Slug: `wlan-ap`
 | `ap_name` | text | WLAN name (SSID) |  |  | yes |  |  |
 | `ap_passphrase` | password | WPA passphrase |  |  |  |  | yes |
 | `ap_country` | text | Country code |  |  |  |  |  |
+| `ap_channel` | select | WLAN channel |  |  | yes | 1 |  |
 | `ap_enabled` | bool | Enabled |  |  | yes | true |  |
 

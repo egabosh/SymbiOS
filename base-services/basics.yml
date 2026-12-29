@@ -18,6 +18,7 @@
 #   uses_vars:
 #     - base_domain
 #     - locale
+#     - resolver_dot
 #   name: Basics
 #   short_description: Basic SymbiOS host setup
 #   description: 'Performs base system configuration: packages, users, locale/timezone, SSH, logging (rsyslog), mail relay (postfix) and other foundational settings used by all other roles.'
@@ -353,17 +354,26 @@
         mode: 0755
       when: "nocontainer.stat.exists == true"
 
-    # DNS for links that carry no DNS of their own. Static cloud-init
-    # networking (Netcup KVM guest, 2026-12) configures the interface
-    # without dns-nameservers, so after task 19 made the stub
-    # authoritative systemd-resolved had no servers at all and every
-    # lookup died with "No appropriate name servers". Digitalcourage is
-    # the sanctioned public resolver, but it only speaks DoT: plain UDP
-    # 53 is blackholed and DoT without SNI gets reset, so the servers
-    # need the #dns3.digitalcourage.de suffix and DNSOverTLS=yes.
-    # DNS= applies to every link; hosts whose link already provides DNS
-    # (DHCP) simply gain these as additional resolvers.
-    - name: "21/100 {{ l_playbookname }} - Set DoT DNS servers for links without DNS"
+    # Resolver mode (resolver_dot, Settings -> DNS Resolver):
+    # - true (default): the DoT drop-in below, for links that carry no DNS
+    #   of their own. Static cloud-init networking (Netcup KVM guest,
+    #   2026-12) configures the interface without dns-nameservers, so
+    #   after task 19 made the stub authoritative systemd-resolved had no
+    #   servers at all and every lookup died with "No appropriate name
+    #   servers". Digitalcourage is the sanctioned public resolver, but it
+    #   only speaks DoT: plain UDP 53 is blackholed and DoT without SNI
+    #   gets reset, so the servers need the #dns3.digitalcourage.de suffix
+    #   and DNSOverTLS=yes.
+    # - false: the drop-in is removed and only the link DNS (DHCP, e.g.
+    #   the router) is used. Required when the link provides DNS AND its
+    #   names must resolve: DNSOverTLS=yes above forces DoT on EVERY
+    #   server including the link's, and a router without a DoT listener
+    #   makes every LAN name time out (2026-12: compute.lan unresolvable
+    #   on defiant, the WoL/suspend watchers saw the host as down forever).
+    # copy has no state parameter (ansible-core 2.19 silently ignores
+    # it), so the two modes are two tasks: 21 writes the drop-in, 21b
+    # removes it via the file module.
+    - name: "21/100 {{ l_playbookname }} - Set resolver DNS mode (resolver_dot)"
       ansible.builtin.copy:
         dest: "/etc/systemd/resolved.conf.d/10-symbios-dns.conf"
         content: |
@@ -373,7 +383,18 @@
           DNSOverTLS=yes
         mode: 0644
       register: "resolved_dns"
-      when: "nocontainer.stat.exists == true"
+      when:
+        - "nocontainer.stat.exists == true"
+        - "resolver_dot | default(true) | bool"
+
+    - name: "21b/100 {{ l_playbookname }} - Remove DoT DNS drop-in (resolver_dot=false)"
+      ansible.builtin.file:
+        path: "/etc/systemd/resolved.conf.d/10-symbios-dns.conf"
+        state: "absent"
+      register: "resolved_dns_remove"
+      when:
+        - "nocontainer.stat.exists == true"
+        - "not (resolver_dot | default(true) | bool)"
 
     - name: "22/100 {{ l_playbookname }} - Restart systemd-resolved after DNS change"
       ansible.builtin.service:
@@ -381,7 +402,7 @@
         state: "restarted"
       when:
         - "nocontainer.stat.exists == true"
-        - "resolved_dns.changed"
+        - "resolved_dns.changed or resolved_dns_remove.changed"
       changed_when: false
 
     # DNS readiness gate: task 18 restarts systemd-resolved and task 19

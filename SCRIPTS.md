@@ -429,6 +429,26 @@ Provider playbooks therefore tag their render path with `traefik-route`: the
 them (instance list loads, auth facts). A playbook without the tag is run
 completely as a fallback.
 
+### 3.23 `symbios-settings-resolver.sh`
+
+System resolver mode (`resolver_dot`, bool): which DNS servers
+systemd-resolved uses. `true` (default) keeps the Digitalcourage
+DNS-over-TLS drop-in (basics.yml task 21); `false` removes it so only
+the DHCP-assigned link DNS (e.g. the router) is used - LAN names such
+as `compute.lan` only resolve this way, because `DNSOverTLS=yes` would
+otherwise force DoT on the link server too.
+
+```bash
+symbios-settings-resolver.sh get [--json]
+symbios-settings-resolver.sh set --dot | --no-dot [--check]
+echo '{"resolver_dot":false}' | symbios-settings-resolver.sh set --json-stdin
+symbios-settings-resolver.sh schema
+symbios-settings-resolver.sh apply [--dry-run]
+```
+
+Token: `resolver-changed/-unchanged`. Consumer: `basics.yml` (declared
+in its `uses_vars`).
+
 ## 3b. Config-file engine (Phase 4: beyond settings)
 
 `scripts/symbios-config.py` is the sibling of `symbios-inventory.py` for
@@ -626,6 +646,7 @@ texts opportunistically).
 | `symbios-settings-backup.sh` | `/settings/backup/` |
 | `symbios-settings-maintenance.sh` | `/settings/maintenance/` |
 | `symbios-settings-dns.sh` | `/settings/dns/` |
+| `symbios-settings-resolver.sh` | `/settings/resolver/` |
 | `symbios-settings-security.sh` | `/settings/security/` |
 | `symbios-settings-media.sh` | `/settings/media/` |
 | `symbios-settings-rename.sh` | `/settings/rename/` |

@@ -92,8 +92,8 @@ function f_fail {
 # Only generically rendered pages: dedicated rich pages (backup, dns,
 # mailserver, ...) have custom field handling the uniform POST cannot
 # reproduce.
-f_slugs="localization ai ai-speech ai-image ai-search auth acme security media matrix notifications"
-f_scripts="symbios-settings-localization.sh symbios-settings-ai.sh symbios-settings-ai-speech.sh symbios-settings-ai-image.sh symbios-settings-ai-search.sh symbios-settings-auth.sh symbios-settings-acme.sh symbios-settings-security.sh symbios-settings-media.sh symbios-settings-matrix.sh symbios-settings-notifications.sh"
+f_slugs="localization ai ai-speech ai-image ai-search auth acme security media matrix notifications resolver"
+f_scripts="symbios-settings-localization.sh symbios-settings-ai.sh symbios-settings-ai-speech.sh symbios-settings-ai-image.sh symbios-settings-ai-search.sh symbios-settings-auth.sh symbios-settings-acme.sh symbios-settings-security.sh symbios-settings-media.sh symbios-settings-matrix.sh symbios-settings-notifications.sh symbios-settings-resolver.sh"
 
 # Snapshot the inventory for the final byte-identical check.
 f_snapshot="$(mktemp /tmp/symbios-selftest-inv.XXXXXX)"

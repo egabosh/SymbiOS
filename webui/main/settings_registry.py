@@ -112,6 +112,13 @@ SETTINGS = {
         'explain': 'access',
         'message': 'Traefik access settings saved.',
     },
+    'resolver': {
+        'script': 'symbios-settings-resolver.sh',
+        'title': 'DNS Resolver',
+        'icon': 'bi-hdd-network',
+        'explain': 'resolver',
+        'message': 'DNS resolver settings saved.',
+    },
     'media': {
         'script': 'symbios-settings-media.sh',
         'title': 'Media',

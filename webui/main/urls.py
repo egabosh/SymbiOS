@@ -168,6 +168,8 @@ urlpatterns = [
     path('settings/raid-<str:kind>/action/', views_settings.settings_raid_action, name='settings_raid_action'),
     path('settings/localization/', views_settings_generic.settings_generic,
          {'slug': 'localization'}, name='settings_localization'),
+    path('settings/resolver/', views_settings_generic.settings_generic,
+         {'slug': 'resolver'}, name='settings_resolver'),
     path('settings/generic/<slug:slug>/', views_settings_generic.settings_generic,
          name='settings_generic'),
     path('settings/ai/', views_settings_generic.settings_generic,
