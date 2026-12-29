@@ -162,12 +162,20 @@ done
 if [[ "${f_json_stdin}" == "yes" ]]
 then
   f_json="$(cat)"
-  f_val="$(f_json_get "${f_json}" "resolver_dot" 2>/dev/null)" \
-    && [[ -n "${f_val}" ]] && {
+  # The WebUI sends the field as a real JSON boolean ({"resolver_dot":
+  # false}), which f_json_get cannot extract (strings only), so the raw
+  # value is pulled here and quotes/braces stripped before bool parsing.
+  if [[ "${f_json}" == *'"resolver_dot"'* ]]
+  then
+    f_val="${f_json#*\"resolver_dot\":}"
+    f_val="${f_val## }"
+    f_val="${f_val%%,*}"
+    f_val="${f_val%\}}"
+    f_val="${f_val//\"/}"
     f_new_dot="$(f_ss_parse_bool "${f_val,,}")" \
       || f_ss_fail_validation "resolver_dot must be a boolean"
     f_given_dot="yes"
-  }
+  fi
 fi
 
 if [[ "${f_given_dot}" == "no" ]]
