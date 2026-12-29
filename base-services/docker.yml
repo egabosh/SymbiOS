@@ -241,8 +241,13 @@
     # ip6tables MASQUERADE for it, so containers on project networks have IPv6
     # egress without touching each compose file. Pre-existing networks keep
     # their config; a network only picks this up when it is recreated.
+    # log-opts: the json-file driver grows without bound by default (a busy
+    # container log reached 121M on jarvis). Cap every container's stdout log
+    # at 3 x 10M; dockerd rotates -json.log to .1/.2/.3 in the container dir.
+    # Only containers created or recreated after this change pick it up - a
+    # daemon restart does not re-apply log config to existing containers.
 
-    - name: "22/36 {{ l_playbookname }} - writing daemon.json (ipv6 settings + data-root + /24 bridge pools)"
+    - name: "22/36 {{ l_playbookname }} - writing daemon.json (ipv6 settings + data-root + /24 bridge pools + log rotation)"
       ansible.builtin.copy:
         dest: "/etc/docker/daemon.json"
         validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
@@ -256,6 +261,10 @@
               "bridge": {
                 "com.docker.network.enable_ipv6": "true"
               }
+            },
+            "log-opts": {
+              "max-size": "10m",
+              "max-file": "3"
             },
             "ipv6": true,
             "fixed-cidr-v6": "fdab::/64",
