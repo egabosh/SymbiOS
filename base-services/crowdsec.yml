@@ -82,6 +82,11 @@
 #     stop: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml down
 #     restart: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml restart
 #     reload: docker compose -f /symbios/base-services/crowdsec/docker-compose.yml up -d --force-recreate
+#     # -l 0 removes the default 100-row limit of cscli decisions list.
+#     list_blocks: docker exec symbios-base-crowdsec cscli decisions list -l 0
+#     # The bouncer poll right after the delete lifts the UFW/DOCKER-USER
+#     # rules immediately instead of waiting for the next 15s timer tick.
+#     delete_blocks: docker exec symbios-base-crowdsec cscli decisions delete --all && /usr/local/sbin/symbios-crowdsec-bouncer.sh poll
 #
 ---
 - name: "{{ l_playbookname }} - Configure CrowdSec"
