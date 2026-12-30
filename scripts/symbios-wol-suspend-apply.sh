@@ -136,6 +136,7 @@ function f_status {
 import json
 import os
 import subprocess
+import time
 import yaml
 
 g_config = os.environ.get('SYMBIOS_CONFIG_DIR', '')
@@ -162,6 +163,24 @@ for f_entry in f_data if isinstance(f_data, list) else []:
         f_awake = (subprocess.run(
             ['ping', '-c1', '-W2', f_host],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
+    # Age of the last effective request (non-probe, 2xx/3xx) - the same
+    # filter chain the idle check uses, so the status explains the watcher.
+    f_last_request = None
+    f_script_dir = os.environ.get('SYMBIOS_SCRIPT_DIR', '')
+    if f_script_dir and f_entry.get('name'):
+        try:
+            f_res = subprocess.run(
+                ['bash', '-c',
+                 'source "$0/symbios-lib.sh" >/dev/null 2>&1;'
+                 ' source "$0/symbios-wol-common.sh" >/dev/null 2>&1;'
+                 ' f_wol_load_conf "$1" >/dev/null 2>&1;'
+                 ' f_wol_last_effective_epoch',
+                 f_script_dir, f_entry.get('name', '')],
+                capture_output=True, text=True).stdout.strip()
+            if f_res.isdigit():
+                f_last_request = int(time.time()) - int(f_res)
+        except (OSError, ValueError):
+            pass
     f_units = {}
     for f_unit in ('wol-tail', 'wol-idle'):
         try:
@@ -173,6 +192,7 @@ for f_entry in f_data if isinstance(f_data, list) else []:
         f_units[f_unit] = f_state
     f_out.append({'name': f_entry.get('name'), 'host': f_host,
                   'awake': f_awake, 'units': f_units,
+                  'last_request': f_last_request,
                   'asleep': bool(set((f_entry.get('wake') or {}).get('patterns') or []) & f_asleep),
                   'wake': bool((f_entry.get('wake') or {}).get('enabled')),
                   'suspend': bool((f_entry.get('suspend') or {}).get('enabled'))})
@@ -376,7 +396,7 @@ fi
 
 if [[ "${1:-}" == "--status" ]]
 then
-  SYMBIOS_CONFIG_DIR="${g_config_dir}" f_status
+  SYMBIOS_CONFIG_DIR="${g_config_dir}" SYMBIOS_SCRIPT_DIR="${g_script_dir}" f_status
   exit 0
 fi
 

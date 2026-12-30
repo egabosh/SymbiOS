@@ -134,23 +134,40 @@ function f_wol_send {
   echo "${EPOCHSECONDS}" > "${WOL_LAST_WOL_FILE}"
 }
 
+# Scanner probe paths (robots.txt, sitemap.xml, openapi.json, vite
+# manifests, favicons, .well-known, generic manifests). They are not
+# service usage: on the idle side they must not count as activity, on
+# the wake side they must not wake a sleeping target. The wake side
+# cannot use the response status (a sleeping target answers every
+# request with 502), the idle side can and additionally ignores
+# 4xx/5xx responses.
+WOL_PROBE_RE='robots\.txt|sitemap\.xml|openapi\.json|\.vite|favicon\.ico|manifest\.json|\.well-known'
+
+# Echo the epoch of the last EFFECTIVE request in the access log: wake
+# pattern match, not the root path, not a scanner probe path, and not a
+# 4xx/5xx response (a scanner probing a live target is not service
+# usage). Empty when the log holds no such request yet.
+function f_wol_last_effective_epoch {
+  local f_last f_epoch
+  f_last="$(grep -a -E "${WOL_WAKE_RE}" "${WOL_LOG_PATH}" 2>/dev/null \
+    | grep -av '"RequestPath":"/"' \
+    | grep -avE "\"RequestPath\":\"[^\"]*(${WOL_PROBE_RE})" \
+    | grep -avE '"DownstreamStatus":[45]' \
+    | tail -1 | sed 's/.*"StartLocal":"\([^"]*\)".*/\1/')"
+  [[ -z "${f_last}" ]] && return 0
+  f_epoch="$(date -d "$(echo "${f_last}" | sed 's/T/ /; s/+.*//')" +%s 2>/dev/null)"
+  echo "${f_epoch:-}"
+}
+
 # Check helpers for the idle evaluation. Each prints a human reason to
 # stdout and returns 0 when the target counts as BUSY (do not suspend),
 # 1 when the check passes (may suspend).
 function f_wol_check_log_idle {
-  local f_last
-  f_last="$(grep -a -E "${WOL_WAKE_RE}" "${WOL_LOG_PATH}" 2>/dev/null | grep -v '"RequestPath":"/"' | tail -1 | sed 's/.*"StartLocal":"\([^"]*\)".*/\1/')"
-  local f_idle
-  if [[ -n "${f_last}" ]]
+  local f_epoch f_idle
+  f_epoch="$(f_wol_last_effective_epoch)"
+  if [[ -n "${f_epoch}" ]]
   then
-    local f_epoch
-    f_epoch="$(date -d "$(echo "${f_last}" | sed 's/T/ /; s/+.*//')" +%s 2>/dev/null)"
-    if [[ -n "${f_epoch}" ]]
-    then
-      f_idle=$(( EPOCHSECONDS - f_epoch ))
-    else
-      f_idle=$(( WOL_IDLE_TIMEOUT + 1 ))
-    fi
+    f_idle=$(( EPOCHSECONDS - f_epoch ))
   else
     f_idle=$(( WOL_IDLE_TIMEOUT + 1 ))
   fi

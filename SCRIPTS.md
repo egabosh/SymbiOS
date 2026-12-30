@@ -831,9 +831,9 @@ texts opportunistically).
 
 | Script | Purpose | Usage |
 |--------|---------|-------|
-| `symbios-wol-suspend-apply.sh` | Apply WoL + idle-suspend power targets | `--list\|--apply\|--wake\|--check\|--status` |
-| `symbios-wol-watch-idle.sh` | Suspend a target over SSH after idle timeout | `<target> [--check]` |
-| `symbios-wol-watch-tail.sh` | Tail access log, send WoL magic packet on demand | `<target>` |
+| `symbios-wol-suspend-apply.sh` | Apply WoL + idle-suspend power targets; `--status` JSON includes `last_request` (seconds since the last effective request) | `--list\|--apply\|--wake\|--check\|--status` |
+| `symbios-wol-watch-idle.sh` | Suspend a target over SSH after idle timeout; the log-idle check counts only effective requests (no scanner probe paths, no 4xx/5xx responses) | `<target> [--check]` |
+| `symbios-wol-watch-tail.sh` | Tail access log, send WoL magic packet on demand; scanner probe paths do not wake the target | `<target>` |
 
 ### 4.9 Logs, files, notifications, features
 
@@ -861,7 +861,7 @@ texts opportunistically).
 | `symbios-settings-lib.sh` | Shared settings plumbing: `f_ss_fail_*` (exit 0/2/1), `f_ss_parse_bool`, `f_ss_require_url/single_line`, `f_ss_merge_add`, `f_ss_merge`, `f_ss_result` (merge + state token), `f_ss_playbooks_for_vars` / `f_ss_apply` / `f_ss_apply_cmd` (`apply` subcommand from `f_managed_vars`). Sourced by every `symbios-settings-*.sh` after `symbios-lib.sh` |
 | `symbios-backup-lib.sh` | Shared backup/restore helpers (sourced by `backup.sh`, `restore.sh`, ...) |
 | `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers | sourced by `symbios-media-*.sh` |
-| `symbios-wol-common.sh` | Shared WoL watcher helpers |
+| `symbios-wol-common.sh` | Shared WoL watcher helpers, incl. `WOL_PROBE_RE` (scanner probe paths) and `f_wol_last_effective_epoch` (last non-probe, 2xx/3xx request) |
 
 ---
 

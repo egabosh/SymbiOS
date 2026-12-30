@@ -85,13 +85,24 @@ do
   if f_evaluate > /dev/null
   then
     g_echo_warn "${WOL_SUSPEND_HOST} idle - suspending via SSH"
+    # Mark asleep before the suspend: systemctl suspend blocks over SSH
+    # until the target resumes, so code after it runs only after
+    # resume/failure. Writing asleep now lets Traefik healthchecks skip
+    # the expected 502 window while the target is actually down.
+    f_asleep_add
     # Arm the NIC Wake-on flag right before suspending; a suspend with an
     # un-armed flag leaves the box unreachable until a manual power-cycle.
     ssh ${WOL_SSHOPTS} "root@${WOL_SUSPEND_HOST}" "ethtool -s ${WOL_SUSPEND_IF} wol g" &>/dev/null
     ssh ${WOL_SSHOPTS} "root@${WOL_SUSPEND_HOST}" "systemctl suspend" &>/dev/null
+    f_rc=$?
     echo "${EPOCHSECONDS}" > "${WOL_LAST_WOL_FILE}"
-    # Tell the Traefik healthcheck to skip this target's routes until it
-    # is back (expected 502s while sleeping must not alert).
-    f_asleep_add
+    # If suspend failed and the host is still reachable, clear asleep so
+    # healthchecks resume. If the host is down, keep asleep set (either
+    # suspend in progress or host crashed/unreachable).
+    if [[ "${f_rc}" -ne 0 ]] && ping -c1 -W2 "${WOL_SUSPEND_HOST}" &>/dev/null
+    then
+      g_echo_warn "${WOL_SUSPEND_HOST} suspend command failed (rc=${f_rc}) - target still reachable, clearing asleep"
+      f_asleep_remove
+    fi
   fi
 done
