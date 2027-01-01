@@ -37,14 +37,17 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
+    - name: "01/13 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
+      ansible.builtin.include_tasks: "../shared-tasks/amdgpu-stability.yml"
+
     # pre tasks
-    - name: "01/12 {{ l_playbookname }} - Update APT cache"
+    - name: "02/13 {{ l_playbookname }} - Update APT cache"
       ansible.builtin.apt:
         update_cache: true
       tags: "always"
       changed_when: false
 
-    - name: "02/12 {{ l_playbookname }} - tmp-dir for tarball downloads"
+    - name: "03/13 {{ l_playbookname }} - tmp-dir for tarball downloads"
       ansible.builtin.file:
         path: "{{ rocm_tarball_dir }}"
         state: "directory"
@@ -54,7 +57,7 @@
         # 0755 - a differing mode would flip-flop changed on every run.
         mode: "0755"
 
-    - name: "03/12 {{ l_playbookname }} - Install base packages (curl, tar, zstd, ca-certificates, wget)"
+    - name: "04/13 {{ l_playbookname }} - Install base packages (curl, tar, zstd, ca-certificates, wget)"
       ansible.builtin.apt:
         name:
           - "curl"
@@ -65,7 +68,7 @@
         state: "present"
 
     # ROCm version detection (stable channel, newest version wins)
-    - name: "04/12 {{ l_playbookname }} - Query latest stable ROCm version"
+    - name: "05/13 {{ l_playbookname }} - Query latest stable ROCm version"
       ansible.builtin.shell: |
         set -euo pipefail
         curl -fsSL "{{ rocm_tarball_index }}" \
@@ -78,24 +81,24 @@
       changed_when: false
       failed_when: "rocm_latest.rc != 0 or (rocm_latest.stdout | trim | length == 0)"
 
-    - name: "05/12 {{ l_playbookname }} - Set ROCm version facts"
+    - name: "06/13 {{ l_playbookname }} - Set ROCm version facts"
       ansible.builtin.set_fact:
         rocm_version: "{{ rocm_latest.stdout | trim }}"
         rocm_dir: "{{ rocm_install_root }}/rocm-{{ rocm_latest.stdout | trim }}"
         rocm_tarball: "{{ rocm_tarball_dir }}/therock-dist-linux-{{ rocm_gpu_target }}-all-{{ rocm_latest.stdout | trim }}.tar.gz"
 
-    - name: "06/12 {{ l_playbookname }} - Check installed ROCm version marker"
+    - name: "07/13 {{ l_playbookname }} - Check installed ROCm version marker"
       ansible.builtin.stat:
         path: "{{ rocm_install_root }}/rocm-{{ rocm_version }}/.info/version"
       register: "rocm_installed"
 
-    - name: "07/12 {{ l_playbookname }} - Check tarball checksum sidecar"
+    - name: "08/13 {{ l_playbookname }} - Check tarball checksum sidecar"
       ansible.builtin.stat:
         path: "{{ rocm_tarball }}.sha256"
       register: "rocm_sidecar"
 
     # 2.8 GB download; skipped entirely when the version is already installed.
-    - name: "08/12 {{ l_playbookname }} - Download ROCm tarball (if not installed)"
+    - name: "09/13 {{ l_playbookname }} - Download ROCm tarball (if not installed)"
       ansible.builtin.get_url:
         url: "{{ rocm_tarball_index }}therock-dist-linux-{{ rocm_gpu_target }}-all-{{ rocm_version }}.tar.gz"
         dest: "{{ rocm_tarball }}"
@@ -105,7 +108,7 @@
         checksum: "{{ ('sha256:' + ((lookup('file', rocm_tarball + '.sha256') | trim).split() | first)) if rocm_sidecar.stat.exists else omit }}"
       when: "not rocm_installed.stat.exists"
 
-    - name: "09/12 {{ l_playbookname }} - Write tarball checksum sidecar"
+    - name: "10/13 {{ l_playbookname }} - Write tarball checksum sidecar"
       ansible.builtin.shell: |
         set -euo pipefail
         sha256sum "{{ rocm_tarball }}" | awk '{print $1}' > "{{ rocm_tarball }}.sha256"
@@ -115,7 +118,7 @@
 
     # The tarball extracts as ./... (no wrapper dir), so the target dir is
     # created first. .info/version inside marks a complete extraction.
-    - name: "10/12 {{ l_playbookname }} - Extract ROCm tarball to versioned dir"
+    - name: "11/13 {{ l_playbookname }} - Extract ROCm tarball to versioned dir"
       ansible.builtin.shell: |
         set -euo pipefail
         mkdir -p "{{ rocm_dir }}"
@@ -128,7 +131,7 @@
     # build prefix, ComfyUI LD_LIBRARY_PATH/PATH). force: true re-points it
     # when a newer version was installed; old versioned dirs remain on disk
     # but are not used as a fallback.
-    - name: "11/12 {{ l_playbookname }} - Point /opt/rocm symlink at the installed version"
+    - name: "12/13 {{ l_playbookname }} - Point /opt/rocm symlink at the installed version"
       ansible.builtin.file:
         src: "{{ rocm_dir }}"
         dest: "{{ rocm_symlink }}"
@@ -136,7 +139,7 @@
         force: true
 
     # Generic GPU / ROCm helper tools
-    - name: "12/12 {{ l_playbookname }} - Install generic GPU/ROCm helper packages"
+    - name: "13/13 {{ l_playbookname }} - Install generic GPU/ROCm helper packages"
       ansible.builtin.apt:
         name:
           - "pciutils"

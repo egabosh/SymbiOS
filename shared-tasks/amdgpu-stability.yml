@@ -1,0 +1,131 @@
+# Shared task: AMD Radeon GPU compute stability (kernel cmdline, sysctl, THP).
+#
+# Mitigates total host freezes seen with ROCm/HIP compute workloads that keep
+# host-resident expert buffers registered with KFD SVM (hipHostRegister /
+# userptr, not mlocked) and churn queues (model load/unload, prompt bursts):
+#   - With PP_GFXOFF_MASK (0x8000) enabled, KFD queue eviction / SVM restore and
+#     queue teardown drive AllowGfxOff/DisallowGfxOff SMU transitions. A hung
+#     DisallowGfxOff (SMU msg 0x29) shows up as "SMU: No response msg_reg: 29" /
+#     "Failed to disable gfxoff!" right before ring/MES timeouts and host freeze.
+#     Clearing bit 0x8000 from the default 0xfff7bfff gives 0xfff73fff: GFXOFF is
+#     never entered and amdgpu_gfx_do_off_ctrl() returns early, while OverDrive
+#     (0x4000) stays disabled. amdgpu_gfx_do_off_ctrl() gates on PP_GFXOFF_MASK.
+#   - amdgpu.runpm=0 keeps dGPUs out of BACO runtime suspend. amdgpu.aspm=0
+#     skips the NBIO chip-internal ASPM programming (soc24_program_aspm) and
+#     pcie_aspm=off disables the kernel PCIe ASPM policy engine, so no kernel
+#     side adds ASPM transitions on top of the firmware configuration. Note:
+#     neither clears L1 enable bits firmware already programmed into LnkCtl
+#     (upstream pcie_no_aspm(): "prevent the kernel from modifying existing
+#     hardware state, not to clear existing state"); clearing those needs a
+#     userspace setpci pass or a BIOS setting.
+#   - iommu=pt switches the IOMMU default DMA domain from DMA-FQ Translated to
+#     passthrough: avoids DMA-map table churn on KFD SVM mappings and removes the
+#     DMA translation bottleneck on host-expert copies (Strata AMD_HIP.md).
+#   - THP direct compaction (defrag=madvise), khugepaged defrag and proactive
+#     compaction migrate un-mlocked GPU-registered host pages, firing MMU
+#     notifiers -> kgd2kfd_quiesce_mm -> KFD queue eviction storms
+#     (svm_range_restore_work / mmput_async_fn CPU hog warnings). Setting THP
+#     defrag=never, khugepaged/defrag=0, vm.compaction_proactiveness=0 and
+#     kernel.numa_balancing=0 stops that migration while keeping THP madvise
+#     enabled (upstream reference: ROCm/TheRock#9299, #9861). cwsr_enable is
+#     intentionally left at its default (1) - disabling CWSR breaks eviction.
+#
+# sysctl and THP settings are applied immediately on change and re-applied at
+# boot by systemd-sysctl and systemd-tmpfiles. Kernel command line changes take
+# effect on the next reboot; this file never reboots the host itself.
+# No-ops on hosts without an AMD GPU display/3D PCI function.
+#
+# Required vars: none (callers pass their l_playbookname play var).
+
+- name: "01/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Detect AMD GPU display/3D controllers"
+  ansible.builtin.shell: |
+    for d in /sys/bus/pci/devices/*; do
+      [[ $(cat "$d/vendor" 2>/dev/null) == "0x1002" && $(cat "$d/class" 2>/dev/null) == 0x03* ]] && { echo yes; exit 0; }
+    done
+    echo no
+  args:
+    executable: /bin/bash
+  register: l_amdgpu_stability_detect
+  changed_when: false
+
+- name: "02/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Check for update-grub binary"
+  ansible.builtin.stat:
+    path: "/usr/sbin/update-grub"
+  register: l_amdgpu_stability_update_grub_bin
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+
+- name: "03/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Write GRUB amdgpu stability drop-in"
+  ansible.builtin.copy:
+    dest: "/etc/default/grub.d/90-amdgpu-compute-stability.cfg"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    validate: "/bin/bash -n %s"
+    content: |
+      # Managed by SymbiOS shared-tasks/amdgpu-stability.yml.
+      # 0xfff7bfff & ~0x8000 = 0xfff73fff (PP_GFXOFF_MASK off, PP_OVERDRIVE_MASK off).
+      # pcie_aspm=off disables the kernel ASPM policy engine; it does not clear
+      # L1 enable bits already programmed by firmware (by design).
+      GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} amdgpu.ppfeaturemask=0xfff73fff amdgpu.runpm=0 amdgpu.aspm=0 iommu=pt pcie_aspm=off"
+  register: l_amdgpu_stability_grub_cfg
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+    - "l_amdgpu_stability_update_grub_bin.stat.exists"
+
+- name: "04/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Regenerate GRUB config when drop-in changed"
+  ansible.builtin.command: "/usr/sbin/update-grub"
+  register: l_amdgpu_stability_grub_update
+  changed_when: "l_amdgpu_stability_grub_update.rc == 0"
+  failed_when: "l_amdgpu_stability_grub_update.rc != 0"
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+    - "l_amdgpu_stability_grub_cfg is changed"
+
+- name: "05/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Write sysctl compaction and NUMA drop-in"
+  ansible.builtin.copy:
+    dest: "/etc/sysctl.d/90-amdgpu-compute-stability.conf"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    content: |
+      # Managed by SymbiOS shared-tasks/amdgpu-stability.yml.
+      # Avoid page migration / NUMA balancing of GPU-registered host memory.
+      kernel.numa_balancing = 0
+      vm.compaction_proactiveness = 0
+  register: l_amdgpu_stability_sysctl_cfg
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+
+- name: "06/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Apply sysctl drop-in when changed"
+  ansible.builtin.command: "/usr/sbin/sysctl -p /etc/sysctl.d/90-amdgpu-compute-stability.conf"
+  register: l_amdgpu_stability_sysctl_apply
+  changed_when: "l_amdgpu_stability_sysctl_apply.rc == 0"
+  failed_when: "l_amdgpu_stability_sysctl_apply.rc != 0"
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+    - "l_amdgpu_stability_sysctl_cfg is changed"
+
+- name: "07/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Write THP defrag tmpfiles drop-in"
+  ansible.builtin.copy:
+    dest: "/etc/tmpfiles.d/90-amdgpu-compute-stability.conf"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    content: |
+      # Managed by SymbiOS shared-tasks/amdgpu-stability.yml.
+      # Keep THP madvise enabled but never compact/migrate pages (incl. khugepaged).
+      w /sys/kernel/mm/transparent_hugepage/defrag - - - - never
+      w /sys/kernel/mm/transparent_hugepage/khugepaged/defrag - - - - 0
+  register: l_amdgpu_stability_tmpfiles_cfg
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+
+- name: "08/08 SHARED amdgpu-stability.yml {{ l_playbookname }} - Apply THP tmpfiles drop-in when changed"
+  ansible.builtin.command: "/usr/bin/systemd-tmpfiles --create /etc/tmpfiles.d/90-amdgpu-compute-stability.conf"
+  register: l_amdgpu_stability_tmpfiles_apply
+  changed_when: "l_amdgpu_stability_tmpfiles_apply.rc == 0"
+  failed_when: "l_amdgpu_stability_tmpfiles_apply.rc != 0"
+  when:
+    - "l_amdgpu_stability_detect.stdout | trim == 'yes'"
+    - "l_amdgpu_stability_tmpfiles_cfg is changed"

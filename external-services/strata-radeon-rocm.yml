@@ -154,13 +154,13 @@
     ansible_remote_tmp: "/opt/tmp/ansible_$$"
 
   tasks:
-    # Data preparation shared with strata-docker.yml: repo, venv, GGUF
-    # downloads, conversions, MTP, API key and the image models (33 tasks,
-    # all creates:-guarded or checksum-pinned, no-op on an existing host).
-    - name: "01/22 {{ l_playbookname }} - Include shared Strata data preparation"
+    - name: "01/23 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
+      ansible.builtin.include_tasks: "../shared-tasks/amdgpu-stability.yml"
+
+    - name: "02/23 {{ l_playbookname }} - Include shared Strata data preparation"
       ansible.builtin.include_tasks: "../shared-tasks/strata-data.yml"
 
-    - name: "02/22 {{ l_playbookname }} - Verify ROCm install"
+    - name: "03/23 {{ l_playbookname }} - Verify ROCm install"
       ansible.builtin.command:
         argv:
           - "{{ rocm_path }}/bin/rocminfo"
@@ -172,26 +172,26 @@
     # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
     # newer TheRock version. The stamp records the symlink target of the last
     # build; a mismatch (or a missing stamp) re-triggers the build.
-    - name: "03/22 {{ l_playbookname }} - Check ROCm symlink target"
+    - name: "04/23 {{ l_playbookname }} - Check ROCm symlink target"
       ansible.builtin.stat:
         path: "{{ rocm_path }}"
         follow: false
       register: "rocm_link"
 
-    - name: "04/22 {{ l_playbookname }} - Read last-build ROCm stamp"
+    - name: "05/23 {{ l_playbookname }} - Read last-build ROCm stamp"
       ansible.builtin.slurp:
         src: "{{ strata_build_dir }}/.rocm-target"
       register: "rocm_stamp"
       failed_when: false
 
-    - name: "05/22 {{ l_playbookname }} - ROCm target changed since last build"
+    - name: "06/23 {{ l_playbookname }} - ROCm target changed since last build"
       ansible.builtin.set_fact:
         rocm_target_changed: >-
           {{ (not rocm_link.stat.exists)
              or (rocm_link.stat.lnk_source | default('') != (rocm_stamp.content | default('') | b64decode | trim)) }}
 
     # Engine and vision builds (the data-prep packages cover the rest).
-    - name: "06/22 {{ l_playbookname }} - Install build dependencies"
+    - name: "07/23 {{ l_playbookname }} - Install build dependencies"
       ansible.builtin.apt:
         name:
           - "build-essential"
@@ -199,7 +199,7 @@
           - "pkg-config"
         state: "present"
 
-    - name: "07/22 {{ l_playbookname }} - Check if Strata engine binary exists"
+    - name: "08/23 {{ l_playbookname }} - Check if Strata engine binary exists"
       ansible.builtin.stat:
         path: "{{ strata_build_dir }}/strata"
       register: "strata_binary"
@@ -208,7 +208,7 @@
     # the llama.cpp playbook). STRATA_GEOMETRY=q4_lite compiles the Qwen4
     # speed paths; the build dir is wiped so a ROCm target change reconfigures
     # from scratch (the cached compiler paths point into the old symlink).
-    - name: "08/22 {{ l_playbookname }} - Build Strata engine (HIP, gfx1100)"
+    - name: "09/23 {{ l_playbookname }} - Build Strata engine (HIP, gfx1100)"
       ansible.builtin.shell: |
         set -euo pipefail
         cd {{ strata_dir }}
@@ -240,7 +240,7 @@
 
     # Stamp the symlink target this build was made against; task 04 reads it
     # back on the next run to detect a ROCm update.
-    - name: "09/22 {{ l_playbookname }} - Write ROCm build stamp"
+    - name: "10/23 {{ l_playbookname }} - Write ROCm build stamp"
       ansible.builtin.copy:
         content: "{{ rocm_link.stat.lnk_source | default('') }}\n"
         dest: "{{ strata_build_dir }}/.rocm-target"
@@ -251,13 +251,13 @@
     # hipBLASLt tables per arch/version under terminal/tools/hip. The engine
     # picks the table matching its bundled hipBLASLt from tuning/ next to the
     # binary, so copy every gfx1100 table and let it choose.
-    - name: "10/22 {{ l_playbookname }} - Find bundled gfx1100 tuning tables"
+    - name: "11/23 {{ l_playbookname }} - Find bundled gfx1100 tuning tables"
       ansible.builtin.find:
         paths: "{{ strata_dir }}/terminal/tools/hip"
         patterns: "gfx1100-hipblaslt-*.txt"
       register: "strata_tuning_files"
 
-    - name: "11/22 {{ l_playbookname }} - Install tuning tables beside the engine"
+    - name: "12/23 {{ l_playbookname }} - Install tuning tables beside the engine"
       ansible.builtin.copy:
         src: "{{ item.path }}"
         dest: "{{ strata_build_dir }}/tuning/"
@@ -273,12 +273,12 @@
     # never tokenizes and ignores --model). CPU-only build, runs resident in
     # RAM (docs/QWEN4_35B.md section 10). The server adds --vision to the
     # engine args when the config carries a vision section.
-    - name: "12/22 {{ l_playbookname }} - Check if strata-vision binary exists"
+    - name: "13/23 {{ l_playbookname }} - Check if strata-vision binary exists"
       ansible.builtin.stat:
         path: "{{ strata_vision_dir }}/bin/strata-vision"
       register: "strata_vision_binary"
 
-    - name: "13/22 {{ l_playbookname }} - Build strata-vision reader (CPU)"
+    - name: "14/23 {{ l_playbookname }} - Build strata-vision reader (CPU)"
       ansible.builtin.shell: |
         set -euo pipefail
         cd {{ strata_dir }}
@@ -307,7 +307,7 @@
     # (engine-image/BUILD.json); a matching stamp makes it a no-op. The
     # container variant (strata-docker.yml) builds the same binary in a
     # throwaway container from the pinned image instead.
-    - name: "14/22 {{ l_playbookname }} - Build sd-cli image engine (HIP, gfx1100)"
+    - name: "15/23 {{ l_playbookname }} - Build sd-cli image engine (HIP, gfx1100)"
       ansible.builtin.command:
         cmd: >-
           {{ strata_venv }}/bin/python {{ strata_dir }}/terminal/tools/image/install.py
@@ -321,7 +321,7 @@
     # need no change when switching. No api_key in the JSON - the unit's
     # ExecStart passes --api-key ${LLAMA_API_KEY} from the EnvironmentFile
     # (single source of truth: /etc/llama-server/api-key).
-    - name: "15/22 {{ l_playbookname }} - Deploy Strata server config"
+    - name: "16/23 {{ l_playbookname }} - Deploy Strata server config"
       ansible.builtin.copy:
         dest: "{{ strata_dir }}/strata.json"
         owner: "root"
@@ -401,7 +401,7 @@
 
     # Mutual exclusion with llama-server: both load the model onto the same two
     # GPUs. Conflicts= makes systemd stop the other one when this starts.
-    - name: "16/22 {{ l_playbookname }} - Deploy systemd service file"
+    - name: "17/23 {{ l_playbookname }} - Deploy systemd service file"
       ansible.builtin.copy:
         content: |
           [Unit]
@@ -459,7 +459,7 @@
         mode: 0644
       notify: "HANDLER {{ l_playbookname }} - Restart strata-server"
 
-    - name: "17/22 {{ l_playbookname }} - Allow Strata port through UFW"
+    - name: "18/23 {{ l_playbookname }} - Allow Strata port through UFW"
       community.general.ufw:
         rule: "allow"
         port: "{{ server_port }}"
@@ -478,11 +478,11 @@
     # and both "false" | bool and a bare `when: strata_active` treat a
     # non-empty string as truthy. The membership test below is the only
     # reliable form for CLI overrides.
-    - name: "18/22 {{ l_playbookname }} - Resolve active server"
+    - name: "19/23 {{ l_playbookname }} - Resolve active server"
       ansible.builtin.set_fact:
         l_strata_active: "{{ (strata_active | string | trim | lower) in ['true', '1', 'yes', 'y', 'on'] }}"
 
-    - name: "19/22 {{ l_playbookname }} - Enable and start strata-server (active)"
+    - name: "20/23 {{ l_playbookname }} - Enable and start strata-server (active)"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         enabled: true
@@ -494,7 +494,7 @@
     # strata-server starts above. The systemd module returns a status dict (no
     # rc); a missing unit fails with a "Could not find the unit" message, which
     # is tolerated so a host without the llama.cpp playbook still switches.
-    - name: "20/22 {{ l_playbookname }} - Disable llama-server (strata active)"
+    - name: "21/23 {{ l_playbookname }} - Disable llama-server (strata active)"
       ansible.builtin.systemd:
         name: "llama-server"
         enabled: false
@@ -504,7 +504,7 @@
         'Could not find the unit' not in (strata_disable_llama.msg | default(''))
       when: l_strata_active
 
-    - name: "21/22 {{ l_playbookname }} - Enable and start llama-server (strata inactive)"
+    - name: "22/23 {{ l_playbookname }} - Enable and start llama-server (strata inactive)"
       ansible.builtin.systemd:
         name: "llama-server"
         enabled: true
@@ -514,7 +514,7 @@
 
     # Disable only; the stop happens via Conflicts=strata-server.service when
     # llama-server starts above.
-    - name: "22/22 {{ l_playbookname }} - Disable strata-server (strata inactive)"
+    - name: "23/23 {{ l_playbookname }} - Disable strata-server (strata inactive)"
       ansible.builtin.systemd:
         name: "{{ service_name }}"
         enabled: false

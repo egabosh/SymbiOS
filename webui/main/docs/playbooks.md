@@ -1182,6 +1182,34 @@ builds and the service wiring stay in the calling playbook.
       include_tasks: ../shared-tasks/strata-data.yml
 ```
 
+### `shared-tasks/amdgpu-stability.yml` - AMD Radeon compute host stability
+
+Host-level mitigations for SMU hangs and total host freezes under ROCm/HIP
+inference with host-resident expert offload (KFD SVM userptr, not mlocked) and
+queue churn. Applies a GRUB drop-in
+(`/etc/default/grub.d/90-amdgpu-compute-stability.cfg`, runs `update-grub` on
+change) setting `amdgpu.ppfeaturemask=0xfff73fff` (disables `PP_GFXOFF_MASK`
+GFXOFF `0x8000`, keeps `PP_OVERDRIVE_MASK` `0x4000` off), `amdgpu.runpm=0`
+(no BACO runtime suspend), `amdgpu.aspm=0` (NBIO chip-internal ASPM off),
+`iommu=pt` (IOMMU passthrough default domain instead of `DMA-FQ`) and
+`pcie_aspm=off` (kernel PCIe ASPM policy engine off; L1 enable bits already
+programmed by firmware stay set by design). Also applies and
+persists `vm.compaction_proactiveness=0`, `kernel.numa_balancing=0`,
+`transparent_hugepage/defrag=never` and `khugepaged/defrag=0` (via
+`/etc/sysctl.d/90-amdgpu-compute-stability.conf` and
+`/etc/tmpfiles.d/90-amdgpu-compute-stability.conf`) so THP/page migration does
+not trigger KFD queue eviction storms; THP `madvise` and `cwsr_enable=1` stay
+untouched. Sysctl and THP values apply immediately on change; kernel command
+line values require a reboot (never auto-reboots). No-ops on hosts without an
+AMD GPU display/3D PCI function. No required vars. Callers:
+`external-services/radeon-rocm.yml`, `llamacpp-radeon-rocm.yml`,
+`ollama-radeon-rocm.yml`, `strata-radeon-rocm.yml` and `strata-docker.yml`.
+
+```yaml
+    - name: Apply shared AMD GPU compute stability settings
+      ansible.builtin.include_tasks: ../shared-tasks/amdgpu-stability.yml
+```
+
 ### `shared-tasks/compose-recreate.yml` - recreate compose stack
 
 Recreates a service compose stack (`up -d --force-recreate` in

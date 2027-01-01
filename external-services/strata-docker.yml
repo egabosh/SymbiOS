@@ -96,15 +96,15 @@
       when: "l_strata_docker_active | default(true)"
 
   tasks:
-    # Data preparation shared with strata-radeon-rocm.yml: repo, venv, GGUF
-    # downloads, conversions, MTP, API key and the image models (33 tasks,
-    # all creates:-guarded or checksum-pinned, no-op on an existing host).
-    - name: "01/24 {{ l_playbookname }} - Include shared Strata data preparation"
+    - name: "01/27 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
+      ansible.builtin.include_tasks: "../shared-tasks/amdgpu-stability.yml"
+
+    - name: "02/27 {{ l_playbookname }} - Include shared Strata data preparation"
       ansible.builtin.include_tasks: "../shared-tasks/strata-data.yml"
 
     # Guard after the data prep: the hardlinks and the sd-cli build below
     # need the prepared artifacts and the image models.
-    - name: "02/24 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
+    - name: "03/27 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
       ansible.builtin.stat:
         path: "{{ item }}"
       register: "l_required"
@@ -115,13 +115,12 @@
         - "{{ conv_dir }}/atomicchat-trunk40.gguf"
         - "{{ conv_dir }}/atomicchat-ple-q8_0.gguf"
         - "{{ mtp_dir }}/rt-q4/dense.bin"
-        - "{{ strata_engine_image_dir }}"
         - "{{ strata_image_models_dir }}/qwen-image-2.1-turbo-{{ strata_image_quant }}.gguf"
         - "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors"
         - "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
         - "{{ strata_api_key_file }}"
 
-    - name: "03/24 {{ l_playbookname }} - Create data, model and compose directories"
+    - name: "04/27 {{ l_playbookname }} - Create data, model and compose directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -135,13 +134,13 @@
         - "{{ strata_docker_models }}"
         - "{{ strata_docker_compose_dir }}"
 
-    - name: "04/24 {{ l_playbookname }} - Read shared API key"
+    - name: "05/27 {{ l_playbookname }} - Read shared API key"
       ansible.builtin.slurp:
         src: "{{ strata_api_key_file }}"
       register: "l_api_key_raw"
       no_log: true
 
-    - name: "05/24 {{ l_playbookname }} - Write private env file for the API key"
+    - name: "06/27 {{ l_playbookname }} - Write private env file for the API key"
       ansible.builtin.copy:
         dest: "{{ strata_docker_compose_dir }}/serve.env"
         content: "STRATA_API_KEY={{ (l_api_key_raw.content | b64decode | trim) | regex_replace('^LLAMA_API_KEY=', '') }}\n"
@@ -151,17 +150,17 @@
 
     # Hardlinks keep the source GGUFs and prepared artifacts on the same inode:
     # no second 35 GB copy, and the container reads exactly the native model.
-    - name: "06/24 {{ l_playbookname }} - Hardlink prepared Qwen4 pack"
+    - name: "07/27 {{ l_playbookname }} - Hardlink prepared Qwen4 pack"
       ansible.builtin.command: "cp -al {{ pack_dir }} {{ strata_docker_data }}/Strata-data/packs/atomicchat"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/packs/atomicchat/index.txt"
 
-    - name: "07/24 {{ l_playbookname }} - Hardlink MTP draft runtime"
+    - name: "08/27 {{ l_playbookname }} - Hardlink MTP draft runtime"
       ansible.builtin.command: "cp -al {{ mtp_dir }}/rt-q4 {{ strata_docker_data }}/Strata-data/mtp/rt-q4"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/mtp/rt-q4/dense.bin"
 
-    - name: "08/24 {{ l_playbookname }} - Hardlink converted trunk and PLE GGUFs"
+    - name: "09/27 {{ l_playbookname }} - Hardlink converted trunk and PLE GGUFs"
       ansible.builtin.command: "cp -al {{ conv_dir }}/{{ item }} {{ strata_docker_data }}/Strata-data/conv/{{ item }}"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/conv/{{ item }}"
@@ -169,7 +168,7 @@
         - "atomicchat-trunk40.gguf"
         - "atomicchat-ple-q8_0.gguf"
 
-    - name: "09/24 {{ l_playbookname }} - Hardlink source AD-IQ4_XS GGUFs and vision projector"
+    - name: "10/27 {{ l_playbookname }} - Hardlink source AD-IQ4_XS GGUFs and vision projector"
       ansible.builtin.command: "cp -al {{ models_dir }}/{{ item }} {{ strata_docker_models }}/{{ item }}"
       args:
         creates: "{{ strata_docker_models }}/{{ item }}"
@@ -178,29 +177,35 @@
         - "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
         - "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
 
-    - name: "10/24 {{ l_playbookname }} - Hardlink image-generation models"
+    - name: "11/27 {{ l_playbookname }} - Hardlink image-generation models"
       ansible.builtin.command: "cp -al {{ strata_image_models_dir }} {{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo/qwen-image-2.1-turbo-Q4_K_M.gguf"
 
     # sd-cli (stable-diffusion.cpp) for the image endpoint: the container
-    # image ships neither sd-cli nor a host ROCm install - so the build runs
-    # in a throwaway container from the same pinned image: the repo is mounted
-    # read-write, cmake/build-essential/libomp5 come from apt (the image's
-    # bundled python3 runs tools/image/install.py), and the stamped binary
-    # lands in the mounted engine-image/ directory. A matching BUILD.json
-    # stamp makes install.py print "already built" and exit without compiling.
+    # image ships neither sd-cli nor a compiler toolchain - so the build runs
+    # in a throwaway container from the same pinned image with the repo
+    # mounted at /repo. The image's bundled python (/opt/strata/terminal/
+    # python) has no pip/ensurepip: bootstrap pip via get-pip.py into it (all
+    # inside the container layer, discarded by --rm). setup.py's rocm_root()
+    # finds no system ROCm at /opt/rocm and therefore installs AMD's TheRock
+    # rocm[libraries,devel] wheels (~10 GB, container-local) to compile
+    # against; ensure_build_tools() also uses pip for missing cmake/ninja.
+    # Runtime libs come from the image's component engine dir (ROCm 7.10,
+    # same major.minor family as the 7.10 TheRock pin) plus engine-image/lib
+    # (libomp.so copied there below). A matching BUILD.json stamp makes
+    # install.py print "already built" and skip the build on later runs.
     # The image ENTRYPOINT is tini + entrypoint.sh (the serve dispatcher), so
     # the build overrides it with plain bash. --network host: the host's
     # systemd-resolved stub (127.0.0.53) is not reachable from the bridge
     # network, so apt in a bridged container cannot resolve the Ubuntu mirrors.
-    - name: "11/24 {{ l_playbookname }} - Read sd-cli build stamp"
+    - name: "12/27 {{ l_playbookname }} - Read sd-cli build stamp"
       ansible.builtin.slurp:
         src: "{{ strata_engine_image_dir }}/BUILD.json"
       register: "l_sdcli_stamp"
       failed_when: false
 
-    - name: "12/24 {{ l_playbookname }} - Build sd-cli in a throwaway container (HIP, gfx1100)"
+    - name: "13/27 {{ l_playbookname }} - Build sd-cli in a throwaway container (HIP, gfx1100)"
       ansible.builtin.command:
         argv:
           - "docker"
@@ -212,33 +217,34 @@
           - "{{ strata_dir }}:/repo"
           - "-w"
           - "/repo/terminal"
-          - "-e"
-          - "ROCM_PATH=/opt/rocm"
           - "--entrypoint"
           - "bash"
           - "{{ strata_docker_image }}"
           - "-ec"
           - |
+            PY=/opt/strata/terminal/python/bin/python3
             command -v cmake >/dev/null 2>&1 || {
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends cmake build-essential
             }
-            # sd-cli needs libomp.so; the image ships no ROCm of its own
-            # (the previous compose masked this with a read-only host
-            # /opt/rocm mount). apt's libomp5 carries the OpenMP runtime;
-            # copy it next to sd-cli under the plain name the binary links.
+            # sd-cli needs libomp.so; apt's libomp5 carries the OpenMP
+            # runtime, copied next to sd-cli under the plain name it links.
             if [ ! -e engine-image/lib/libomp.so ]; then
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends libomp5
               mkdir -p engine-image/lib
               cp -a /usr/lib/llvm-18/lib/libomp.so.5 engine-image/lib/libomp.so
             fi
-            /opt/strata/terminal/python/bin/python3 tools/image/install.py --backend hip --arch gfx1100 --build-only
+            if ! "$PY" -m pip --version >/dev/null 2>&1; then
+              "$PY" -c 'import urllib.request; urllib.request.urlretrieve("https://bootstrap.pypa.io/get-pip.py", "/tmp/get-pip.py")'
+              "$PY" /tmp/get-pip.py --quiet --disable-pip-version-check
+            fi
+            "$PY" tools/image/install.py --backend hip --arch gfx1100 --build-only
       register: "l_sdcli_build"
       changed_when: "'already built' not in l_sdcli_build.stdout"
-      timeout: 3600
+      timeout: 7200
 
-    - name: "13/24 {{ l_playbookname }} - Write Strata run config for the q4_lite shape engine"
+    - name: "14/27 {{ l_playbookname }} - Write Strata run config for the q4_lite shape engine"
       ansible.builtin.copy:
         dest: "{{ strata_docker_data }}/install/strata-iq3_s.json"
         mode: "0644"
@@ -309,7 +315,14 @@
           }
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
 
-    - name: "14/24 {{ l_playbookname }} - Write docker-compose.yml"
+    # Host render GID for /dev/kfd and /dev/dri/renderD* (Mint 27 uses 990,
+    # older Mint 992; hardcoding the GID breaks container GPU access).
+    - name: "15/27 {{ l_playbookname }} - Read host render group GID"
+      ansible.builtin.getent:
+        database: group
+        key: "render"
+
+    - name: "16/27 {{ l_playbookname }} - Write docker-compose.yml"
       ansible.builtin.copy:
         dest: "{{ strata_docker_compose_dir }}/docker-compose.yml"
         mode: "0640"
@@ -345,7 +358,7 @@
                 - /dev/dri:/dev/dri
               group_add:
                 - video
-                - "992"
+                - "{{ ansible_facts.getent_group.render[1] }}"
               ports:
                 - "0.0.0.0:8080:8080"
                 - "[::]:8080:8080"
@@ -376,7 +389,7 @@
                 start_period: 120s
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
 
-    - name: "15/24 {{ l_playbookname }} - Write systemd unit wrapping docker compose"
+    - name: "17/27 {{ l_playbookname }} - Write systemd unit wrapping docker compose"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/strata-docker.service"
         mode: "0644"
@@ -403,26 +416,29 @@
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
 
     # Mutual exclusion with the native servers: both load the model onto the
-    # same two GPUs. blockinfile create: true also works when the native
-    # strata-server.service is not installed (fresh host, Docker-only chain);
-    # insertafter then falls back to appending, and the Conflicts= line lands
-    # in the unit's own [Unit] section (the native playbook adds it there too).
-    - name: "16/24 {{ l_playbookname }} - Make native strata-server conflict with the compose unit"
+    # same two GPUs. Only patch an existing native unit - creating a stub via
+    # create: true would leave a sectionless unit file on Docker-only hosts.
+    - name: "18/27 {{ l_playbookname }} - Check for native strata-server unit"
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/strata-server.service"
+      register: "l_native_unit_stat"
+
+    - name: "19/27 {{ l_playbookname }} - Make native strata-server conflict with the compose unit"
       ansible.builtin.blockinfile:
         path: "/etc/systemd/system/strata-server.service"
         block: "Conflicts=strata-docker.service"
         marker: "# {mark} ANSIBLE MANAGED BLOCK strata-docker-conflict"
         insertafter: "^Conflicts=llama-server.service$"
-        create: true
         mode: "0644"
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
+      when: "l_native_unit_stat.stat.exists"
 
-    - name: "17/24 {{ l_playbookname }} - Reload systemd"
+    - name: "20/27 {{ l_playbookname }} - Reload systemd"
       ansible.builtin.systemd:
         daemon_reload: true
       changed_when: false
 
-    - name: "18/24 {{ l_playbookname }} - Pull pinned Strata image"
+    - name: "21/27 {{ l_playbookname }} - Pull pinned Strata image"
       ansible.builtin.command: "docker image pull {{ strata_docker_image }}"
       register: "l_pull"
       changed_when: "'Image is up to date' not in l_pull.stdout and 'Status: Downloaded newer image' in l_pull.stdout"
@@ -430,7 +446,7 @@
 
     # The ufw CLI applies the rule immediately (no reload handler needed,
     # same as every other ufw-allow.yml caller).
-    - name: "19/24 {{ l_playbookname }} - Allow Strata port through UFW"
+    - name: "22/27 {{ l_playbookname }} - Allow Strata port through UFW"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: "{{ server_port }}"
@@ -441,11 +457,11 @@
     # these tasks only set the enabled state. Normalize once: -e
     # strata_docker_active=false arrives as the STRING "false", and both
     # "false" | bool and a bare `when:` treat a non-empty string as truthy.
-    - name: "20/24 {{ l_playbookname }} - Resolve active server"
+    - name: "23/27 {{ l_playbookname }} - Resolve active server"
       ansible.builtin.set_fact:
         l_strata_docker_active: "{{ (strata_docker_active | string | trim | lower) in ['true', '1', 'yes', 'y', 'on'] }}"
 
-    - name: "21/24 {{ l_playbookname }} - Enable and start strata-docker (Docker active)"
+    - name: "24/27 {{ l_playbookname }} - Enable and start strata-docker (Docker active)"
       ansible.builtin.systemd:
         name: "strata-docker"
         enabled: true
@@ -453,19 +469,15 @@
       when: "l_strata_docker_active"
 
     # Disable only; the stop happens via Conflicts=strata-server.service when
-    # strata-docker starts above. A missing unit (fresh host, Docker-only
-    # chain) is tolerated - the native playbook never ran.
-    - name: "22/24 {{ l_playbookname }} - Disable native strata-server (Docker active)"
+    # strata-docker starts above. Skipped on Docker-only hosts where the
+    # native playbook never installed the unit.
+    - name: "25/27 {{ l_playbookname }} - Disable native strata-server (Docker active)"
       ansible.builtin.systemd:
         name: "strata-server"
         enabled: false
-      register: "l_disable_native"
-      failed_when: >-
-        (l_disable_native.msg | default('')) != '' and
-        'Could not find the unit' not in (l_disable_native.msg | default(''))
-      when: "l_strata_docker_active"
+      when: "l_strata_docker_active and l_native_unit_stat.stat.exists"
 
-    - name: "23/24 {{ l_playbookname }} - Enable and start native strata-server (Docker inactive)"
+    - name: "26/27 {{ l_playbookname }} - Enable and start native strata-server (Docker inactive)"
       ansible.builtin.systemd:
         name: "strata-server"
         enabled: true
@@ -473,7 +485,7 @@
         daemon_reload: true
       when: "not l_strata_docker_active"
 
-    - name: "24/24 {{ l_playbookname }} - Disable strata-docker (Docker inactive)"
+    - name: "27/27 {{ l_playbookname }} - Disable strata-docker (Docker inactive)"
       ansible.builtin.systemd:
         name: "strata-docker"
         enabled: false
