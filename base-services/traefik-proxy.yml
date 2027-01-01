@@ -21,7 +21,7 @@
 #     - traefik_service_access
 #   name: Reverse Proxy
 #   short_description: Publish external targets through Traefik
-#   description: Renders one Traefik file-provider snippet per configured forward (proxy-<name>.yml) from the data file <config>/traefik/forwards.yml (managed in the WebUI at /settings/reverse-proxy/). Each forward maps one public hostname to one backend (http/https + host/IP + port) with optional access control (open, local-only, Authelia). Network exposure follows traefik_default_access from Settings -> Access; the forward's access choice stays about authentication. Traefik watches the providers directory, so no restart is needed.
+#   description: Renders one Traefik file-provider snippet per configured forward (proxy-<name>.yml) from the data file <config>/traefik/forwards.yml (managed in the WebUI at /settings/reverse-proxy/). Each forward maps one public hostname to one backend (http/https + host/IP + port) with optional access control (open, local-only, Authelia) and an optional retry middleware (120 attempts, 5s-10s backoff, capped at 10 min via timeout, for backends that wake up on demand, e.g. idle-suspend targets). Network exposure follows traefik_default_access from Settings -> Access; the forward's access choice stays about authentication. Traefik watches the providers directory, so no restart is needed.
 #   author: Oliver Bohlen
 #   version: '1.0'
 #   license: GPLv3
@@ -169,6 +169,8 @@
                   - "secHeaders@file"
                   {{ ('- "allowlocalipsonly@file"' if item.access | default('open') == 'local' else traefik_proxy_access_block) }}
                   {{ '- "authelia@file"' if item.access | default('open') == 'authelia' else '' }}
+                  {{ '- "proxy-' ~ item.name ~ '-retry@file"' if item.retry | default(false) | bool else '' }}
+            {{ ({'middlewares': {'proxy-' ~ item.name ~ '-retry': {'retry': {'attempts': 120, 'initialInterval': '5s', 'timeout': '600s', 'status': ['500-599']}}}} | to_yaml | indent(2)) if item.retry | default(false) | bool else '' }}
             services:
               proxy-{{ item.name }}:
                 loadBalancer:

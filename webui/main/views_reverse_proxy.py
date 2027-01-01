@@ -78,6 +78,10 @@ def _save_command(request, original):
         parts += ['--api']
     else:
         parts += ['--no-api']
+    if 'retry' in request.POST:
+        parts += ['--retry']
+    else:
+        parts += ['--no-retry']
     if 'enabled' in request.POST:
         parts += ['--enabled']
     else:

@@ -798,7 +798,7 @@ texts opportunistically).
 | `symbios-wordpress-env.sh` | Shared-db `.env` with root + per-instance passwords | `<instance> [...]` |
 | `symbios-wordpress-fix-perms.sh` | Docroot ownership + SFTP ACL repair | `<name> ...` |
 | `symbios-media-share.sh` | Group share dirs below `media_root/shared` | `--list\|--create\|--delete --name ...` |
-| `symbios-traefik-proxy-apply.sh` | Validate/apply reverse-proxy forwards (Traefik provider) | `[--apply\|--list\|--import <dir>]` |
+| `symbios-traefik-proxy-apply.sh` | Validate/apply reverse-proxy forwards (Traefik provider); per-forward `retry` flag renders a Traefik retry middleware (120 attempts, 5s-10s backoff, 10 min cap) for backends that wake up on demand | `[--apply\|--list\|--import <dir>]` |
 | `symbios-swapfile.sh` | 8G swapfile on the data disk (basics.yml) | `create\|activate\|cleanup-legacy [data_root]` |
 | `symbios-media-quota.sh` | Project quotas on media libraries/homes/shares (media.yml) | no args |
 | `symbios-media-clear.sh` | Manual audio + video import from the single media inbox | no args |

@@ -32,7 +32,7 @@ Actions (default: --apply):
   --dump                       Print all forwards as JSON (for the WebUI)
   --add --name <n> --host <h> --target <t> --port <p>
       [--scheme http|https] [--access open|local|authelia]
-      [--insecure true|false] [--api|--no-api]
+      [--insecure true|false] [--api|--no-api] [--retry|--no-retry]
       [--enabled|--disabled]
                                Add a forward (fails when the name exists)
   --set --name <n> [same fields as --add]
@@ -90,6 +90,8 @@ for f_entry in f_data:
         sys.exit('invalid port in ' + f_name)
     if f_entry.get('access', 'open') not in ('open', 'local', 'authelia'):
         sys.exit('invalid access in ' + f_name)
+    if 'retry' in f_entry and not isinstance(f_entry['retry'], bool):
+        sys.exit('invalid retry in ' + f_name + ': ' + str(f_entry['retry']))
 print('forwards.yml valid: ' + str(len(f_data)) + ' entries')
 PYEOF
 }
@@ -147,13 +149,15 @@ for f_path in sorted(glob.glob(os.path.join(f_src, '*.yml'))):
             f_access = 'local'
         else:
             f_access = 'open'
+        f_retry = any(m.endswith('-retry@file') for m in f_middle)
         f_name = re.sub(r'^openwrt-openwrt-', 'openwrt-', str(f_router))
         f_name = re.sub(r'\.defiant\.dedyn\.io$', '', f_name)
         f_name = re.sub(r'[^a-z0-9-]', '-', f_name.lower()).strip('-')
         f_data.append({'name': f_name, 'enabled': True, 'host': f_host,
                        'scheme': f_m.group(1), 'target': f_m.group(2),
                        'port': int(f_m.group(3)),
-                       'insecure_skip_verify': True, 'access': f_access})
+                       'insecure_skip_verify': True, 'access': f_access,
+                       'retry': f_retry})
         f_known.add(f_host)
         f_added.append(f_name + ' -> ' + f_host)
 os.makedirs(os.path.dirname(f_dst), exist_ok=True)
@@ -213,12 +217,15 @@ def f_check(entry):
         sys.exit('invalid port in ' + f_name)
     if entry.get('access', 'open') not in ('open', 'local', 'authelia'):
         sys.exit('invalid access in ' + f_name)
+    if 'retry' in entry and not isinstance(entry['retry'], bool):
+        sys.exit('invalid retry in ' + f_name)
 
 if f_action == 'list':
-    print('%-16s %-5s %-32s %-28s %s' % ('NAME', 'ON', 'HOST', 'TARGET', 'ACCESS'))
+    print('%-16s %-5s %-5s %-32s %-28s %s' % ('NAME', 'ON', 'RETRY', 'HOST', 'TARGET', 'ACCESS'))
     for f_e in sorted(f_data, key=lambda e: e.get('name', '')):
-        print('%-16s %-5s %-32s %-28s %s' % (
+        print('%-16s %-5s %-5s %-32s %-28s %s' % (
             f_e.get('name'), 'yes' if f_e.get('enabled', True) else 'no',
+            'yes' if f_e.get('retry', False) else 'no',
             f_e.get('host'),
             '%s://%s:%s' % (f_e.get('scheme', 'http'), f_e.get('target'), f_e.get('port')),
             f_e.get('access', 'open')))
@@ -265,6 +272,10 @@ elif f_action in ('add', 'set'):
         f_entry['api'] = True
     if 'no-api' in f_opts:
         f_entry['api'] = False
+    if 'retry' in f_opts:
+        f_entry['retry'] = True
+    if 'no-retry' in f_opts:
+        f_entry['retry'] = False
     if 'disabled' in f_opts:
         f_entry['enabled'] = False
     if 'enabled' in f_opts:
@@ -346,7 +357,7 @@ do
       f_manage_args+=("$1" "$2")
       shift 2
       ;;
-    --api|--no-api|--enabled|--disabled)
+    --api|--no-api|--enabled|--disabled|--retry|--no-retry)
       f_manage_args+=("$1")
       shift
       ;;
