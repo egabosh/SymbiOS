@@ -96,12 +96,18 @@ do
     ssh ${WOL_SSHOPTS} "root@${WOL_SUSPEND_HOST}" "systemctl suspend" &>/dev/null
     f_rc=$?
     echo "${EPOCHSECONDS}" > "${WOL_LAST_WOL_FILE}"
-    # If suspend failed and the host is still reachable, clear asleep so
-    # healthchecks resume. If the host is down, keep asleep set (either
-    # suspend in progress or host crashed/unreachable).
-    if [[ "${f_rc}" -ne 0 ]] && ping -c1 -W2 "${WOL_SUSPEND_HOST}" &>/dev/null
+    # Suspend succeeded (rc=0): systemctl suspend blocked until the target
+    # resumed, so the host is reachable again - clear asleep immediately
+    # instead of waiting for the next loop iteration (up to 5 min stale).
+    # Suspend failed (rc!=0) and target is still reachable: also clear.
+    # If target is down, keep asleep set (suspend in progress or host
+    # crashed/unreachable).
+    if ping -c1 -W2 "${WOL_SUSPEND_HOST}" &>/dev/null
     then
-      g_echo_warn "${WOL_SUSPEND_HOST} suspend command failed (rc=${f_rc}) - target still reachable, clearing asleep"
+      if [[ "${f_rc}" -ne 0 ]]
+      then
+        g_echo_warn "${WOL_SUSPEND_HOST} suspend command failed (rc=${f_rc}) - target still reachable, clearing asleep"
+      fi
       f_asleep_remove
     fi
   fi
