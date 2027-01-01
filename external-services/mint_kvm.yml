@@ -1,0 +1,165 @@
+# docs:
+#   name: "Linux Mint - KVM"
+#   short_description: "KVM guest/host components, libvirt, pipewire audio tunnel"
+#   description: >
+#     KVM setup for Linux Mint, ported from the old debian/kvm.server and
+#     debian/basics playbooks. Runs on both sides: on a KVM guest it
+#     installs the QXL/SPICE components, qemu-guest-agent and the pipewire
+#     audio tunnel to the host; on a KVM host it installs the qemu/libvirt
+#     packages, adds the default user to the libvirt and kvm groups and
+#     starts libvirtd. The role is detected via the virtualization facts.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-cpu"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint KVM"
+  hosts: "all"
+  gather_facts: true
+
+  vars:
+    l_playbookname: "mint_kvm.yml"
+    managed_id: "mint_kvm.yml"
+    managed_playbook: "mint_kvm.yml"
+    managed_resource_type: "mint_kvm"
+    managed_ref: "kvm"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/14 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/14 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # Role detection: guest gets the QXL/SPICE components and the audio
+    # tunnel, host gets the qemu/libvirt stack.
+    - name: "03/14 {{ l_playbookname }} - Set fact if running on KVM"
+      ansible.builtin.set_fact:
+        is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
+
+    # Guest side.
+    - name: "04/14 {{ l_playbookname }} - Install QXL components only if this is a KVM guest"
+      ansible.builtin.apt:
+        name:
+          - "xserver-xorg-video-qxl"
+          - "spice-vdagent"
+          - "qemu-guest-agent"
+          - "qemu-system-common"
+          - "virtiofsd"
+          - "linux-image-virtual"
+      when: "is_kvm_guest"
+
+    - name: "05/14 {{ l_playbookname }} - Start qemu-guest-agent"
+      ansible.builtin.service:
+        name: "qemu-guest-agent"
+        state: "started"
+        enabled: true
+      when: "is_kvm_guest"
+
+    # The guest tunnels its audio to the host (the host side lives in
+    # tasks/mint/vnet.yml).
+    - name: "06/14 {{ l_playbookname }} - Create /etc/pipewire/pipewire-pulse.conf.d"
+      ansible.builtin.file:
+        path: "/etc/pipewire/pipewire-pulse.conf.d"
+        state: "directory"
+        mode: "0755"
+      when: "is_kvm_guest"
+
+    - name: "07/14 {{ l_playbookname }} - PipeWire audio tunnel to the host"
+      ansible.builtin.copy:
+        dest: "/etc/pipewire/pipewire-pulse.conf.d/99-tunnel.conf"
+        content: |
+          context.modules = [
+            { name = libpipewire-module-pulse-tunnel
+              args = {
+                tunnel.mode = source
+                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
+                node.name = "Input-to-Host"
+                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
+                # pulse.latency = 200
+                # reconnect.interval.ms = 0
+                # stream.props = { }
+              }
+            }
+
+            { name = libpipewire-module-pulse-tunnel
+              args = {
+                tunnel.mode = sink
+                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
+                node.name = "Output-to-Host"
+                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
+                # pulse.latency = 200
+                # reconnect.interval.ms = 0
+                # stream.props = { }
+              }
+            }
+          ]
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      when: "is_kvm_guest"
+
+    # Host side (old debian/kvm.server).
+    - name: "08/14 {{ l_playbookname }} - Install KVM/libvirt if this is not a KVM guest"
+      ansible.builtin.apt:
+        name:
+          # qemu-kvm is a virtual package on Mint 27 (provided by
+          # qemu-system-x86/-arm); qemu-system is the arch-neutral metapackage.
+          - "qemu-system"
+          - "libvirt-daemon-system"
+          - "libvirt-clients"
+          - "bridge-utils"
+          - "virtinst"
+          - "virt-manager"
+          - "virt-top"
+          - "virt-viewer"
+      when: "not is_kvm_guest"
+
+    # The old debian/kvm.server playbook added the UID 1000 user to libvirt
+    # and kvm. getent_passwd is keyed by user name, so the default user is
+    # resolved the same way as in system.yml/desktop.yml.
+    - name: "09/14 {{ l_playbookname }} - Read the passwd database"
+      ansible.builtin.getent:
+        database: "passwd"
+
+    - name: "10/14 {{ l_playbookname }} - Set the default user facts"
+      ansible.builtin.set_fact:
+        l_default_user: "{{ (ansible_facts.getent_passwd | dict2items | selectattr('value.2', 'equalto', '1000') | map(attribute='key') | first) }}"
+        l_default_user_home: "{{ (ansible_facts.getent_passwd | dict2items | selectattr('value.2', 'equalto', '1000') | map(attribute='value.4') | first) }}"
+
+    - name: "11/14 {{ l_playbookname }} - Ensure the libvirt and kvm groups exist"
+      ansible.builtin.group:
+        name: "{{ item }}"
+        state: "present"
+      loop:
+        - "libvirt"
+        - "kvm"
+
+    - name: "12/14 {{ l_playbookname }} - Add the default user to libvirt and kvm"
+      ansible.builtin.user:
+        name: "{{ l_default_user }}"
+        groups:
+          - "libvirt"
+          - "kvm"
+        append: true
+
+    - name: "13/14 {{ l_playbookname }} - Ensure libvirtd is running"
+      ansible.builtin.systemd:
+        name: "libvirtd"
+        state: "started"
+        enabled: true
+      when: "not is_kvm_guest"
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "14/14 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "_managed-state.yml"

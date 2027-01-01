@@ -3,7 +3,7 @@
 #   description: >
 #     Parallel-installable Strata inference server (Niko1221/Strata, pinned rev)
 #     with AMD ROCm (TheRock tarball via /opt/rocm symlink) and the same
-#     AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped model as llamacpp-radeon-rocm.yml
+#     AtomicChat Qwen4-35B-A3B-Uncensored-Unlooped model as mint_llamacpp_radeon_rocm.yml
 #     (GGUF AD-IQ4_XS, converted to a Strata pack: trunk split + native IQ4_XS
 #     experts + PLE table Q4_1->Q8_0 + neutral expert profile + MTP draft pack).
 #     Built from source against /opt/rocm for gfx1100 (STRATA_GEOMETRY=q4_lite),
@@ -12,7 +12,7 @@
 #     against each other (both load the model onto the same GPUs); strata_active
 #     selects which one is enabled+started - the other is stopped and disabled.
 #     Data preparation (repo, venv, GGUF downloads, conversions, MTP, API key,
-#     image models) is shared with strata-docker.yml via
+#     image models) is shared with mint_strata_docker.yml via
 #     shared-tasks/strata-data.yml; this playbook adds the engine and vision
 #     builds, the host sd-cli build and the service wiring.
 #     A/B verdict 2026-12-22 (gfx1100, 60k ctx, MTP): Strata wins decode
@@ -24,9 +24,7 @@
 #     short request during a cold read 4.8s -> 0.2s TTFT; chat -2.3%,
 #     4K +3.0%, concurrent reader -4.4% (all within ship tolerance).
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Strata chat server with ROCm (gfx1100), switchable against llama-server
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active strata-server
 #   actions:
@@ -41,7 +39,7 @@
     TMPDIR: "/opt/tmp"
 
   vars:
-    l_playbookname: "strata-radeon-rocm.yml"
+    l_playbookname: "mint_strata_radeon_rocm.yml"
     strata_dir: "/opt/strata"
     strata_repo: "https://github.com/Niko1221/Strata.git"
     # Pinned source revision (build verified 2026-12-22 on ROCm 10.2.0 / gfx1100).
@@ -49,12 +47,12 @@
     strata_rev: "dcdffb052c29d7268b7ada8e3e761ba32f438170"
     strata_build_dir: "{{ strata_dir }}/build-hip"
     strata_venv: "{{ strata_dir }}/terminal/.venv"
-    # ROCm via the /opt/rocm symlink (radeon-rocm.yml keeps it on the newest
+    # ROCm via the /opt/rocm symlink (mint_radeon_rocm.yml keeps it on the newest
     # TheRock stable tarball). Build and unit resolve the symlink at run time,
     # so a ROCm update only needs a rebuild - the stamp task re-triggers it.
     rocm_path: "/opt/rocm"
     rocm_llvm_bin: "{{ rocm_path }}/lib/llvm/bin"
-    # Source GGUFs: the same AtomicChat AD-IQ4_XS shards llamacpp-radeon-rocm.yml
+    # Source GGUFs: the same AtomicChat AD-IQ4_XS shards mint_llamacpp_radeon_rocm.yml
     # downloads into /opt/llama-models. Reused when present, downloaded otherwise.
     models_dir: "/opt/llama-models"
     model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
@@ -62,7 +60,7 @@
     model_file_2: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
     model_url_2: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
     # Vision projector (picture reader): the same BF16 mmproj
-    # llamacpp-radeon-rocm.yml downloads into /opt/llama-models. Reused when
+    # mint_llamacpp_radeon_rocm.yml downloads into /opt/llama-models. Reused when
     # present, downloaded otherwise.
     mmproj_file: "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
     mmproj_url: "https://huggingface.co/Abiray/Qwen4-35B-A3B-Uncensored-abliterated-i1-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
@@ -97,7 +95,7 @@
     strata_model_name: "atomicchat-qwen4-35b-a3b-ad-iq4-xs"
     strata_model_alias: "qwen4-35b-a3b-uncensored"
     # Engine knobs (verified in the 2026-12-22 A/B run).
-    # 163840 = parity with llamacpp-radeon-rocm.yml's -c 163840. The KV cache
+    # 163840 = parity with mint_llamacpp_radeon_rocm.yml's -c 163840. The KV cache
     # is small (10 full-attention layers, 2 KV heads x 256: 10,560 B/token at
     # int8, ~1.6 GiB at 160k); Strata was verified natively up to 1M cells
     # (docs/QWEN4_35B.md). 65536 was the 60k A/B test value and rejected a
@@ -147,7 +145,7 @@
     # Which server is active. The two units Conflicts= each other (both load the
     # model onto the same 2x24 GB GPUs); this playbook's last tasks stop/disable
     # the other one and enable+start this one. Flip to false and re-run to hand
-    # the GPUs back to llama-server (or run llamacpp-radeon-rocm.yml again).
+    # the GPUs back to llama-server (or run mint_llamacpp_radeon_rocm.yml again).
     strata_active: true
     # Set true to force an engine rebuild even when the stamp matches.
     force_rebuild: false
@@ -169,7 +167,7 @@
       changed_when: false
       failed_when: "rocm_verify.rc != 0"
 
-    # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
+    # Rebuild trigger: mint_radeon_rocm.yml may move the /opt/rocm symlink to a
     # newer TheRock version. The stamp records the symlink target of the last
     # build; a mismatch (or a missing stamp) re-triggers the build.
     - name: "04/23 {{ l_playbookname }} - Check ROCm symlink target"
@@ -305,7 +303,7 @@
     # sd-cli (stable-diffusion.cpp) for the image endpoint: the repo's own
     # installer compiles it for gfx1100 against /opt/rocm and stamps the build
     # (engine-image/BUILD.json); a matching stamp makes it a no-op. The
-    # container variant (strata-docker.yml) builds the same binary in a
+    # container variant (mint_strata_docker.yml) builds the same binary in a
     # throwaway container from the pinned image instead.
     - name: "15/23 {{ l_playbookname }} - Build sd-cli image engine (HIP, gfx1100)"
       ansible.builtin.command:

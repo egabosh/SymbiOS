@@ -24,7 +24,7 @@ Run one docs.actions command from a playbook on an external system.
 
 Arguments:
   <target_id>      id of an entry in ${g_config_dir}/external-systems.yml
-  <playbook>       playbook path (e.g. external-services/llamacpp-cpu-coder.yml)
+  <playbook>       playbook path (e.g. external-services/mint_llamacpp_cpu_coder.yml)
   <action>         action name defined in the playbook's docs.actions
 
 Options:

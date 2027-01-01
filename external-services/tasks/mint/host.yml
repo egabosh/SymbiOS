@@ -1,0 +1,783 @@
+# docs:
+#   name: "Linux Mint - Host"
+#   short_description: "Host config, logging, firewall, gaboshlib"
+#   description: >
+#     Host-level setup for Linux Mint, ported from the old debian/basics and
+#     debian/firewall playbooks: IPv4 preference in gai.conf, en_US/en_GB
+#     locales, SSH client accept-new, root keypair, sysctl tuning, shell
+#     profile, vim settings, gaboshlib, journald/rsyslog/logrotate/hd-idle/
+#     btrfsmaintenance configuration, notify.sh, grub cmdline, sudoers,
+#     nsswitch, /etc/hosts, coredump disable and the ufw rules (hardening
+#     port switch, chromecats 8010, deny policy).
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-pc-display"
+#   requires:
+#     - playbook: "mint_master.yml"
+#       reason: "Packages (ufw, rsyslog, hd-idle, ...) come from tasks/mint/basics.yml"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint host setup"
+  hosts: "all"
+  gather_facts: true
+
+  vars:
+    l_playbookname: "host.yml"
+    managed_id: "mint_host.yml"
+    managed_playbook: "mint_host.yml"
+    managed_resource_type: "mint_host"
+    managed_ref: "host-config"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/38 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/38 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # Prefer IPv4 over IPv6 to avoid waiting times on dual-stack hosts.
+    - name: "03/38 {{ l_playbookname }} - Prefer IPv4 over IPv6 in gai.conf"
+      ansible.builtin.lineinfile:
+        path: "/etc/gai.conf"
+        regexp: "^#precedence ::ffff:0:0/96  100"
+        line: "precedence ::ffff:0:0/96  100  # CHANGED BY ANSIBLE"
+        backup: true
+
+    - name: "04/38 {{ l_playbookname }} - Ensure en_US.UTF-8 locale exists"
+      community.general.locale_gen:
+        name: "en_US.UTF-8"
+        state: "present"
+
+    - name: "05/38 {{ l_playbookname }} - Ensure en_GB.UTF-8 locale exists"
+      community.general.locale_gen:
+        name: "en_GB.UTF-8"
+        state: "present"
+
+    # Accept new host keys on first connection (no interactive prompt).
+    - name: "06/38 {{ l_playbookname }} - SSH client settings"
+      ansible.builtin.blockinfile:
+        path: "/etc/ssh/ssh_config.d/settings.conf"
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        create: true
+        insertbefore: "BOF"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          Host *
+            StrictHostKeyChecking=accept-new
+        backup: true
+
+    # Root keypair for outbound SSH (backups, notify relay, runchecks).
+    - name: "07/38 {{ l_playbookname }} - Create /root/.ssh"
+      ansible.builtin.file:
+        path: "/root/.ssh"
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: "0550"
+
+    - name: "08/38 {{ l_playbookname }} - Generate the root OpenSSH keypair"
+      community.crypto.openssh_keypair:
+        path: "/root/.ssh/id_ed25519"
+        type: "ed25519"
+
+    # Stop low-level messages on the console (tty); swap only under pressure.
+    - name: "09/38 {{ l_playbookname }} - sysctl vm.swappiness"
+      ansible.posix.sysctl:
+        name: "vm.swappiness"
+        value: "0"
+        state: "present"
+
+    - name: "10/38 {{ l_playbookname }} - sysctl kernel.printk"
+      ansible.posix.sysctl:
+        name: "kernel.printk"
+        value: "3 4 1 3"
+        state: "present"
+
+    # Shell profile: colored PS1 (red for root), vim as editor, unlimited
+    # history with timestamps, color aliases, de_DE locale on Mint.
+    - name: "11/38 {{ l_playbookname }} - Shell profile"
+      ansible.builtin.blockinfile:
+        path: "/etc/profile.d/settings-from-ansible.sh"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          if [ "${USER}" = root ]
+          then
+            PS1='\[\033[01;31m\]\h\[\033[01;34m\] \w \$\[\033[00m\] '
+          else
+            PS1='\[\033[01;32m\]\u@\h\[\033[01;34m\] \w \$\[\033[00m\] '
+          fi
+          export EDITOR="/usr/bin/vim"
+          export HISTSIZE=
+          export HISTFILESIZE=
+          export HISTTIMEFORMAT="[%F %T] "
+          if [ -f /etc/debian_version ]
+          then
+            export DEBIAN_FRONTEND='noninteractive'
+            export LANG="en_US.UTF-8"
+            alias ls='ls --color=auto'
+            alias grep='grep --colour=auto'
+            alias egrep='egrep --colour=auto'
+            alias fgrep='fgrep --colour=auto'
+          fi
+          # execute for linuxmint
+          if [ -d /etc/linuxmint ]
+          then
+            grep -q /etc/profile.d/settings-from-ansible.sh ~/.bashrc || echo '. /etc/profile.d/settings-from-ansible.sh' >> ~/.bashrc
+            export LANG="de_DE.UTF-8"
+          fi
+        backup: true
+        validate: "/bin/bash -n %s"
+
+    - name: "12/38 {{ l_playbookname }} - Vim settings"
+      ansible.builtin.blockinfile:
+        path: "/etc/vim/vimrc.local"
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        create: true
+        marker: "\" {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          :syntax on
+          let g:skip_defaults_vim = 1
+          set encoding=utf-8
+          set tabstop=2 softtabstop=0 expandtab shiftwidth=1 smarttab
+          syntax match nonascii "[^[:alnum:][:punct:][:space:]]/"
+          highlight nonascii guibg=Red ctermbg=2
+        backup: true
+
+    # gaboshlib provides the g_* functions used by notify.sh and the
+    # deployed scripts. force: yes keeps the checkout up to date.
+    - name: "13/38 {{ l_playbookname }} - gaboshlib from git"
+      ansible.builtin.git:
+        repo: "https://github.com/egabosh/gaboshlib.git"
+        dest: "/etc/bash"
+        force: true
+
+    - name: "14/38 {{ l_playbookname }} - systemd-journald settings"
+      ansible.builtin.blockinfile:
+        path: "/etc/systemd/journald.conf.d/journald.local.conf"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          [Journal]
+          Storage=persistent
+          SystemMaxUse=30M
+          ForwardToSyslog=yes
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - Restart journald"
+
+    # Remote logging: everything this host receives goes to its own log
+    # file; only this host's own messages stay in the shared files.
+    - name: "15/38 {{ l_playbookname }} - /etc/rsyslog.d/00-services-remote.conf"
+      ansible.builtin.blockinfile:
+        path: "/etc/rsyslog.d/00-services-remote.conf"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          # Listen for remote Logging (UDP)
+          module(load="imudp")
+          input(type="imudp" port="514")
+          # Hosts
+          if $hostname startswith '192.168.1.1' and $msg contains 'User admin login from 192.168.1.2 successful' then stop
+          if $hostname != '{{ ansible_facts.hostname }}' and $msg contains 'wdGetDidSendCredentials not implemented' and $programname contains 'citrix-wfica' then stop
+          if $hostname != '{{ ansible_facts.hostname }}' and $msg contains 'CGPrecv: socket 0x' and $programname contains 'citrix-wfica' then stop
+          if $hostname != '{{ ansible_facts.hostname }}' and $msg contains 'doEncryptData inbuffersize: ' and $programname contains 'citrix-wfica' then stop
+          if $hostname != '{{ ansible_facts.hostname }}' and $msg contains 'SSLPutDataFn inbuffersize: ' and $programname contains 'citrix-wfica' then stop
+
+          if $hostname startswith 'raspberry-' then /var/log/Raspberrys.log
+          if $hostname startswith 'raspberry-' then stop
+          if $hostname startswith 'pi-' then /var/log/Raspberrys.log
+          if $hostname startswith 'pi-' then stop
+          if $hostname startswith 'raspi-' then /var/log/Raspberrys.log
+          if $hostname startswith 'raspi-' then stop
+          if $hostname startswith 'openwrt-' then /var/log/openwrt.log
+          if $hostname startswith 'openwrt-' then stop
+
+          # Auth success (for share-auth 2FA)
+          #if $programname == 'nextcloud-audit' and $msg contains 'Login successful:' then /var/log/auth-success.log
+          #if $programname == 'imaps' and $msg contains 'TLS User logged in' then /var/log/auth-success.log
+
+          if $hostname == 'xgabosh' then /var/log/xgabosh.log
+          if $hostname == 'xgabosh' then stop
+          if $hostname != '{{ ansible_facts.hostname }}' and $hostname != 'share' and $hostname != 'backup-chroot' then /var/log/GTC-Hosts.log
+          if $hostname != '{{ ansible_facts.hostname }}' and $hostname != 'share' and $hostname != 'backup-chroot' then stop
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - Restart rsyslog"
+
+    # Local logging: one file per service, the rest falls through to
+    # /var/log/messages.
+    - name: "16/38 {{ l_playbookname }} - /etc/rsyslog.d/01-services-local.conf"
+      ansible.builtin.blockinfile:
+        path: "/etc/rsyslog.d/01-services-local.conf"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          # Additional Socket from chroot
+          input(type="imuxsock" HostName="vpn-share" Socket="/data-crypt/dev/log" CreatePath="on")
+          input(type="imuxsock" HostName="share" Socket="/data-crypt/share/dev/log" CreatePath="on")
+          # Auth success (for share-auth 2FA)
+          if $programname == 'nextcloud-audit' and $msg contains 'Login successful:' then /var/log/auth-success.log
+          if $programname == 'imaps' and $msg contains 'TLS User logged in' then /var/log/auth-success.log
+          # Nextcloud
+          if $msg contains '","level":0,"time":"' and $programname contains 'nextcloud' then stop
+          if $msg contains '","level":1,"time":"' and $programname contains 'nextcloud' then stop
+          if $programname == 'nextcloud' then /var/log/nextcloud.log
+          if $programname == 'nextcloud' then stop
+          if $programname == 'nextcloud-audit' then /var/log/nextcloud.log
+          if $programname == 'nextcloud-audit' then stop
+          if $programname == 'nextcloud-test' then /var/log/nextcloud-test.log
+          if $programname == 'nextcloud-test' then stop
+          if $programname == 'nextcloud-test-audit' then /var/log/nextcloud-test.log
+          if $programname == 'nextcloud-test-audit' then stop
+          # USV
+          if $programname == 'apcupsd' and $syslogseverity <= '6' then /var/log/usv-apcupsd.log
+          if $programname == 'apcupsd' then stop
+          # SMART HDD monitoring
+          if $programname == 'smartd' and $syslogseverity <= '6' then /var/log/smartd.log
+          if $programname == 'smartd' then stop
+          # SSH TUNNEL
+          if $programname == 'sshd-tunnel' and $syslogseverity <= '6' then /var/log/sshd-tunnel.log
+          if $programname == 'sshd-tunnel' then stop
+          # SSH SFTP
+          if $programname == 'sshd-sftp' and $syslogseverity <= '6' then /var/log/sshd-sftp.log
+          if $programname == 'sshd-sftp' then stop
+          # SSH Share
+          if $programname == 'sshd' and $syslogfacility-text == 'local7' then /var/log/sshd-share.log
+          if $programname == 'sshd' and $syslogfacility-text == 'local7' then stop
+          # firewall
+          if $programname == 'kernel' and $msg contains 'PROTO' then /var/log/firewall.log
+          if $programname == 'kernel' and $msg contains 'PROTO' then stop
+          # SSH rsyncbackup
+          if $programname == 'sshd-rsyncbackup' and $syslogseverity <= '6' then /var/log/sshd-rsyncbackup.log
+          if $programname == 'sshd-rsyncbackup' then stop
+          # SSH
+          if $programname == 'sshd' and $syslogseverity <= '6' then /var/log/sshd.log
+          if $programname == 'sshd' then stop
+          # SFTP
+          if $programname == 'internal-sftp' and $msg contains 'sent status ' then stop
+          if $programname == 'internal-sftp' and $msg contains 'lstat name ' then stop
+          if $programname == 'internal-sftp' and $msg contains '/.kodi/' then stop
+          if $programname == 'internal-sftp' then /var/log/sftpaccess.log
+          if $programname == 'internal-sftp' then stop
+          # Cron
+          if $programname == 'cron' and $syslogseverity <= '6' then /var/log/cron.log
+          if $programname == 'cron' then stop
+          if $programname == 'CRON' and $syslogseverity <= '6' then /var/log/cron.log
+          if $programname == 'CRON' then stop
+          if $programname == 'run-crons' and $syslogseverity <= '6' then /var/log/run-crons.log
+          if $programname == 'run-crons' then stop
+          if $programname == 'crontab' and $syslogseverity <= '6' then /var/log/crontab.log
+          if $programname == 'crontab' then stop
+          # rsync
+          if $programname == 'rsyncd' and $syslogseverity <= '6' then /var/log/rsyncd.log
+          if $programname == 'rsyncd' then stop
+          # DNS
+          if $programname == 'named' and $msg contains ' 127.0.0.1#' then stop
+          if $programname == 'named' and $msg contains ': sending notifies' then stop
+          if $programname == 'named' and $msg contains ' loaded serial ' then stop
+          if $programname == 'named' and $syslogseverity <= '6' then /var/log/bind.log
+          if $programname == 'named' then stop
+          # DHCP
+          if $programname == 'dhcpd' and $syslogseverity <= '6' then /var/log/dhcpd.log
+          if $programname == 'dhcpd' then stop
+          # NFS
+          if $programname == 'rpc.mountd' and $syslogseverity <= '6' then /var/log/nfs.log
+          if $programname == 'rpc.mountd' then stop
+          if $programname == 'rpc.idmapd' and $syslogseverity <= '6' then /var/log/nfs.log
+          if $programname == 'rpc.idmapd' then stop
+          if $programname == 'rpc.statd' and $syslogseverity <= '6' then /var/log/nfs.log
+          if $programname == 'rpc.statd' then stop
+          if $programname == 'rpcbind' and $syslogseverity <= '6' then /var/log/nfs.log
+          if $programname == 'rpcbind' then stop
+          # NTP
+          if $programname == 'ntpd' and $syslogseverity <= '6' then /var/log/ntp.log
+          if $programname == 'ntpd' then stop
+          if $programname == 'ntpdate' and $syslogseverity <= '6' then /var/log/ntp.log
+          if $programname == 'ntpdate' then stop
+          # Mail
+          if $msg contains 'auxpropfunc error invalid parameter supplied' then stop
+          if $msg contains '_sasl_plugin_load failed on sasl_auxprop_plug_init for plugin: ldapdb' then stop
+          if $msg contains 'seen_db: user ' then stop
+          if $msg contains 'SQUAT ' then stop
+          if $msg contains 'indexing mailbox ' then stop
+          if $msg contains 'fetching user_deny.db' then stop
+          if $programname == 'lmtpunix' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'lmtpunix' then stop
+          if $programname == 'imap' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'imap' then stop
+          if $programname == 'imaps' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'imaps' then stop
+          if $programname == 'master' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'master' then stop
+          if $programname == 'ctl_cyrusdb' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'ctl_cyrusdb' then stop
+          if $programname == 'pop3' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'pop3' then stop
+          if $programname == 'pop3s' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'pop3s' then stop
+          if $programname == 'squatter' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'squatter' then stop
+          if $programname == 'tls_prune' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'tls_prune' then stop
+          if $programname == 'cyr_expire' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'cyr_expire' then stop
+          if $programname == 'sieve' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'sieve' then stop
+          if $programname == 'deliver' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'deliver' then stop
+          if $programname == 'ipurge' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'ipurge' then stop
+          if $programname == 'saslauthd' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'saslauthd' then stop
+          if $programname == 'amavis' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'amavis' then stop
+          if $programname == 'clamd' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'clamd' then stop
+          if $programname == 'freshclam' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'freshclam' then stop
+          if $programname == 'fetchmail' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'fetchmail' then stop
+          if $programname contains 'postfix' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname contains 'postfix' then stop
+          if $programname == 'reconstruct' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'reconstruct' then stop
+          if $programname == 'policyd-spf' and $syslogseverity <= '6' then /var/log/maillog.log
+          if $programname == 'policyd-spf' then stop
+          # slapd
+          if $programname == 'slapd' then /var/log/slapd.log
+          if $programname == 'slapd' then stop
+          # PulseAudio
+          if $programname == 'pulseaudio' and $msg contains 'Denied access to client with invalid authentication data' then stop
+          if $programname == 'pulseaudio' then /var/log/pulseaudio.log
+          if $programname == 'pulseaudio' then stop
+          # hostapd
+          if $programname == 'hostapd' then /var/log/hostapd.log
+          if $programname == 'hostapd' then stop
+          # nscd
+          if $programname == 'nscd' then /var/log/nscd.log
+          if $programname == 'nscd' then stop
+          # arpwatch
+          if $programname == 'arpwatch' then /var/log/arpwatch.log
+          if $programname == 'arpwatch' then stop
+          # X
+          if $programname == 'mate-session' then /var/log/x.log
+          if $programname == 'mate-session' then stop
+          if $programname == 'Tor' then /var/log/x.log
+          if $programname == 'Tor' then stop
+          # xinetd
+          if $programname == 'xinetd' then /var/log/xinetd.log
+          if $programname == 'xinetd' then stop
+          # in.tftp
+          if $programname == 'in.tftpd' then /var/log/tftp.log
+          if $programname == 'in.tftpd' then stop
+          # pppd
+          if $programname == 'dhcpcd' then /var/log/pppd.log
+          if $programname == 'dhcpcd' then stop
+          if $programname == 'radvd' then /var/log/pppd.log
+          if $programname == 'radvd' then stop
+          if $programname == 'pppd' then /var/log/pppd.log
+          if $programname == 'pppd' then stop
+          # wlan
+          if $programname == 'wpa_cli' then /var/log/messages
+          if $programname == 'wpa_cli' then stop
+          # cups
+          if $programname == 'cupsd' then /var/log/cupsd.log
+          if $programname == 'cupsd' then stop
+          # bash scripts using g-lib
+          if $programname contains 'g_bash-script' then /var/log/g_bash-scripts.log
+          if $programname contains 'g_bash-script' then stop
+          # runchecks.sh
+          if $programname == 'runchecks.sh' then /var/log/runchecks.sh.log
+          if $programname == 'runchecks.sh' then stop
+          # signal-cli.sh
+          if $programname == 'signal-cli' then /var/log/signal-cli.log
+          if $programname == 'signal-cli' then stop
+          # systemd
+          if $programname contains 'systemd' then /var/log/systemd.log
+          if $programname contains 'systemd' then stop
+          # kernel
+          if $programname == 'kernel' then /var/log/kernel.log
+          if $programname == 'kernel' then stop
+          # docker
+          if $programname contains 'docker' then /var/log/docker.log
+          if $programname contains 'docker' then stop
+          if $programname == 'containerd' then /var/log/docker.log
+          if $programname == 'containerd' then stop
+          # sudo
+          if $programname == 'sudo' then /var/log/sudo.log
+          if $programname == 'sudo' then stop
+          # dnscrypt-proxy
+          if $programname == 'dnscrypt-proxy' then /var/log/dnscrypt-proxy.log
+          if $programname == 'dnscrypt-proxy' then stop
+          # ansible
+          if $programname contains 'ansible' then /var/log/ansible.log
+          if $programname contains 'ansible' then stop
+          # passwd
+          if $programname contains 'passwd' then /var/log/passwd.log
+          if $programname contains 'passwd' then stop
+          # Rest in messages
+          *.* /var/log/messages
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - Restart rsyslog"
+
+    # Spin down idle USB/SATA disks after 300 seconds.
+    - name: "17/38 {{ l_playbookname }} - hd-idle configuration"
+      ansible.builtin.blockinfile:
+        path: "/etc/default/hd-idle"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          HD_IDLE_OPTS="-i 300 -l /var/log/hd-idle.log"
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - Restart hd-idle"
+
+    - name: "18/38 {{ l_playbookname }} - /etc/default/btrfsmaintenance"
+      ansible.builtin.blockinfile:
+        path: "/etc/default/btrfsmaintenance"
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        create: true
+        insertbefore: "EOF"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          BTRFS_LOG_OUTPUT="syslog"
+          BTRFS_BALANCE_MOUNTPOINTS="auto"
+          BTRFS_BALANCE_PERIOD="monthly"
+          BTRFS_SCRUB_MOUNTPOINTS="auto"
+          BTRFS_SCRUB_PERIOD="monthly"
+        backup: true
+
+    - name: "19/38 {{ l_playbookname }} - /etc/logrotate.conf (weekly->daily)"
+      ansible.builtin.lineinfile:
+        path: "/etc/logrotate.conf"
+        regexp: "^weekly$"
+        line: "daily"
+        backup: true
+
+    - name: "20/38 {{ l_playbookname }} - /etc/logrotate.d/apache2 (remove delaycompress)"
+      ansible.builtin.lineinfile:
+        path: "/etc/logrotate.d/apache2"
+        regexp: ".*delaycompress$"
+        state: "absent"
+
+    - name: "21/38 {{ l_playbookname }} - /etc/logrotate.d/00-local"
+      ansible.builtin.blockinfile:
+        path: "/etc/logrotate.d/00-local"
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        create: true
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          /var/log/dmesgcron
+          /var/log/messages
+          /var/log/syslog
+          /var/log/*.log
+          {
+            rotate 7
+            daily
+            missingok
+            notifempty
+            copytruncate
+            compress
+            postrotate
+              /usr/lib/rsyslog/rsyslog-rotate
+            endscript
+          }
+
+    # The generic rsyslog/dpkg/alternatives rotations are replaced by
+    # 00-local above.
+    - name: "22/38 {{ l_playbookname }} - Remove generic logrotates"
+      ansible.builtin.file:
+        path: "/etc/logrotate.d/{{ item }}"
+        state: "absent"
+      loop:
+        - "alternatives"
+        - "dpkg"
+        - "rsyslog"
+
+    # notify.sh: mail/matrix/signal/ssh notification helper (gaboshlib).
+    - name: "23/38 {{ l_playbookname }} - /usr/local/bin/notify.sh"
+      ansible.builtin.blockinfile:
+        path: "/usr/local/bin/notify.sh"
+        mode: "0555"
+        owner: "root"
+        group: "root"
+        create: true
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          if [ -n "$SSH_ORIGINAL_COMMAND" ]
+          then
+            opts=$SSH_ORIGINAL_COMMAND
+            unset SSH_ORIGINAL_COMMAND
+            eval /usr/bin/bash $(printf '/usr/local/bin/notify.sh %q' "$opts" | sed 's#\\\\##g; s# \\ #  #g; s# \\ #  #g; s#\\ -# -#g')
+            exit $?
+          fi
+
+          . /etc/bash/gaboshlib.include
+          g_nice
+          g_lockfile
+
+          if [ -s /usr/local/etc/notify.conf ]
+          then
+            . /usr/local/etc/notify.conf
+          fi
+
+          while getopts s:t:g:h:m: o
+          do
+             case $o in
+                 s) subj="$OPTARG";;
+                 t) to="$OPTARG";;
+                 g) togroup="$OPTARG";;
+                 h) tohost="$OPTARG";;
+                 m) tomail="$OPTARG"
+             esac
+          done
+
+          [ -z "$to" ] && to="$default_to"
+          [ -z "$togroup" ] && togroup="$default_togroup"
+          message="$(cat)"
+          orig_message="$message"
+          [ "$message" = "''" ] && exit 0
+          [ -z "$message" ] && exit 0
+
+          # If message should be sent by another host
+          if [ -n "$tohost" ]
+          then
+            [[ $@ =~ -g ]] || group="-g $togroup"
+            [ -z "$togroup" ] && group="-g $(hostname)"
+            echo "$message" | ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -p33 $tohost " $(printf ' %q' "$@ $group")"
+          fi
+
+          # Subject to message
+          if [ -n "$subj" ]
+          then
+            message=$(echo -e "$subj\n$message")
+          fi
+
+          ## MAIL
+          if [ -n "$tomail" ]
+          then
+            echo "$message" | mail -s "notify.sh: $subj" $tomail
+          fi
+
+          ## MATRIX
+          room=$(hostname)
+          [ -n "$togroup" ] && room=$togroup
+          room=${room// /}
+          room=${room//\\/}
+          if ps ax | grep -v grep | grep -q synapse.app.homeserver
+          then
+            if [ -p "/usr/local/share/matrix-room-$(hostname).fifo" ]
+            then
+              matrix_message=$(echo "<h3>${subj}</h3><pre>${orig_message}</pre>")
+              matrix_target="/usr/local/share/matrix-room-$(hostname).fifo"
+              [ -n "$togroup" ] && [ -p "/usr/local/share/matrix-room-${room}.fifo" ] && matrix_target="/usr/local/share/matrix-room-${room}.fifo"
+              echo "$matrix_message" | perl -pe 's/\n/<br>/' | perl -pe 's/\<br\>$/\n/; s/^\<br\>//;' >"$matrix_target"
+            else
+              echo "default group (/usr/local/share/matrix-room-$(hostname).fifo) seems not to exist"
+            fi
+          fi
+
+          ## SIGNAL
+          if [ -f /home/signal/.local/share/signal-cli/data/accounts.json ]
+          then
+
+            account=$(cat /home/signal/.local/share/signal-cli/data/accounts.json | jq -r '.accounts[0].number' | sed 's/+/_/')
+            if [ -z "$account" ]
+            then
+              echo "Didn't get Signal account"
+              exit 1
+            fi
+
+            if [ -n "$togroup" ]
+            then
+              # Send to group via dbus
+              # Get group ID via dbus according to: https://github.com/AsamK/signal-cli/issues/1046
+              groupid=$(dbus-send --system --type=method_call --print-reply --dest='org.asamk.Signal' /org/asamk/Signal/${account} org.asamk.Signal.listGroups | grep "$togroup" -B3 | head -n2 | perl -pe 's/\n/ /g;' | perl -pe 's/ +/ /g; s/ $//; s/ /,0x/g; s/^,//')
+              if [ -z "$groupid" ]
+              then
+                g_echo_error "Group(ID) $togroup not found (id=$groupid). Does Group really exist? -- Groups $(dbus-send --system --type=method_call --print-reply --dest='org.asamk.Signal' /org/asamk/Signal/${account} org.asamk.Signal.listGroups)"
+                exit 1
+              fi
+              dbus-send --system --type=method_call --print-reply --dest="org.asamk.Signal" /org/asamk/Signal/${account} org.asamk.Signal.sendGroupMessage string:"$message" array:string: array:byte:${groupid} | egrep -v '^method return time=|^   int64 '
+            fi
+
+            if [ -n "$to" ]
+            then
+              # Sent to a single Number via dbus
+              dbus-send --system --type=method_call --print-reply --dest="org.asamk.Signal" /org/asamk/Signal/${account} org.asamk.Signal.sendMessage string:"${message}" array:string: string:${to} | egrep -v '^method return time=|^   int64 '
+            fi
+          fi
+        backup: true
+        validate: "/bin/bash -n %s"
+
+    - name: "24/38 {{ l_playbookname }} - /usr/local/bin/notify.sh shebang"
+      ansible.builtin.lineinfile:
+        path: "/usr/local/bin/notify.sh"
+        insertbefore: "BOF"
+        line: "#!/bin/bash"
+
+    # Grub: no splash, memory cgroups enabled for the containers.
+    - name: "25/38 {{ l_playbookname }} - Check if this is a grub system"
+      ansible.builtin.stat:
+        path: "/etc/default/grub"
+      register: "is_grub"
+
+    - name: "26/38 {{ l_playbookname }} - /etc/default/grub nonquiet nosplash cgroups"
+      ansible.builtin.lineinfile:
+        path: "/etc/default/grub"
+        regexp: "^GRUB_CMDLINE_LINUX_DEFAULT=.*$"
+        line: "GRUB_CMDLINE_LINUX_DEFAULT=\"nosplash cgroup_enable=memory cgroup_memory=1 cgroup_enable=cpuset swapaccount=1\""
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - update-grub"
+      when: "is_grub.stat.exists"
+
+    - name: "27/38 {{ l_playbookname }} - Add sudo config to disable fqdn lookup"
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/99-disable-fqdn"
+        content: |
+          # Disable DNS lookups for sudo
+          Defaults !fqdn
+        mode: "0440"
+        validate: "visudo -cf %s"
+
+    - name: "28/38 {{ l_playbookname }} - Ensure nsswitch.conf uses only files"
+      ansible.builtin.lineinfile:
+        path: "/etc/nsswitch.conf"
+        regexp: "^{{ item }}:"
+        line: "{{ item }}: files"
+        state: "present"
+      loop:
+        - "passwd"
+        - "group"
+        - "shadow"
+        - "gshadow"
+
+    - name: "29/38 {{ l_playbookname }} - Add hostname and FQDN to /etc/hosts"
+      ansible.builtin.lineinfile:
+        path: "/etc/hosts"
+        regexp: "^{{ ansible_facts.default_ipv4.address }}[[:space:]].*\b{{ ansible_facts.hostname }}\b.*\b{{ ansible_facts.fqdn }}\b"
+        line: "{{ ansible_facts.default_ipv4.address }} {{ ansible_facts.hostname }} {{ ansible_facts.fqdn }}"
+        state: "present"
+        backup: true
+
+    # No systemd coredumps on desktop hosts (they only fill the journal).
+    - name: "30/38 {{ l_playbookname }} - Create /etc/systemd/coredump.conf.d"
+      ansible.builtin.file:
+        path: "/etc/systemd/coredump.conf.d"
+        owner: "root"
+        group: "root"
+        state: "directory"
+        mode: "0755"
+
+    - name: "31/38 {{ l_playbookname }} - Disable systemd coredumps"
+      ansible.builtin.copy:
+        dest: "/etc/systemd/coredump.conf.d/disable.conf"
+        content: |
+          [Coredump]
+          Storage=none
+          ProcessSizeMax=0
+      notify: "HANDLER {{ l_playbookname }} - Reload systemd"
+
+    # Firewall (old debian/firewall): hardened hosts move ssh to port 33,
+    # everything else is denied by policy; chromecats 8010 stays open for
+    # the private networks.
+    - name: "32/38 {{ l_playbookname }} - Check for the hardening flag"
+      ansible.builtin.stat:
+        path: "/etc/dohardening"
+      register: "hardening"
+
+    - name: "33/38 {{ l_playbookname }} - Deny tcp port 22 (ssh) on hardened hosts"
+      community.general.ufw:
+        rule: "deny"
+        port: "22"
+        proto: "tcp"
+      when: "hardening.stat.exists"
+
+    - name: "34/38 {{ l_playbookname }} - Allow tcp port 33 (ssh) on hardened hosts"
+      community.general.ufw:
+        rule: "allow"
+        port: "33"
+        proto: "tcp"
+      when: "hardening.stat.exists"
+
+    - name: "35/38 {{ l_playbookname }} - Allow tcp port 22 (ssh) on non-hardened hosts"
+      community.general.ufw:
+        rule: "allow"
+        port: "22"
+        proto: "tcp"
+      when: "not hardening.stat.exists"
+
+    - name: "36/38 {{ l_playbookname }} - Allow chromecats port 8010 from the private networks"
+      community.general.ufw:
+        rule: "allow"
+        port: "8010"
+        proto: "tcp"
+        src: "{{ item }}"
+      loop:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+        - "fc00::/7"
+
+    - name: "37/38 {{ l_playbookname }} - Deny everything per policy and enable ufw"
+      community.general.ufw:
+        state: "enabled"
+        policy: "deny"
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "38/38 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "../../_managed-state.yml"
+
+  handlers:
+    - name: "HANDLER {{ l_playbookname }} - update-grub"
+      ansible.builtin.command: "update-grub"
+
+    - name: "HANDLER {{ l_playbookname }} - Restart journald"
+      ansible.builtin.service:
+        name: "systemd-journald"
+        state: "restarted"
+
+    - name: "HANDLER {{ l_playbookname }} - Restart rsyslog"
+      ansible.builtin.service:
+        name: "rsyslog"
+        state: "restarted"
+
+    - name: "HANDLER {{ l_playbookname }} - Restart hd-idle"
+      ansible.builtin.service:
+        name: "hd-idle"
+        state: "restarted"
+
+    - name: "HANDLER {{ l_playbookname }} - Reload systemd"
+      ansible.builtin.systemd:
+        daemon_reload: true

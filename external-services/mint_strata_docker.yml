@@ -38,9 +38,7 @@
 #     tab (the new app.js does not unhide it) nor the new button - hard-reload
 #     the page once after switching.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Containerized Strata chat server with ROCm (gfx1100), switchable against strata-server and llama-server
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active strata-docker
 ---
@@ -50,7 +48,7 @@
   become: true
 
   vars:
-    l_playbookname: "strata-docker.yml"
+    l_playbookname: "mint_strata_docker.yml"
     strata_docker_image: "ghcr.io/niko1221/strata:0.2.44-rocm-gfx110x"
     strata_docker_root: "/opt/strata-docker"
     strata_docker_data: "{{ strata_docker_root }}/data"

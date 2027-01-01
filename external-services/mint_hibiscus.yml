@@ -1,0 +1,120 @@
+# docs:
+#   name: "Linux Mint - Hibiscus"
+#   short_description: "Hibiscus (Jameica + plugin) from the willuhn.de zips"
+#   description: >
+#     Installs Hibiscus (Jameica + plugin) on Linux Mint systems from the
+#     willuhn.de release zips into /opt/jameica with a global desktop
+#     shortcut. The URLs are the rolling "current" release, so the zips are
+#     re-fetched on every run and deleted afterwards; the cycle is reported
+#     as maintenance to keep the run idempotent.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-cash-coin"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint Hibiscus"
+  hosts: "all"
+  gather_facts: false
+
+  vars:
+    l_playbookname: "mint_hibiscus.yml"
+    jameica_url: "https://www.willuhn.de/products/jameica/releases/current/jameica/jameica-linux64.zip"
+    hibiscus_plugin_url: "https://www.willuhn.de/products/hibiscus/releases/current/hibiscus.zip"
+    managed_id: "mint_hibiscus.yml"
+    managed_playbook: "mint_hibiscus.yml"
+    managed_resource_type: "mint_hibiscus"
+    managed_ref: "hibiscus=/opt/jameica"
+    # The old combined playbook entry is replaced by this one.
+    managed_remove_ids:
+      - "mint_apps.yml"
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/09 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/09 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # Hibiscus (Jameica + plugin) from the willuhn.de release zips.
+    - name: "03/09 {{ l_playbookname }} - Remove the old Jameica packages and install unzip"
+      ansible.builtin.apt:
+        name:
+          - "jameica"
+          - "hibiscus"
+          - "unzip"
+        state: "present"
+        purge: true
+        install_recommends: false
+
+    - name: "04/09 {{ l_playbookname }} - Download Jameica and the Hibiscus plugin"
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ item.dest }}"
+        mode: "0644"
+      loop:
+        - url: "{{ jameica_url }}"
+          dest: "/tmp/jameica.zip"
+        - url: "{{ hibiscus_plugin_url }}"
+          dest: "/tmp/hibiscus.zip"
+      changed_when: false
+
+    - name: "05/09 {{ l_playbookname }} - Extract Jameica and Hibiscus to /opt"
+      ansible.builtin.unarchive:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        remote_src: true
+        extra_opts:
+          - "-o"
+          - "-a"
+      loop:
+        - src: "/tmp/jameica.zip"
+          dest: "/opt"
+        - src: "/tmp/hibiscus.zip"
+          dest: "/opt/jameica/plugins"
+      loop_control:
+        label: "{{ item.src }}"
+
+    - name: "06/09 {{ l_playbookname }} - Make jameica.sh executable"
+      ansible.builtin.file:
+        path: "/opt/jameica/jameica.sh"
+        mode: "0755"
+        state: "file"
+
+    - name: "07/09 {{ l_playbookname }} - Jameica desktop shortcut"
+      ansible.builtin.copy:
+        dest: "/usr/share/applications/jameica.desktop"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Jameica
+          Comment=Start Jameica
+          Exec=/opt/jameica/jameica.sh
+          Icon=/opt/jameica/jameica-icon.png
+          Terminal=false
+          Categories=Finance;Application;
+
+    - name: "08/09 {{ l_playbookname }} - Remove the downloaded zips"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "absent"
+      loop:
+        - "/tmp/jameica.zip"
+        - "/tmp/hibiscus.zip"
+      changed_when: false
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "09/09 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "_managed-state.yml"

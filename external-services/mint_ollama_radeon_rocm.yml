@@ -4,9 +4,7 @@
 #     Installiert Ollama mit AMD ROCm GPU Support.
 #     Startet automatisch als Systemd Service auf Port 11434.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Ollama mit ROCm
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active ollama
 ---
@@ -16,7 +14,7 @@
   become: true
 
   vars:
-    l_playbookname: "ollama-radeon-rocm.yml"
+    l_playbookname: "mint_ollama_radeon_rocm.yml"
     ollama_install_prefix: "/usr"
     ollama_user: "ollama"
     ollama_group: "ollama"

@@ -1,0 +1,79 @@
+# docs:
+#   name: "Linux Mint - x11vnc over SSH"
+#   short_description: "Desktop shortcut and script for VNC through an SSH tunnel"
+#   description: >
+#     Deploys the x11vnc-ssh script and its desktop shortcut on Linux Mint
+#     systems: the script starts a tmux session that tunnels the local X11
+#     desktop (x11vnc, port 5900) through SSH to a target host, so a VNC client
+#     on the target can reach the desktop via localhost:5900. The target host
+#     defaults to the first line of /etc/x11vnc-ssh-target, the SSH port to
+#     8081. x11vnc needs an X11 session; the script aborts with a readable
+#     message on a Wayland session.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-display"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint x11vnc over SSH"
+  hosts: "all"
+  gather_facts: false
+
+  vars:
+    l_playbookname: "x11vnc-ssh.yml"
+    script_path: "/usr/local/bin/x11vnc-ssh.sh"
+    desktop_path: "/usr/share/applications/x11vnc-ssh.desktop"
+    managed_id: "mint_x11vnc_ssh.yml"
+    managed_playbook: "mint_x11vnc_ssh.yml"
+    managed_resource_type: "mint_x11vnc_ssh"
+    managed_ref: "script={{ script_path }}"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/05 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/05 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # The script itself (tmux + ssh RemoteForward + x11vnc).
+    - name: "03/05 {{ l_playbookname }} - Install the x11vnc-ssh script"
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../scripts/mint-x11vnc-ssh.sh"
+        dest: "{{ script_path }}"
+        owner: "root"
+        group: "root"
+        mode: 0755
+        validate: "/bin/bash -n %s"
+
+    # Desktop shortcut. Mint 27 ships the Velocitty terminal (gnome-terminal
+    # is gone), so the shortcut opens the script with velocitty.
+    - name: "04/05 {{ l_playbookname }} - Install the desktop shortcut"
+      ansible.builtin.copy:
+        dest: "{{ desktop_path }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Name=Desktopfreigabe (x11vnc+ssh)
+          Comment=X11VNC über SSH-Tunnel
+          Exec=velocitty -e /usr/local/bin/x11vnc-ssh.sh
+          Path=
+          Icon=screen-shared-symbolic
+          Terminal=false
+          StartupNotify=false
+          Type=Application
+          Categories=Network;
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "05/05 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

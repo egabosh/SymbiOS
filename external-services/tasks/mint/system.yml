@@ -1,0 +1,180 @@
+# docs:
+#   name: "Linux Mint - System"
+#   short_description: "Mirror, apt cleanup, upgrade, fonts, hostname, user groups"
+#   description: >
+#     System-level setup for Linux Mint: pins the netzwerge mirror in the apt
+#     sources, repairs and cleans the package database (dpkg --configure -a,
+#     autoremove, purge of orphaned/missing packages), runs a dist-upgrade,
+#     installs the mscore fonts, sets the hostname to <host>.mint.<domain>
+#     (domain from the parameter or /etc/mydomain) and adds the default user
+#     to the docker, vboxusers and nm-openvpn groups.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-gear"
+#   params:
+#     - name: "domain"
+#       label: "Domain for the hostname"
+#       type: "text"
+#       help: "Hostname becomes <host>.mint.<domain>. Empty falls back to /etc/mydomain on the target."
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint system setup"
+  hosts: "all"
+  gather_facts: true
+
+  vars:
+    l_playbookname: "system.yml"
+    # Defaults keep the playbook runnable standalone; WebUI params win.
+    domain: ""
+    mirror_host: "mirror.netzwerge.de"
+    managed_id: "mint_system.yml"
+    managed_playbook: "mint_system.yml"
+    managed_resource_type: "mint_system"
+    managed_ref: "mirror={{ mirror_host }}"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/18 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/18 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # Mirror: Mint 22.3 uses official-package-repositories.list, Mint 27 the
+    # deb822 official-package-repositories.sources. Both are rewritten to the
+    # netzwerge mirror (idempotent replace, no change when already pinned).
+    - name: "03/18 {{ l_playbookname }} - Check which apt sources file exists"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: "apt_sources_files"
+      loop:
+        - "/etc/apt/sources.list.d/official-package-repositories.sources"
+        - "/etc/apt/sources.list.d/official-package-repositories.list"
+      loop_control:
+        label: "{{ item | basename }}"
+
+    - name: "04/18 {{ l_playbookname }} - Pin the netzwerge mirror in the apt sources"
+      ansible.builtin.replace:
+        path: "{{ item.item }}"
+        regexp: '(?<=URIs: )https?://[^/]+|(?<=^deb )https?://[^/ ]+'
+        replace: "https://{{ mirror_host }}"
+      loop: "{{ apt_sources_files.results }}"
+      when: "item.stat.exists"
+
+    # Repair a half-configured package database before upgrading.
+    - name: "05/18 {{ l_playbookname }} - Configure pending dpkg packages"
+      ansible.builtin.command: "dpkg --configure -a"
+      changed_when: false
+
+    # Cleanup: autoremove (with config purge), autoclean and purge of
+    # orphaned/missing packages. The '~o ~M !?reverse-depends(~i) !~E' filter
+    # is an apt-get package pattern (verified on Mint 27): orphaned and
+    # missing packages that are still depended on by installed ones are kept.
+    - name: "06/18 {{ l_playbookname }} - apt autoremove"
+      ansible.builtin.apt:
+        autoremove: true
+        purge: true
+
+    - name: "07/18 {{ l_playbookname }} - apt autoclean"
+      ansible.builtin.apt:
+        autoclean: true
+
+    - name: "08/18 {{ l_playbookname }} - Purge orphaned and missing packages"
+      ansible.builtin.command:
+        argv:
+          - "apt-get"
+          - "-y"
+          - "purge"
+          - "~o ~M !?reverse-depends(~i) !~E"
+      environment:
+        DEBIAN_FRONTEND: "noninteractive"
+      # apt-get accepts the pattern natively and tolerates zero matches; the
+      # apt module would fail client-side with "No package(s) matching". The
+      # argv form keeps the pattern one argument (the command module would
+      # otherwise split it on spaces). Maintenance cleanup, so the result is
+      # not reported as changed.
+      changed_when: false
+
+    # System upgrade inside the running release.
+    - name: "09/18 {{ l_playbookname }} - dist-upgrade"
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+
+    # Microsoft core fonts (preseeded EULA).
+    - name: "10/18 {{ l_playbookname }} - Preseed the mscorefonts EULA"
+      ansible.builtin.debconf:
+        name: "ttf-mscorefonts-installer"
+        question: "msttcorefonts/accepted-mscorefonts-eula"
+        value: "true"
+        vtype: "select"
+
+    - name: "11/18 {{ l_playbookname }} - Install mscore fonts"
+      ansible.builtin.apt:
+        name: "ttf-mscorefonts-installer"
+        state: "present"
+        install_recommends: false
+
+    # Hostname <host>.mint.<domain>: the host part is the current hostname
+    # without a user prefix and without dots; the domain comes from the
+    # parameter or /etc/mydomain.
+    - name: "12/18 {{ l_playbookname }} - Read the domain from /etc/mydomain"
+      ansible.builtin.slurp:
+        src: "/etc/mydomain"
+      register: "mydomain_file"
+      failed_when: false
+
+    - name: "13/18 {{ l_playbookname }} - Find the default user"
+      ansible.builtin.getent:
+        database: "passwd"
+        key: "1000"
+
+    # The getent module keys getent_passwd by user name (not by the key), so
+    # the single entry is read via keys()/values().
+    - name: "14/18 {{ l_playbookname }} - Set the default user facts"
+      ansible.builtin.set_fact:
+        l_default_user: "{{ ansible_facts.getent_passwd.keys() | first }}"
+        l_default_user_home: "{{ (ansible_facts.getent_passwd.values() | list | first)[4] }}"
+
+    - name: "15/18 {{ l_playbookname }} - Set the hostname"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        host=$(sed "s/^{{ l_default_user }}-//" /etc/hostname | cut -d. -f1)
+        hostnamectl set-hostname "${host}.mint.{{ l_domain }}"
+      vars:
+        l_domain: "{{ domain | trim | length > 0 | ternary(domain | trim, (mydomain_file.content | default('') | b64decode) | trim | split('\n') | first | trim) }}"
+      when: "domain | trim | length > 0 or (mydomain_file.content | default('') | b64decode | trim | length > 0)"
+      changed_when: true
+
+    # The user module needs the groups to exist; vboxusers is missing on
+    # machines without VirtualBox (the old mint.sh usermod just failed there).
+    - name: "16/18 {{ l_playbookname }} - Ensure the group memberships exist"
+      ansible.builtin.group:
+        name: "{{ item }}"
+        state: "present"
+      loop:
+        - "docker"
+        - "vboxusers"
+        - "nm-openvpn"
+
+    - name: "17/18 {{ l_playbookname }} - Add the default user to docker, vboxusers and nm-openvpn"
+      ansible.builtin.user:
+        name: "{{ l_default_user }}"
+        groups:
+          - "docker"
+          - "vboxusers"
+          - "nm-openvpn"
+        append: true
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "18/18 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

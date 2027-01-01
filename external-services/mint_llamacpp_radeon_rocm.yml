@@ -2,15 +2,13 @@
 #   name: llama.cpp ROCm (Chat)
 #   description: >
 #     Installiert llama.cpp Server mit AMD ROCm (TheRock-Tarball, installiert von
-#     radeon-rocm.yml via /opt/rocm-Symlink) und AtomicChat Qwen4-35B-A3B-Uncensored-
+#     mint_radeon_rocm.yml via /opt/rocm-Symlink) und AtomicChat Qwen4-35B-A3B-Uncensored-
 #     Unlooped (GGUF, AD-IQ4_XS) auf gfx1100. Laeuft als Systemd Service auf Port 8080.
 #     Zwei Build-Quellen (llama_source): "rdna" = stew675/llama-cpp-rdna-boosts
 #     (gepatchter Tree, +27% Decode bei 60k Kontext, Needle-Regression bei 40k/66k),
 #     "classic" = upstream master (Stabilitaets-Anker, Rollback-Ziel).
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: llama.cpp Chat mit ROCm (rdna-boosts oder classic)
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active llama-server
 #   actions:
@@ -25,9 +23,9 @@
     TMPDIR: "/opt/tmp"
 
   vars:
-    l_playbookname: "llamacpp-radeon-rocm.yml"
+    l_playbookname: "mint_llamacpp_radeon_rocm.yml"
     llama_user: "llama"
-    # Which source tree the unit runs. ROCm comes from radeon-rocm.yml (tarball
+    # Which source tree the unit runs. ROCm comes from mint_radeon_rocm.yml (tarball
     # install, /opt/rocm symlink); this playbook builds against the symlink target
     # and rebuilds whenever the target changes. Two trees coexist side by side:
     #   classic     /opt/llama.cpp           - upstream master, stability anchor
@@ -58,7 +56,7 @@
     model_alias: "qwen4-35b-a3b-uncensored"
     service_name: "llama-server"
 
-    # ROCm via the /opt/rocm symlink (radeon-rocm.yml keeps it on the newest
+    # ROCm via the /opt/rocm symlink (mint_radeon_rocm.yml keeps it on the newest
     # TheRock stable tarball, currently 10.2.0). Build and unit resolve
     # the symlink at run time, so a ROCm update only needs a rebuild -
     # task 05d re-triggers when the symlink target changes.
@@ -174,7 +172,7 @@
       changed_when: false
       failed_when: "rocm_verify.rc != 0"
 
-    # Rebuild trigger: radeon-rocm.yml may move the /opt/rocm symlink to a
+    # Rebuild trigger: mint_radeon_rocm.yml may move the /opt/rocm symlink to a
     # newer TheRock version. The stamp records the symlink target of the
     # last build; a mismatch (or a missing stamp) re-triggers the build.
     - name: "07/40 {{ l_playbookname }} - Check ROCm symlink target"

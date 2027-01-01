@@ -1,0 +1,289 @@
+# docs:
+#   name: "Linux Mint - VNet"
+#   short_description: "vnet0 bridge, dnsmasq DNS/DHCP, NAT, pipewire audio"
+#   description: >
+#     Virtual network for the KVM guests on a Linux Mint host, ported from
+#     the old debian/vnet.network playbook: the vnet0 bridge (192.168.42.1,
+#     192.168.46.1 on VMs or when the 42 subnet is taken), dnsmasq DNS and
+#     DHCP for the guest network, ufw NAT/masquerade and the service rules
+#     (DNS, DHCP, NTP, tor 9040, pipewire audio 4656), the pipewire TCP
+#     server and the forwarding sysctls.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-diagram-3"
+#   requires:
+#     - playbook: "mint_master.yml"
+#       reason: "Packages (ufw, bridge-utils, ...) come from tasks/mint/basics.yml"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint vnet setup"
+  hosts: "all"
+  gather_facts: true
+
+  vars:
+    l_playbookname: "vnet.yml"
+    # Default vnet subnet 192.168.42.0/24; bumped to 46 on VMs and when the
+    # 42 subnet is already in use on the host.
+    l_vnet_sn: 42
+    managed_id: "mint_vnet.yml"
+    managed_playbook: "mint_vnet.yml"
+    managed_resource_type: "mint_vnet"
+    managed_ref: "vnet0=192.168.{{ l_vnet_sn }}.1"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/27 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/27 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # Subnet selection: VMs get 46 (the hypervisor LAN may use 42), and so
+    # does any host that already has an address in 192.168.42.0/24.
+    - name: "03/27 {{ l_playbookname }} - Check if this is a VM"
+      ansible.builtin.command: "systemd-detect-virt --quiet"
+      register: "virt_check"
+      changed_when: false
+      failed_when: false
+
+    - name: "04/27 {{ l_playbookname }} - Use subnet 46 on VMs"
+      ansible.builtin.set_fact:
+        l_vnet_sn: 46
+      when: "virt_check.rc == 0"
+
+    - name: "05/27 {{ l_playbookname }} - Get all IPv4 addresses except on vnet0"
+      ansible.builtin.shell: |
+        ip -4 addr show | grep -v 'vnet0' | grep -oP '(?<=inet\s)\d+(\.\d+){3}'
+      register: "ip_output"
+      changed_when: false
+
+    - name: "06/27 {{ l_playbookname }} - Use subnet 46 when the 42 subnet is taken"
+      ansible.builtin.set_fact:
+        l_vnet_sn: 46
+      when: "ip_output.stdout_lines | select('search', '^192\\.168\\.42\\.') | list | length > 0"
+
+    - name: "07/27 {{ l_playbookname }} - Packages for vnet0"
+      ansible.builtin.apt:
+        name:
+          - "bridge-utils"
+          - "ufw"
+          - "dnsmasq"
+          - "ifupdown"
+        update_cache: false
+        install_recommends: false
+
+    # The stock dnsmasq instance is replaced by the dedicated
+    # dnsmasq-vnet0 service below.
+    - name: "08/27 {{ l_playbookname }} - Remove dnsmasq from startup"
+      ansible.builtin.command: "systemctl disable dnsmasq"
+      args:
+        removes: "/etc/systemd/system/multi-user.target.wants/dnsmasq.service"
+
+    - name: "09/27 {{ l_playbookname }} - Stop dnsmasq"
+      ansible.builtin.command: "systemctl stop dnsmasq"
+      args:
+        removes: "/run/dnsmasq/dnsmasq.pid"
+
+    - name: "10/27 {{ l_playbookname }} - V bridge"
+      ansible.builtin.blockinfile:
+        path: "/etc/network/interfaces.d/vnet0"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          auto vnet0
+          iface vnet0 inet static
+            bridge_ports none
+            address 192.168.{{ l_vnet_sn }}.1
+            broadcast 192.168.{{ l_vnet_sn }}.255
+            netmask 255.255.255.0
+      notify: "HANDLER {{ l_playbookname }} - Restart vnet0"
+
+    - name: "11/27 {{ l_playbookname }} - Start vnet0 if not exists"
+      ansible.builtin.command: "ifup vnet0"
+      args:
+        creates: "/proc/sys/net/ipv6/conf/vnet0/disable_ipv6"
+
+    # PipeWire audio server side: the KVM guests tunnel their audio here
+    # (the guest side lives in tasks/mint/basics.yml).
+    - name: "12/27 {{ l_playbookname }} - Create /etc/pipewire/pipewire-pulse.conf.d"
+      ansible.builtin.file:
+        path: "/etc/pipewire/pipewire-pulse.conf.d"
+        state: "directory"
+        mode: "0755"
+
+    - name: "13/27 {{ l_playbookname }} - PipeWire listen on tcp:4656"
+      ansible.builtin.copy:
+        dest: "/etc/pipewire/pipewire-pulse.conf.d/99-server-tcp.conf"
+        content: |
+          pulse.properties = {
+              server.address = [
+                  "unix:native"
+                  "tcp:4656"
+              ]
+          }
+        owner: "root"
+        group: "root"
+        mode: "0644"
+
+    - name: "14/27 {{ l_playbookname }} - sysctl disable IPv6 on vnet0"
+      ansible.posix.sysctl:
+        name: "net.ipv6.conf.vnet0.disable_ipv6"
+        value: "1"
+        state: "present"
+
+    - name: "15/27 {{ l_playbookname }} - sysctl enable ip forwarding"
+      ansible.posix.sysctl:
+        name: "net.ipv4.ip_forward"
+        value: "1"
+        state: "present"
+
+    - name: "16/27 {{ l_playbookname }} - ufw firewall rules for routing to the Internet"
+      ansible.builtin.blockinfile:
+        path: "/etc/ufw/before.rules"
+        create: true
+        mode: "0440"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK for vnet0"
+        insertbefore: "BOF"
+        block: |
+          *nat
+          #:POSTROUTING ACCEPT [0:0]
+          :POSTROUTING ACCEPT
+          # Route network 192.168.{{ l_vnet_sn }}.0/24 (vnet0)
+          -A POSTROUTING -s 192.168.{{ l_vnet_sn }}.0/24 -j MASQUERADE
+          COMMIT
+      notify: "HANDLER {{ l_playbookname }} - Restart ufw"
+
+    - name: "17/27 {{ l_playbookname }} - Allow routing"
+      community.general.ufw:
+        rule: "allow"
+        route: true
+        interface_in: "vnet0"
+
+    - name: "18/27 {{ l_playbookname }} - Allow DNS (udp 53) on vnet0"
+      community.general.ufw:
+        rule: "allow"
+        port: "53"
+        proto: "udp"
+        interface: "vnet0"
+        direction: "in"
+
+    - name: "19/27 {{ l_playbookname }} - Allow DHCP (udp 67) on vnet0"
+      community.general.ufw:
+        rule: "allow"
+        port: "67"
+        proto: "udp"
+        interface: "vnet0"
+        direction: "in"
+
+    - name: "20/27 {{ l_playbookname }} - Allow NTP (udp 123) on vnet0"
+      community.general.ufw:
+        rule: "allow"
+        port: "123"
+        proto: "udp"
+        interface: "vnet0"
+        direction: "in"
+
+    - name: "21/27 {{ l_playbookname }} - Allow tor (tcp 9040) on vnet0"
+      community.general.ufw:
+        rule: "allow"
+        port: "9040"
+        proto: "tcp"
+        interface: "vnet0"
+        direction: "in"
+
+    - name: "22/27 {{ l_playbookname }} - Allow pipewire audio (tcp 4656) on vnet0"
+      community.general.ufw:
+        rule: "allow"
+        direction: "in"
+        interface: "vnet0"
+        port: "4656"
+        proto: "tcp"
+
+    - name: "23/27 {{ l_playbookname }} - dnsmasq DNS and DHCP for vnet0"
+      ansible.builtin.blockinfile:
+        path: "/etc/dnsmasq-vnet0.conf"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          port=53
+          interface=vnet0
+          listen-address=192.168.{{ l_vnet_sn }}.1
+          bind-interfaces
+          except-interface=lo
+          domain-needed
+          bogus-priv
+          server=127.0.0.53
+          dhcp-range=192.168.{{ l_vnet_sn }}.100,192.168.{{ l_vnet_sn }}.200,255.255.255.0,12h
+          dhcp-option=option:ntp-server,192.168.{{ l_vnet_sn }}.1
+          log-queries
+          log-dhcp
+      notify: "HANDLER {{ l_playbookname }} - Restart dnsmasq-vnet0"
+
+    - name: "24/27 {{ l_playbookname }} - dnsmasq-vnet0 systemd unit"
+      ansible.builtin.blockinfile:
+        path: "/etc/systemd/system/dnsmasq-vnet0.service"
+        create: true
+        mode: "0444"
+        owner: "root"
+        group: "root"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK"
+        block: |
+          [Unit]
+          Description=dnsmasq vnet0 DNS and DHCP
+          After=network.target
+
+          [Service]
+          Type=forking
+          ExecStart=/usr/sbin/dnsmasq -x /run/dnsmasq/dnsmasq-vnet0.pid -u dnsmasq -r /run/dnsmasq/resolv.conf -C /etc/dnsmasq-vnet0.conf --local-service
+          PIDFile=/run/dnsmasq/dnsmasq-vnet0.pid
+          KillMode=process
+          Restart=on-failure
+
+          [Install]
+          WantedBy=multi-user.target
+      notify: "HANDLER {{ l_playbookname }} - Restart dnsmasq-vnet0"
+
+    - name: "25/27 {{ l_playbookname }} - Add dnsmasq-vnet0 to startup"
+      ansible.builtin.command: "systemctl enable dnsmasq-vnet0"
+      args:
+        creates: "/etc/systemd/system/multi-user.target.wants/dnsmasq-vnet0.service"
+
+    - name: "26/27 {{ l_playbookname }} - Start dnsmasq-vnet0"
+      ansible.builtin.command: "systemctl start dnsmasq-vnet0"
+      args:
+        creates: "/run/dnsmasq/dnsmasq-vnet0.pid"
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "27/27 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "../../_managed-state.yml"
+
+  handlers:
+    - name: "HANDLER {{ l_playbookname }} - Restart vnet0"
+      ansible.builtin.command: "ifup vnet0"
+
+    - name: "HANDLER {{ l_playbookname }} - Restart dnsmasq-vnet0"
+      ansible.builtin.service:
+        name: "dnsmasq-vnet0"
+        state: "restarted"
+
+    - name: "HANDLER {{ l_playbookname }} - Restart ufw"
+      ansible.builtin.service:
+        name: "ufw"
+        state: "restarted"

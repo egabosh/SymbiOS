@@ -1,0 +1,97 @@
+# docs:
+#   name: "Linux Mint - Browser policies"
+#   short_description: "Firefox/LibreWolf and Chromium managed policies"
+#   description: >
+#     Installs Firefox and Chromium on Linux Mint systems and deploys the
+#     managed browser policy files: the shared Firefox/LibreWolf policy
+#     (base-services/firefox-policies.json) into /etc/firefox/policies and
+#     /etc/librewolf/policies, plus the Chromium managed/recommended policies
+#     into /etc/chromium/policies. The policies pin the search engine, the
+#     extension set and the privacy defaults.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-globe"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint browser policies"
+  hosts: "all"
+  gather_facts: false
+
+  vars:
+    l_playbookname: "browser.yml"
+    managed_id: "mint_browser.yml"
+    managed_playbook: "mint_browser.yml"
+    managed_resource_type: "mint_browser"
+    managed_ref: "firefox=shared chromium=managed+recommended"
+    managed_remove_ids: []
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/07 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/07 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    - name: "03/07 {{ l_playbookname }} - Install Firefox and Chromium"
+      ansible.builtin.apt:
+        name:
+          - "firefox"
+          - "chromium"
+        install_recommends: false
+
+    - name: "04/07 {{ l_playbookname }} - Ensure the policy directories exist"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: 0755
+      loop:
+        - "/etc/firefox/policies"
+        - "/etc/librewolf/policies"
+        - "/etc/chromium/policies/managed"
+        - "/etc/chromium/policies/recommended"
+
+    # The shared Firefox policy (same file as base-services/firefox.yml).
+    - name: "05/07 {{ l_playbookname }} - Deploy the Firefox/LibreWolf policy"
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../base-services/firefox-policies.json"
+        dest: "{{ item }}"
+        owner: "root"
+        group: "root"
+        mode: 0444
+        backup: true
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
+      loop:
+        - "/etc/firefox/policies/policies.json"
+        - "/etc/librewolf/policies/policies.json"
+
+    - name: "06/07 {{ l_playbookname }} - Deploy the Chromium policies"
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/{{ item.src }}"
+        dest: "/etc/chromium/policies/{{ item.dest }}"
+        owner: "root"
+        group: "root"
+        mode: 0444
+        backup: true
+        validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
+      loop:
+        - src: "chromium-managed.json"
+          dest: "managed/chrome.json"
+        - src: "chromium-recommended.json"
+          dest: "recommended/chrome.json"
+      loop_control:
+        label: "{{ item.dest }}"
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "07/07 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "../../_managed-state.yml"

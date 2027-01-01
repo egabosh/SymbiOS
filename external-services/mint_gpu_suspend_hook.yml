@@ -15,9 +15,7 @@
 #     Legacy hand-written hooks can be removed via
 #     gpu_services_legacy_hooks (e.g. compute-gpu-services.sh).
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Stop GPU services before suspend, restore them after resume
+#   type: linux-mint
 #   healthcheck:
 #     command: test -x /lib/systemd/system-sleep/gpu-services.sh
 ---
@@ -27,7 +25,7 @@
   become: true
 
   vars:
-    l_playbookname: "gpu-suspend-hook.yml"
+    l_playbookname: "mint_gpu_suspend_hook.yml"
     # Units stopped before suspend and restored after resume (only the
     # ones that were active). Override per host via playbook_vars.
     gpu_services:
@@ -59,7 +57,7 @@
           # Stop GPU-dependent services before suspend, restart after resume ONLY
           # the ones that were active before suspend.
           # Called by systemd: $1=pre|post, $2=suspend|hibernate|hybrid-sleep.
-          # Managed by external-services/gpu-suspend-hook.yml.
+          # Managed by external-services/mint_gpu_suspend_hook.yml.
 
           SERVICES=({{ gpu_services | join(' ') }})
           STATE_FILE=/run/gpu-services.state

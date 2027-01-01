@@ -4,9 +4,7 @@
 #     Installiert ComfyUI fuer Bildgenerierung auf der CPU.
 #     Laeuft als Systemd Service auf Port 8188.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: ComfyUI CPU
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active comfyui
 ---
@@ -15,7 +13,7 @@
   gather_facts: false
 
   vars:
-    l_playbookname: "comfyui-pics-cpu.yml"
+    l_playbookname: "mint_comfyui_pics_cpu.yml"
     comfyui_user: "llama"
     comfyui_dir: "/opt/comfyui"
     comfyui_port: 8188

@@ -1,0 +1,70 @@
+# docs:
+#   name: "Linux Mint - Signal"
+#   short_description: "signal-desktop from the upstream APT repository"
+#   description: >
+#     Installs signal-desktop on Linux Mint systems from the upstream APT
+#     repository (signed-by keyring).
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-chat-dots"
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+- name: "{{ l_playbookname }} - Mint Signal"
+  hosts: "all"
+  gather_facts: false
+
+  vars:
+    l_playbookname: "mint_signal.yml"
+    managed_id: "mint_signal.yml"
+    managed_playbook: "mint_signal.yml"
+    managed_resource_type: "mint_signal"
+    managed_ref: "signal=apt"
+    # The old combined playbook entry is replaced by this one.
+    managed_remove_ids:
+      - "mint_apps.yml"
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/07 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/07 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # signal-desktop from the upstream repository (signed-by keyring).
+    - name: "03/07 {{ l_playbookname }} - Download the Signal signing key"
+      ansible.builtin.get_url:
+        url: "https://updates.signal.org/desktop/apt/keys.asc"
+        dest: "/tmp/signal-desktop-keyring.asc"
+        mode: "0644"
+
+    - name: "04/07 {{ l_playbookname }} - Dearmor the Signal signing key"
+      ansible.builtin.command: >
+        gpg --dearmor -o /usr/share/keyrings/signal-desktop-keyring.gpg
+        /tmp/signal-desktop-keyring.asc
+      args:
+        creates: "/usr/share/keyrings/signal-desktop-keyring.gpg"
+
+    - name: "05/07 {{ l_playbookname }} - Add the Signal repository"
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/signal-desktop-keyring.gpg] https://updates.signal.org/desktop/apt xenial main"
+        state: "present"
+        filename: "signal-desktop"
+
+    - name: "06/07 {{ l_playbookname }} - Install signal-desktop"
+      ansible.builtin.apt:
+        name: "signal-desktop"
+        update_cache: true
+        install_recommends: false
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "07/07 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "_managed-state.yml"

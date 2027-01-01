@@ -6,9 +6,7 @@
 #     UD-Q4_K_XL GGUF, Text only, ohne GPU/ROCm.
 #     Laeuft als Systemd Service auf Port 8086 mit OpenAI-kompatibler API.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: llama.cpp Coding CPU
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active llama-coder
 #   actions:
@@ -23,7 +21,7 @@
     TMPDIR: "/opt/tmp"
 
   vars:
-    l_playbookname: "llamacpp-cpu-coder.yml"
+    l_playbookname: "mint_llamacpp_cpu_coder.yml"
     llama_user: "llama"
     # Own checkout and build dir: the ROCm playbook rebuilds /opt/llama.cpp
     # with `rm -rf build/` and would wipe a CPU build living there.

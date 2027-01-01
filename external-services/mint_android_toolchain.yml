@@ -7,9 +7,7 @@
 #     Android apps (e.g. celzero/firestack tun2socks for RethinkDNS).
 #     Everything lands under /opt; no services are started.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Android build toolchain (Go + Android SDK/NDK + gomobile)
+#   type: linux-mint
 #   healthcheck:
 #     command: go version && gomobile version
 ---
@@ -18,7 +16,7 @@
   gather_facts: false
 
   vars:
-    l_playbookname: "mint-android-toolchain.yml"
+    l_playbookname: "mint_android_toolchain.yml"
     # Go toolchain; firestack requires >= 1.27.3
     android_go_version: "1.27.5"
     android_go_sha256: "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
@@ -241,7 +239,7 @@
         dest: "/etc/profile.d/android-toolchain.sh"
         mode: 0644
         content: |
-          # Android build toolchain (managed by SymbiOS mint-android-toolchain.yml)
+          # Android build toolchain (managed by SymbiOS mint_android_toolchain.yml)
           export ANDROID_HOME={{ android_sdk_dir }}
           export ANDROID_NDK_HOME={{ android_sdk_dir }}/ndk/{{ android_ndk_version }}
           export JAVA_HOME={{ android_java_home }}

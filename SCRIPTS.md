@@ -752,7 +752,7 @@ texts opportunistically).
 | `autoupdate.sh` | Update dispatcher (runs `autoupdate.d/*.update`) | `[module ...]` |
 | `autoupdate.d/` | 6 update modules (debian, docker, reboot-threshold, symbios, ...) | via `autoupdate.sh` |
 | `autoupdate.d/reboot-threshold.update` | Schedules a reboot after the maximum uptime only when a reboot is actually pending (opt-in) | via `autoupdate.sh`, `SYMBIOS_REBOOT_DRY_RUN=1` for a test |
-| `mint-home-backup.sh` | Installed by `external-services/linux-mint-home-backup.yml` **on the Mint target**, not on the SymbiOS host: backs up interactive users' homes with restic over SFTP into the private repo of the target's LDAP backup user | `--dry-run`, `--config <file>`, `--help` |
+| `mint-home-backup.sh` | Installed by `external-services/mint_home_backup.yml` **on the Mint target**, not on the SymbiOS host: backs up interactive users' homes with restic over SFTP into the private repo of the target's LDAP backup user | `--dry-run`, `--config <file>`, `--help` |
 
 ### 4.6 Monitoring and health
 

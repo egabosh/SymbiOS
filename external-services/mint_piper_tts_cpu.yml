@@ -4,9 +4,7 @@
 #     Installiert Piper TTS mit deutscher Ramona-Stimme als OpenAI-kompatiblen Proxy.
 #     Laeuft als Systemd Service auf Port 8083.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Piper TTS CPU
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active tts-proxy
 ---
@@ -15,7 +13,7 @@
   gather_facts: false
   become: true
   vars:
-    l_playbookname: "piper-tts-cpu.yml"
+    l_playbookname: "mint_piper_tts_cpu.yml"
     tts_home: "/opt/tts"
     tts_venv: "{{ tts_home }}/venv"
     tts_port: 8083

@@ -9,9 +9,7 @@
 #   category: "VPN"
 #   type: "linux-mint"
 #   icon: "bi-vpn"
-#   target:
-#     type: "linux-mint"
-#     description: "Linux host with NetworkManager-managed wg_lan"
+#   type: linux-mint
 #   healthcheck:
 #     command: "test -x /etc/NetworkManager/dispatcher.d/99-wg-lan-autoreconnect"
 #   params:
@@ -34,7 +32,7 @@
   hosts: "all"
   gather_facts: false
   vars:
-    l_playbookname: "wireguard-lan-nm-autoreconnect.yml"
+    l_playbookname: "mint_wireguard_lan_nm_autoreconnect.yml"
     # Separate internal names: redefining the WebUI parameter with its own
     # default() makes Ansible recurse forever when no extra var is passed.
     l_connection_name: "{{ connection_name | default('wg_lan') }}"

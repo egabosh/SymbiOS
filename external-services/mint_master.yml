@@ -1,0 +1,26 @@
+# docs:
+#   name: "Linux Mint - Master bundle"
+#   short_description: "Linux Mint - Master bundle"
+#   description: "One run for a Linux Mint system: foundation packages, system setup (mirror, apt cleanup, dist-upgrade, fonts, hostname, user groups), host config (profile, logging, firewall, gaboshlib), the vnet0 guest network (bridge, dnsmasq DNS/DHCP, NAT, pipewire audio), desktop settings (xsessionrc, flatpak data migration), x11vnc over SSH and browser policies. The component plays stay under tasks/mint/ so the catalog stays flat; they are imported as whole plays and keep their own guards and managed-state ids. Run this once per target after the SSH key bootstrap (symbios-remote-install-key.sh); the individual mint_* playbooks remain runnable standalone. The individual apps (mint_signal.yml, mint_element.yml, mint_hibiscus.yml) and the KVM stack (mint_kvm.yml) are not part of the bundle - install them individually when needed."
+#   category: "linux-mint"
+#   type: linux-mint
+#   icon: "bi-box-seam"
+#   params:
+#     - name: "domain"
+#       label: "Domain for the hostname"
+#       type: "text"
+#       help: "Hostname becomes <host>.mint.<domain>. Empty falls back to /etc/mydomain on the target."
+#   actions:
+#     __playbook__: Install/Update
+#
+---
+# The component plays stay under tasks/mint/ so the catalog stays flat.
+# Importing whole plays keeps their guards, managed-state ids and saved
+# variable scope identical to running the former standalone playbooks.
+- ansible.builtin.import_playbook: "tasks/mint/basics.yml"
+- ansible.builtin.import_playbook: "tasks/mint/system.yml"
+- ansible.builtin.import_playbook: "tasks/mint/host.yml"
+- ansible.builtin.import_playbook: "tasks/mint/vnet.yml"
+- ansible.builtin.import_playbook: "tasks/mint/desktop.yml"
+- ansible.builtin.import_playbook: "tasks/mint/x11vnc-ssh.yml"
+- ansible.builtin.import_playbook: "tasks/mint/browser.yml"

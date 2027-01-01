@@ -252,6 +252,25 @@ CLI playbooks. Values saved under the old playbook names are still merged via
 When changing a bundle, check the UCI keys (or equivalent settings) for
 conflicts first - the merged result must stay idempotent.
 
+For Linux Mint, `mint_master.yml` is the same foundation pattern: the
+components under `external-services/tasks/mint/` (basics packages, system
+setup - mirror pin, apt cleanup, dist-upgrade, fonts, hostname, user groups -
+host config - profile, logging, firewall, gaboshlib - the vnet0 guest network
+- bridge, dnsmasq DNS/DHCP, NAT, pipewire audio - desktop settings, x11vnc
+over SSH and browser policies) are imported as whole plays, so they keep
+their own guards and managed-state ids and stay runnable standalone.
+Fresh-install flow: bootstrap the SSH key with
+`scripts/symbios-remote-install-key.sh`, register the system as
+`type: linux-mint`, then run `mint_master.yml` once - the `domain` parameter
+builds the `<host>.mint.<domain>` hostname (empty falls back to
+`/etc/mydomain` on the target). The individual apps (`mint_signal.yml`, `mint_element.yml`,
+`mint_hibiscus.yml`) and the KVM stack (`mint_kvm.yml`: guest components or
+host qemu/libvirt, detected via the virtualization facts) are not part of
+the bundle - install them individually when needed. The AI-stack and
+tooling playbooks (`mint_llamacpp_*`, `mint_strata_*`,
+`mint_whisper_stt_cpu.yml`, `mint_android_toolchain.yml`, ...) remain
+separate WebUI tiles.
+
 There is no standalone OpenVPN client playbook. The server playbooks on the
 master generate one inline `.ovpn` file per host named in `<segment>_clients`
 (`lan_clients`, `iot_clients`, `tor_clients`), copy it to that host over SSH and
@@ -421,7 +440,7 @@ is missing from the firmware upgrade **and** from the backup. Add it there.
 
 ### Home backup of Linux Mint systems
 
-`external-services/linux-mint-home-backup.yml` installs `restic` and
+`external-services/mint_home_backup.yml` installs `restic` and
 `scripts/mint-home-backup.sh` as `/usr/local/sbin/mint-home-backup.sh` on every
 system registered as `type: linux-mint`. There is deliberately no cron job and
 no central trigger: the user runs the script on the Mint machine when it is on
@@ -1169,8 +1188,8 @@ blocks (mailcow, turn, rustdesk, ...). Interface- or policy-only rules
 Repo checkout, venv, the AtomicChat Qwen4 GGUF downloads, the conversion
 artifacts (trunk split, expert pack, PLE Q8_0, expert profile), the MTP
 draft pack, the shared API key and the image-generation models. Callers:
-`external-services/strata-radeon-rocm.yml` (native) and
-`external-services/strata-docker.yml` (container). The engine/vision
+`external-services/mint_strata_radeon_rocm.yml` (native) and
+`external-services/mint_strata_docker.yml` (container). The engine/vision
 builds and the service wiring stay in the calling playbook.
 
 ```yaml
@@ -1202,8 +1221,9 @@ not trigger KFD queue eviction storms; THP `madvise` and `cwsr_enable=1` stay
 untouched. Sysctl and THP values apply immediately on change; kernel command
 line values require a reboot (never auto-reboots). No-ops on hosts without an
 AMD GPU display/3D PCI function. No required vars. Callers:
-`external-services/radeon-rocm.yml`, `llamacpp-radeon-rocm.yml`,
-`ollama-radeon-rocm.yml`, `strata-radeon-rocm.yml` and `strata-docker.yml`.
+`external-services/mint_radeon_rocm.yml`, `mint_llamacpp_radeon_rocm.yml`,
+`mint_ollama_radeon_rocm.yml`, `mint_strata_radeon_rocm.yml` and
+`mint_strata_docker.yml`.
 
 ```yaml
     - name: Apply shared AMD GPU compute stability settings

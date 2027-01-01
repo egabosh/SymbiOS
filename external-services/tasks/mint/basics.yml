@@ -4,9 +4,7 @@
 #     Installiert grundlegende Pakete und Konfiguration fuer Linux Mint Systeme.
 #     Basis fuer alle weiteren linux-mint Playbooks.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Linux Mint Basis
+#   type: linux-mint
 #   healthcheck:
 #     command: exit 0
 ---
@@ -14,17 +12,17 @@
   hosts: "all"
   gather_facts: true
   vars:
-    l_playbookname: "mint.yml"
+    l_playbookname: "basics.yml"
   tasks:
 
-    - name: "01/26 {{ l_playbookname }} - Remove packages"
+    - name: "01/19 {{ l_playbookname }} - Remove packages"
       ansible.builtin.apt:
         name: "timeshift"
         state: "absent"
         autoremove: true
         purge: true
 
-    - name: "02/26 {{ l_playbookname }} - Install Basic Packages"
+    - name: "02/19 {{ l_playbookname }} - Install Basic Packages"
       ansible.builtin.apt:
         name:
           # powersave
@@ -78,9 +76,9 @@
           - "redshift-gtk"
           - "clamtk"
           # virtualization
-          #- virtualbox
-          #- virtualbox-qt
-          #- virtualbox-guest-additions-iso
+          # - virtualbox
+          # - virtualbox-qt
+          # - virtualbox-guest-additions-iso
           # screenshot
           - "flameshot"
           # print
@@ -88,15 +86,56 @@
           - "openvpn"
           - "network-manager-openvpn"
           - "network-manager-openvpn-gnome"
+          # command line tools (from the old debian/basics playbook)
+          - "file"
+          - "bc"
+          - "psutils"
+          - "psmisc"
+          - "procps"
+          - "htop"
+          - "iotop"
+          - "sysstat"
+          - "strace"
+          - "net-tools"
+          - "vim"
+          - "git"
+          - "netcat-traditional"
+          - "debconf-utils"
+          - "iputils-ping"
+          - "lsof"
+          - "inotify-tools"
+          - "rsync"
+          - "dos2unix"
+          - "locales"
+          - "iproute2"
+          - "curl"
+          - "moreutils"
+          - "telnet"
+          - "libstring-approx-perl"
+          - "postfix"
+          - "zip"
+          - "whois"
+          - "libfile-readbackwards-perl"
+          - "jq"
+          - "apt-transport-https"
+          - "html-xml-utils"
+          - "wget"
+          - "bind9-host"
+          # dnsutils is a transitional package on Mint 27; bind9-dnsutils is
+          # the real one (the apt module reports changed for the virtual name)
+          - "bind9-dnsutils"
+          - "python3-pip"
+          - "python3-venv"
+          - "python3-html2text"
         update_cache: true
         install_recommends: false
 
-    - name: "03/26 {{ l_playbookname }} - check if mint-minimal exists"
+    - name: "03/19 {{ l_playbookname }} - check if mint-minimal exists"
       ansible.builtin.stat:
         path: "/etc/mint-minimal"
       register: "mint_minimal_file"
 
-    - name: "04/26 {{ l_playbookname }} - install additional packages if no mint minimal install"
+    - name: "04/19 {{ l_playbookname }} - install additional packages if no mint minimal install"
       ansible.builtin.apt:
         name:
           - "openoffice.org-hyphenation"
@@ -122,10 +161,48 @@
           - "gpodder"
           # retro
           - "dosbox"
+          # system/server tools (from the old debian/basics playbook)
+          - "man-db"
+          - "cryptsetup"
+          - "ffmpeg"
+          - "mediainfo"
+          - "nmap"
+          - "libcrypt-cbc-perl"
+          - "libcrypt-des-perl"
+          - "cifs-utils"
+          - "golang"
+          - "make"
+          - "imagemagick"
+          - "libimage-exiftool-perl"
+          - "sqlite3"
+          - "openssh-server"
+          - "gpg"
+          - "rblcheck"
+          - "crudini"
+          - "kpartx"
+          - "hd-idle"
+          - "jnettop"
+          - "tmux"
+          - "ethtool"
+          - "logrotate"
+          - "smartmontools"
+          - "at"
+          - "certbot"
+          - "btrfs-progs"
+          - "mdadm"
+          - "ufw"
+          - "btrfsmaintenance"
+          - "sudo"
+          - "ldmtool"
+          - "traceroute"
+          - "mailutils"
+          - "rsyslog"
+          - "postgresql-client"
+          - "ntpsec-ntpdate"
         install_recommends: false
       when: "not mint_minimal_file.stat.exists"
 
-    - name: "05/26 {{ l_playbookname }} - Install Flatpaks"
+    - name: "05/19 {{ l_playbookname }} - Install Flatpaks"
       community.general.flatpak:
         name:
           - "org.gtk.Gtk3theme.Mint-Y-Dark"
@@ -134,92 +211,17 @@
         method: "system"
       when: "not mint_minimal_file.stat.exists"
 
-    # Gather facts about the system, including virtualization type
-    - name: "06/26 {{ l_playbookname }} - Gather system facts"
-      ansible.builtin.setup:
-
-    # Check if the system is running as a KVM virtual machine
-    - name: "07/26 {{ l_playbookname }} - Set fact if running on KVM"
-      ansible.builtin.set_fact:
-        is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
-
-    - name: "08/26 {{ l_playbookname }} - Install QXL components only if this is a KVM guest"
-      ansible.builtin.apt:
-        name:
-          - "xserver-xorg-video-qxl"
-          - "spice-vdagent"
-          - "qemu-guest-agent"
-          - "virtiofsd"
-          - "linux-image-virtual"
-      when: "is_kvm_guest"
-
-    - name: "09/26 {{ l_playbookname }} - Install KVM/libvirt if this is not a KVM guest"
-      ansible.builtin.apt:
-        name:
-          - "virtinst"
-          - "virt-manager"
-          - "virt-top"
-      when: "not is_kvm_guest"
-
-    - name: "10/26 {{ l_playbookname }} - start qemu-guest-agent"
-      ansible.builtin.service:
-        name: "qemu-guest-agent"
-        state: "started"
-        enabled: true
-      when: "is_kvm_guest"
-
-    - name: "11/26 {{ l_playbookname }} - create /etc/pipewire/pipewire-pulse.conf.d"
-      ansible.builtin.file:
-        path: "/etc/pipewire/pipewire-pulse.conf.d"
-        state: "directory"
-        mode: 0755
-      when: "is_kvm_guest"
-
-    - name: "12/26 {{ l_playbookname }} - pipewire write tunnel to gateway"
-      ansible.builtin.copy:
-        dest: "/etc/pipewire/pipewire-pulse.conf.d/99-tunnel.conf"
-        content: |
-          context.modules = [
-            { name = libpipewire-module-pulse-tunnel
-              args = {
-                tunnel.mode = source
-                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
-                node.name = "Input-to-Host"
-                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
-                # pulse.latency = 200
-                # reconnect.interval.ms = 0
-                # stream.props = { }
-              }
-            }
-
-            { name = libpipewire-module-pulse-tunnel
-              args = {
-                tunnel.mode = sink
-                pulse.server.address = "tcp:{{ ansible_facts['default_ipv4']['gateway'] }}:4656"
-                node.name = "Output-to-Host"
-                node.description = "tcp forward to {{ ansible_facts['default_ipv4']['gateway'] }}"
-                # pulse.latency = 200
-                # reconnect.interval.ms = 0
-                # stream.props = { }
-              }
-            }
-          ]
-        owner: "root"
-        group: "root"
-        mode: 0644
-      when: "is_kvm_guest"
-
-    - name: "13/26 {{ l_playbookname }} - remove dhcpcd because NetworkManager is doing the job"
+    - name: "06/19 {{ l_playbookname }} - remove dhcpcd because NetworkManager is doing the job"
       ansible.builtin.command: "systemctl disable dhcpcd"
       args:
         removes: "/etc/systemd/system/multi-user.target.wants/dhcpcd.service"
 
-    - name: "14/26 {{ l_playbookname }} - enable Mint Autoupdate"
+    - name: "07/19 {{ l_playbookname }} - enable Mint Autoupdate"
       ansible.builtin.command: "systemctl enable mintupdate-automation-upgrade.timer"
       args:
         creates: "/etc/systemd/system/timers.target.wants/mintupdate-automation-upgrade.timer"
 
-    - name: "15/26 {{ l_playbookname }} - Check for Mint Autoremove timer"
+    - name: "08/19 {{ l_playbookname }} - Check for Mint Autoremove timer"
       ansible.builtin.stat:
         path: "/usr/lib/systemd/system/mintupdate-automation-autoremove.timer"
       register: "mint_autoremove_timer"
@@ -227,25 +229,25 @@
     # Mint 27 (mintupdate 7.1+) dropped the autoremove timer; kernel cleanup
     # is covered there by mintsysadm-kernel-cleanup.timer (enabled by preset).
 
-    - name: "16/26 {{ l_playbookname }} - enable Mint Autoupdate Cleanup"
+    - name: "09/19 {{ l_playbookname }} - enable Mint Autoupdate Cleanup"
       ansible.builtin.systemd:
         name: "mintupdate-automation-autoremove.timer"
         enabled: true
       when: "mint_autoremove_timer.stat.exists"
 
-    - name: "17/26 {{ l_playbookname }} - Allow Mint warpinator in firewall to tcp port 42000"
+    - name: "10/19 {{ l_playbookname }} - Allow Mint warpinator in firewall to tcp port 42000"
       community.general.ufw:
         rule: "allow"
         port: '42000'
         proto: "tcp"
 
-    - name: "18/26 {{ l_playbookname }} - Allow Mint warpinator in firewall to udp port 42000"
+    - name: "11/19 {{ l_playbookname }} - Allow Mint warpinator in firewall to udp port 42000"
       community.general.ufw:
         rule: "allow"
         port: '42000'
         proto: "udp"
 
-    - name: "19/26 {{ l_playbookname }} - PipeWire Sample-Rate 44100 Hz"
+    - name: "12/19 {{ l_playbookname }} - PipeWire Sample-Rate 44100 Hz"
       ansible.builtin.blockinfile:
         path: "/etc/pipewire/pipewire.conf.d/99-sample-rate.conf"
         owner: "root"
@@ -258,12 +260,12 @@
           }
         backup: true
 
-    - name: "20/26 {{ l_playbookname }} - Check if /usr/local/etc/cryptstick.key exists"
+    - name: "13/19 {{ l_playbookname }} - Check if /usr/local/etc/cryptstick.key exists"
       ansible.builtin.stat:
         path: "/usr/local/etc/cryptstick.key"
       register: "cryptstick_key"
 
-    - name: "21/26 {{ l_playbookname }} - Add entry to /etc/crypttab for CRYPTSTICK"
+    - name: "14/19 {{ l_playbookname }} - Add entry to /etc/crypttab for CRYPTSTICK"
       ansible.builtin.lineinfile:
         path: "/etc/crypttab"
         regexp: '^cryptstick '
@@ -273,7 +275,7 @@
         insertafter: "EOF"
       when: "cryptstick_key.stat.exists"
 
-    - name: "22/26 {{ l_playbookname }} - Add entry to /etc/fstab for decrypted USB stick"
+    - name: "15/19 {{ l_playbookname }} - Add entry to /etc/fstab for decrypted USB stick"
       ansible.builtin.lineinfile:
         path: "/etc/fstab"
         regexp: '^/dev/mapper/cryptstick'
@@ -283,7 +285,7 @@
         insertafter: "EOF"
       when: "cryptstick_key.stat.exists"
 
-    - name: "23/26 {{ l_playbookname }} - Create mountpoint for decrypted USB stick"
+    - name: "16/19 {{ l_playbookname }} - Create mountpoint for decrypted USB stick"
       ansible.builtin.file:
         path: "/media/cryptstick"
         state: "directory"
@@ -292,7 +294,7 @@
         mode: 0755
       when: "cryptstick_key.stat.exists"
 
-    - name: "24/26 {{ l_playbookname }} - Systemd mount unit for cryptstick"
+    - name: "17/19 {{ l_playbookname }} - Systemd mount unit for cryptstick"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/media-cryptstick.mount"
         content: |
@@ -312,7 +314,7 @@
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: "cryptstick_key.stat.exists"
 
-    - name: "25/26 {{ l_playbookname }} - Systemd-Service-Unit for lightdm restart"
+    - name: "18/19 {{ l_playbookname }} - Systemd-Service-Unit for lightdm restart"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/restart-lightdm-on-cryptstick.service"
         content: |
@@ -331,7 +333,7 @@
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: "cryptstick_key.stat.exists"
 
-    - name: "26/26 {{ l_playbookname }} - enable Systemd-Service"
+    - name: "19/19 {{ l_playbookname }} - enable Systemd-Service"
       ansible.builtin.systemd:
         name: "restart-lightdm-on-cryptstick.service"
         enabled: true

@@ -10,9 +10,7 @@
 #     Platte, werden aber nicht mehr installiert oder als Fallback empfohlen
 #     (fuer llama-server ist der Rollback der classic-Build auf ROCm 10).
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: AMD ROCm (TheRock tarball)
+#   type: linux-mint
 #   healthcheck:
 #     command: rocminfo 2>/dev/null | grep -q "Agent" && echo ok || exit 1
 ---
@@ -21,7 +19,7 @@
   gather_facts: false
 
   vars:
-    l_playbookname: "radeon-rocm.yml"
+    l_playbookname: "mint_radeon_rocm.yml"
     # TheRock stable channel. The index page is HTML with an embedded JSON
     # file list; the tarball names carry the version (therock-dist-linux-
     # gfx110X-all-<version>.tar.gz, the -tests- variants are skipped by the
@@ -53,7 +51,7 @@
         state: "directory"
         owner: "root"
         group: "root"
-        # 0755, not 1777: llamacpp-radeon-rocm.yml manages the same dir with
+        # 0755, not 1777: llamacpp-mint_radeon_rocm.yml manages the same dir with
         # 0755 - a differing mode would flip-flop changed on every run.
         mode: "0755"
 

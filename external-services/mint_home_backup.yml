@@ -32,7 +32,7 @@
   gather_facts: false
 
   vars:
-    l_playbookname: "linux-mint-home-backup.yml"
+    l_playbookname: "mint_home_backup.yml"
     # Defaults keep the playbook runnable standalone; WebUI params win.
     symbios_port: "28"
     backup_id: "{{ inventory_hostname }}"
@@ -44,8 +44,8 @@
     restic_password_file: "/etc/symbios/home-backup/restic-password"
     ssh_config_path: "/etc/ssh/ssh_config.d/99-symbios-backup-{{ backup_id }}.conf"
     retention: 7
-    managed_id: "linux-mint-home-backup.yml"
-    managed_playbook: "linux-mint-home-backup.yml"
+    managed_id: "mint_home_backup.yml"
+    managed_playbook: "mint_home_backup.yml"
     managed_resource_type: "mint_home_backup"
     managed_ref: "target={{ restic_repo }} users=interactive"
     managed_remove_ids: []
@@ -110,7 +110,7 @@
         group: "root"
         mode: 0644
         content: |
-          # Managed by SymbiOS - external-services/linux-mint-home-backup.yml
+          # Managed by SymbiOS - external-services/mint_home_backup.yml
           Host symbios-backup-{{ backup_id }}
               HostName {{ symbios_host }}
               User {{ backup_user }}
@@ -138,7 +138,7 @@
         mode: 0600
         backup: true
         content: |
-          # Managed by SymbiOS - external-services/linux-mint-home-backup.yml
+          # Managed by SymbiOS - external-services/mint_home_backup.yml
           SYMBIOS_HOST="{{ symbios_host | string | trim }}"
           BACKUP_ID="{{ backup_id }}"
           BACKUP_USER="{{ backup_user }}"

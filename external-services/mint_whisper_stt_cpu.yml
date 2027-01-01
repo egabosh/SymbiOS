@@ -4,9 +4,7 @@
 #     Installiert Whisper.cpp Speech-to-Text Server mit OpenAI-kompatiblem Proxy.
 #     Laeuft als Systemd Service auf Port 8081/8082.
 #   category: linux-mint
-#   target:
-#     type: linux-mint
-#     description: Whisper STT CPU
+#   type: linux-mint
 #   healthcheck:
 #     command: systemctl is-active whisper-server
 ---
@@ -15,7 +13,7 @@
   gather_facts: false
 
   vars:
-    l_playbookname: "whisper-stt-cpu.yml"
+    l_playbookname: "mint_whisper_stt_cpu.yml"
     whisper_user: "llama"
     whisper_dir: "/opt/whisper.cpp"
     server_port: 8081
