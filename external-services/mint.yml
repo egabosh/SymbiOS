@@ -17,14 +17,14 @@
     l_playbookname: "mint.yml"
   tasks:
 
-    - name: "01/33 {{ l_playbookname }} - Remove packages"
+    - name: "01/26 {{ l_playbookname }} - Remove packages"
       ansible.builtin.apt:
         name: "timeshift"
         state: "absent"
         autoremove: true
         purge: true
 
-    - name: "02/33 {{ l_playbookname }} - Install Basic Packages"
+    - name: "02/26 {{ l_playbookname }} - Install Basic Packages"
       ansible.builtin.apt:
         name:
           # powersave
@@ -91,12 +91,12 @@
         update_cache: true
         install_recommends: false
 
-    - name: "03/33 {{ l_playbookname }} - check if mint-minimal exists"
+    - name: "03/26 {{ l_playbookname }} - check if mint-minimal exists"
       ansible.builtin.stat:
         path: "/etc/mint-minimal"
       register: "mint_minimal_file"
 
-    - name: "04/33 {{ l_playbookname }} - install additional packages if no mint minimal install"
+    - name: "04/26 {{ l_playbookname }} - install additional packages if no mint minimal install"
       ansible.builtin.apt:
         name:
           - "openoffice.org-hyphenation"
@@ -125,7 +125,7 @@
         install_recommends: false
       when: "not mint_minimal_file.stat.exists"
 
-    - name: "05/33 {{ l_playbookname }} - Install Flatpaks"
+    - name: "05/26 {{ l_playbookname }} - Install Flatpaks"
       community.general.flatpak:
         name:
           - "org.gtk.Gtk3theme.Mint-Y-Dark"
@@ -135,15 +135,15 @@
       when: "not mint_minimal_file.stat.exists"
 
     # Gather facts about the system, including virtualization type
-    - name: "06/33 {{ l_playbookname }} - Gather system facts"
+    - name: "06/26 {{ l_playbookname }} - Gather system facts"
       ansible.builtin.setup:
 
     # Check if the system is running as a KVM virtual machine
-    - name: "07/33 {{ l_playbookname }} - Set fact if running on KVM"
+    - name: "07/26 {{ l_playbookname }} - Set fact if running on KVM"
       ansible.builtin.set_fact:
         is_kvm_guest: "{{ ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest' }}"
 
-    - name: "08/33 {{ l_playbookname }} - Install QXL components only if this is a KVM guest"
+    - name: "08/26 {{ l_playbookname }} - Install QXL components only if this is a KVM guest"
       ansible.builtin.apt:
         name:
           - "xserver-xorg-video-qxl"
@@ -153,7 +153,7 @@
           - "linux-image-virtual"
       when: "is_kvm_guest"
 
-    - name: "09/33 {{ l_playbookname }} - Install KVM/libvirt if this is not a KVM guest"
+    - name: "09/26 {{ l_playbookname }} - Install KVM/libvirt if this is not a KVM guest"
       ansible.builtin.apt:
         name:
           - "virtinst"
@@ -161,21 +161,21 @@
           - "virt-top"
       when: "not is_kvm_guest"
 
-    - name: "10/33 {{ l_playbookname }} - start qemu-guest-agent"
+    - name: "10/26 {{ l_playbookname }} - start qemu-guest-agent"
       ansible.builtin.service:
         name: "qemu-guest-agent"
         state: "started"
         enabled: true
       when: "is_kvm_guest"
 
-    - name: "11/33 {{ l_playbookname }} - create /etc/pipewire/pipewire-pulse.conf.d"
+    - name: "11/26 {{ l_playbookname }} - create /etc/pipewire/pipewire-pulse.conf.d"
       ansible.builtin.file:
         path: "/etc/pipewire/pipewire-pulse.conf.d"
         state: "directory"
         mode: 0755
       when: "is_kvm_guest"
 
-    - name: "12/33 {{ l_playbookname }} - pipewire write tunnel to gateway"
+    - name: "12/26 {{ l_playbookname }} - pipewire write tunnel to gateway"
       ansible.builtin.copy:
         dest: "/etc/pipewire/pipewire-pulse.conf.d/99-tunnel.conf"
         content: |
@@ -209,114 +209,43 @@
         mode: 0644
       when: "is_kvm_guest"
 
-    - name: "13/33 {{ l_playbookname }} - mint-config-update"
-      ansible.builtin.blockinfile:
-        path: "/etc/systemd/system/mint-config-update.service"
-        create: true
-        mode: 0444
-        owner: "root"
-        group: "root"
-        marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        block: |
-          [Unit]
-          Description=Mint Upgrade Service
-          # star after and on shutdown dont stop before script has terminated
-          After=network.target dnscrypt-proxy.service systemd-resolved.service sshd.service tor@default.service
-
-          [Service]
-          Type=oneshot
-          User=root
-          ExecStart=bash /usr/local/sbin/mint-config-update.sh
-          # Wait for "normal" exit of the script SIGCONT doesnt kill/terminate it
-          KillSignal=SIGCONT
-          # wait a maximum of 30 minutes
-          TimeoutStopSec=1800
-          StandardOutput=append:/var/log/mint-config-update.sh.log
-          StandardError=append:/var/log/mint-config-update.sh.log
-
-          [Install]
-          WantedBy=multi-user.target
-
-    - name: '14/33 {{ l_playbookname }} - add mint-config-update to startup'
-      ansible.builtin.command: "systemctl enable mint-config-update.service"
-      args:
-        creates: "/etc/systemd/system/multi-user.target.wants/mint-config-update.service"
-
-    - name: "15/33 {{ l_playbookname }} - remove dhcpcd because NetworkManager is doing the job"
+    - name: "13/26 {{ l_playbookname }} - remove dhcpcd because NetworkManager is doing the job"
       ansible.builtin.command: "systemctl disable dhcpcd"
       args:
         removes: "/etc/systemd/system/multi-user.target.wants/dhcpcd.service"
 
-    - name: "16/33 {{ l_playbookname }} - enable Mint Autoupdate"
+    - name: "14/26 {{ l_playbookname }} - enable Mint Autoupdate"
       ansible.builtin.command: "systemctl enable mintupdate-automation-upgrade.timer"
       args:
         creates: "/etc/systemd/system/timers.target.wants/mintupdate-automation-upgrade.timer"
 
-    - name: "17/33 {{ l_playbookname }} - enable Mint Autoupdate Cleanup"
-      ansible.builtin.command: "systemctl enable mintupdate-automation-autoremove.timer"
-      args:
-        creates: "/etc/systemd/system/timers.target.wants/mintupdate-automation-autoremove.timer"
-
-    - name: "18/33 {{ l_playbookname }} - Check mint-config-update checksum sidecar"
+    - name: "15/26 {{ l_playbookname }} - Check for Mint Autoremove timer"
       ansible.builtin.stat:
-        path: "/usr/local/sbin/mint-config-update.sh.sha256"
-      register: "mint_config_update_checksum_stat"
+        path: "/usr/lib/systemd/system/mintupdate-automation-autoremove.timer"
+      register: "mint_autoremove_timer"
 
-    - name: "19/33 {{ l_playbookname }} - mint-config-update"
-      ansible.builtin.get_url:
-        url: "https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.sh"
-        dest: "/usr/local/sbin/mint-config-update.sh"
-        mode: 0555
-        owner: "root"
-        group: "root"
-        force: true
-        backup: true
-        checksum: "{{ ('sha256:' + ((lookup('file', '/usr/local/sbin/mint-config-update.sh.sha256') | trim).split() | first)) if mint_config_update_checksum_stat.stat.exists else omit }}"
+    # Mint 27 (mintupdate 7.1+) dropped the autoremove timer; kernel cleanup
+    # is covered there by mintsysadm-kernel-cleanup.timer (enabled by preset).
 
-    - name: "20/33 {{ l_playbookname }} - Write mint-config-update checksum sidecar"
-      ansible.builtin.shell: |
-        set -euo pipefail
-        sha256sum /usr/local/sbin/mint-config-update.sh | awk '{print $1}' > /usr/local/sbin/mint-config-update.sh.sha256
-      args:
-        executable: "/bin/bash"
-        creates: "/usr/local/sbin/mint-config-update.sh.sha256"
+    - name: "16/26 {{ l_playbookname }} - enable Mint Autoupdate Cleanup"
+      ansible.builtin.systemd:
+        name: "mintupdate-automation-autoremove.timer"
+        enabled: true
+      when: "mint_autoremove_timer.stat.exists"
 
-    - name: "21/33 {{ l_playbookname }} - Check mint-config-update desktop checksum sidecar"
-      ansible.builtin.stat:
-        path: "/usr/share/applications/mint-config-update.desktop.sha256"
-      register: "mint_config_update_desktop_checksum_stat"
-
-    - name: "22/33 {{ l_playbookname }} - mint-config-update startmenu"
-      ansible.builtin.get_url:
-        url: "https://raw.githubusercontent.com/egabosh/linux-setups/refs/heads/main/mint/mint-config-update.desktop"
-        dest: "/usr/share/applications/mint-config-update.desktop"
-        mode: 0444
-        owner: "root"
-        group: "root"
-        force: true
-        checksum: "{{ ('sha256:' + ((lookup('file', '/usr/share/applications/mint-config-update.desktop.sha256') | trim).split() | first)) if mint_config_update_desktop_checksum_stat.stat.exists else omit }}"
-
-    - name: "23/33 {{ l_playbookname }} - Write mint-config-update desktop checksum sidecar"
-      ansible.builtin.shell: |
-        set -euo pipefail
-        sha256sum /usr/share/applications/mint-config-update.desktop | awk '{print $1}' > /usr/share/applications/mint-config-update.desktop.sha256
-      args:
-        executable: "/bin/bash"
-        creates: "/usr/share/applications/mint-config-update.desktop.sha256"
-
-    - name: "24/33 {{ l_playbookname }} - Allow Mint warpinator in firewall to tcp port 42000"
+    - name: "17/26 {{ l_playbookname }} - Allow Mint warpinator in firewall to tcp port 42000"
       community.general.ufw:
         rule: "allow"
         port: '42000'
         proto: "tcp"
 
-    - name: "25/33 {{ l_playbookname }} - Allow Mint warpinator in firewall to udp port 42000"
+    - name: "18/26 {{ l_playbookname }} - Allow Mint warpinator in firewall to udp port 42000"
       community.general.ufw:
         rule: "allow"
         port: '42000'
         proto: "udp"
 
-    - name: "26/33 {{ l_playbookname }} - PipeWire Sample-Rate 44100 Hz"
+    - name: "19/26 {{ l_playbookname }} - PipeWire Sample-Rate 44100 Hz"
       ansible.builtin.blockinfile:
         path: "/etc/pipewire/pipewire.conf.d/99-sample-rate.conf"
         owner: "root"
@@ -329,12 +258,12 @@
           }
         backup: true
 
-    - name: "27/33 {{ l_playbookname }} - Check if /usr/local/etc/cryptstick.key exists"
+    - name: "20/26 {{ l_playbookname }} - Check if /usr/local/etc/cryptstick.key exists"
       ansible.builtin.stat:
         path: "/usr/local/etc/cryptstick.key"
       register: "cryptstick_key"
 
-    - name: "28/33 {{ l_playbookname }} - Add entry to /etc/crypttab for CRYPTSTICK"
+    - name: "21/26 {{ l_playbookname }} - Add entry to /etc/crypttab for CRYPTSTICK"
       ansible.builtin.lineinfile:
         path: "/etc/crypttab"
         regexp: '^cryptstick '
@@ -344,7 +273,7 @@
         insertafter: "EOF"
       when: "cryptstick_key.stat.exists"
 
-    - name: "29/33 {{ l_playbookname }} - Add entry to /etc/fstab for decrypted USB stick"
+    - name: "22/26 {{ l_playbookname }} - Add entry to /etc/fstab for decrypted USB stick"
       ansible.builtin.lineinfile:
         path: "/etc/fstab"
         regexp: '^/dev/mapper/cryptstick'
@@ -354,7 +283,7 @@
         insertafter: "EOF"
       when: "cryptstick_key.stat.exists"
 
-    - name: "30/33 {{ l_playbookname }} - Create mountpoint for decrypted USB stick"
+    - name: "23/26 {{ l_playbookname }} - Create mountpoint for decrypted USB stick"
       ansible.builtin.file:
         path: "/media/cryptstick"
         state: "directory"
@@ -363,7 +292,7 @@
         mode: 0755
       when: "cryptstick_key.stat.exists"
 
-    - name: "31/33 {{ l_playbookname }} - Systemd mount unit for cryptstick"
+    - name: "24/26 {{ l_playbookname }} - Systemd mount unit for cryptstick"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/media-cryptstick.mount"
         content: |
@@ -383,7 +312,7 @@
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: "cryptstick_key.stat.exists"
 
-    - name: "32/33 {{ l_playbookname }} - Systemd-Service-Unit for lightdm restart"
+    - name: "25/26 {{ l_playbookname }} - Systemd-Service-Unit for lightdm restart"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/restart-lightdm-on-cryptstick.service"
         content: |
@@ -402,7 +331,7 @@
       notify: "HANDLER {{ l_playbookname }} - Reload systemd"
       when: "cryptstick_key.stat.exists"
 
-    - name: "33/33 {{ l_playbookname }} - enable Systemd-Service"
+    - name: "26/26 {{ l_playbookname }} - enable Systemd-Service"
       ansible.builtin.systemd:
         name: "restart-lightdm-on-cryptstick.service"
         enabled: true
@@ -412,4 +341,3 @@
     - name: "HANDLER {{ l_playbookname }} - Reload systemd"
       ansible.builtin.systemd:
         daemon_reload: true
-
