@@ -803,7 +803,7 @@ texts opportunistically).
 | `symbios-wordpress-env.sh` | Shared-db `.env` with root + per-instance passwords | `<instance> [...]` |
 | `symbios-wordpress-fix-perms.sh` | Docroot ownership + SFTP ACL repair | `<name> ...` |
 | `symbios-media-share.sh` | Group share dirs below `media_root/shared` | `--list\|--create\|--delete --name ...` |
-| `symbios-traefik-proxy-apply.sh` | Validate/apply reverse-proxy forwards (Traefik provider); per-forward `retry` flag renders a Traefik retry middleware (120 attempts, 5s-10s backoff, 10 min cap) for backends that wake up on demand | `[--apply\|--list\|--import <dir>]` |
+| `symbios-traefik-proxy-apply.sh` | Validate/apply reverse-proxy forwards (Traefik provider); per-forward `retry` flag renders a Traefik retry middleware (120 attempts, 5s-10s backoff, 10 min cap) for backends that wake up on demand; retry forwards additionally get a probe router (`GET /` -> real backend behind an `ipAllowList` guard derived from the target's /16, so health-check polls never cause false wakes) | `[--apply\|--list\|--import <dir>]` |
 | `symbios-swapfile.sh` | 8G swapfile on the data disk (basics.yml) | `create\|activate\|cleanup-legacy [data_root]` |
 | `symbios-media-quota.sh` | Project quotas on media libraries/homes/shares (media.yml) | no args |
 | `symbios-media-clear.sh` | Manual audio + video import from the single media inbox | no args |
@@ -838,7 +838,7 @@ texts opportunistically).
 |--------|---------|-------|
 | `symbios-wol-suspend-apply.sh` | Apply WoL + idle-suspend power targets; `--status` JSON includes `last_request` (seconds since the last effective request) | `--list\|--apply\|--wake\|--check\|--status` |
 | `symbios-wol-watch-idle.sh` | Suspend a target over SSH after idle timeout; the log-idle check counts only effective requests (no scanner probe paths, no 4xx/5xx responses) | `<target> [--check]` |
-| `symbios-wol-watch-tail.sh` | Tail access log, send WoL magic packet on demand; scanner probe paths do not wake the target | `<target>` |
+| `symbios-wol-watch-tail.sh` | Tail access log, send WoL magic packet on demand; scanner probe paths do not wake the target. Second trigger: SYN-SENT sockets in the Traefik netns wake the target seconds after a request arrives, even while the retry middleware holds it | `<target>` |
 
 ### 4.9 Logs, files, notifications, features
 
@@ -866,7 +866,7 @@ texts opportunistically).
 | `symbios-settings-lib.sh` | Shared settings plumbing: `f_ss_fail_*` (exit 0/2/1), `f_ss_parse_bool`, `f_ss_require_url/single_line`, `f_ss_merge_add`, `f_ss_merge`, `f_ss_result` (merge + state token), `f_ss_playbooks_for_vars` / `f_ss_apply` / `f_ss_apply_cmd` (`apply` subcommand from `f_managed_vars`). Sourced by every `symbios-settings-*.sh` after `symbios-lib.sh` |
 | `symbios-backup-lib.sh` | Shared backup/restore helpers (sourced by `backup.sh`, `restore.sh`, ...) |
 | `symbios-media-env.sh` | Shared media-tool environment: sources `symbios-lib.sh`, verifies required gaboshlib helpers, derives library roots and log helpers | sourced by `symbios-media-*.sh` |
-| `symbios-wol-common.sh` | Shared WoL watcher helpers, incl. `WOL_PROBE_RE` (scanner probe paths) and `f_wol_last_effective_epoch` (last non-probe, 2xx/3xx request) |
+| `symbios-wol-common.sh` | Shared WoL watcher helpers, incl. `WOL_PROBE_RE` (scanner probe paths), `f_wol_last_effective_epoch` (last non-probe, 2xx/3xx request) and `f_wol_backend_peers` (wake patterns -> backend `IP:port` from the rendered Traefik provider snippets) |
 
 ---
 

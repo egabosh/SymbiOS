@@ -238,6 +238,16 @@ address and Wake-on enabled in the BIOS.
 - Scripts: `scripts/symbios-wol-watch-tail.sh` (log tail, systemd instance
   `wol-tail@<name>`), same apply script as Suspend
 - Data: `<config>/power/targets.yml` (shared)
+- Two wake signals, same rate limit: the access-log tail (the log line is
+  written only when the request completes, so a request held by the retry
+  middleware of a woken-on-demand forward can be minutes late) and a
+  SYN-SENT watch in the Traefik network namespace (fires seconds after the
+  request arrives). Retry forwards get a probe router (`proxy-<name>-probe`,
+  rendered by `traefik-proxy.yml`): `GET /` reaches the backend only from
+  clients inside the target's own /16 network (an `ipAllowList` guard
+  derived from the target), so health checks and polls from elsewhere are
+  rejected with 403 without a dial and never pollute the SYN-SENT signal,
+  while LAN clients still reach the backend's dashboard at `/`.
 
 ---
 

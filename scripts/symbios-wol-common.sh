@@ -134,6 +134,50 @@ function f_wol_send {
   echo "${EPOCHSECONDS}" > "${WOL_LAST_WOL_FILE}"
 }
 
+# Resolve the wake patterns to backend peers (IP:port) that Traefik dials
+# for them. Reads the rendered provider snippets, so the mapping stays in
+# sync with the reverse-proxy settings: each snippet's routers carry the
+# Host rule, the services carry the backend URL. Echoes one "IP:port" per
+# line. Returns 1 when no snippet matches any pattern.
+function f_wol_backend_peers {
+  local f_dir="${g_base_services_root}/traefik/providers"
+  local f_file f_rule f_url f_host f_pattern f_found=""
+  for f_file in "${f_dir}"/proxy-*.yml
+  do
+    if ! [[ -f "${f_file}" ]]
+    then
+      continue
+    fi
+    # Host rules of this snippet (one per router, possibly several).
+    local f_rules
+    f_rules="$(grep -aE '^\s+rule: "Host\(' "${f_file}" 2>/dev/null | sed 's/.*Host(`\([^`]*\)`).*/\1/')"
+    if [[ -z "${f_rules}" ]]
+    then
+      continue
+    fi
+    # Backend URL of this snippet (first server entry wins).
+    f_url="$(grep -aE '^\s+- url: "' "${f_file}" 2>/dev/null | head -1 | sed 's/.*url: "\(.*\)"/\1/')"
+    if [[ -z "${f_url}" ]]
+    then
+      continue
+    fi
+    f_host="${f_url#*://}"
+    f_host="${f_host%%/*}"
+    for f_rule in ${f_rules}
+    do
+      for f_pattern in ${WOL_WAKE_PATTERNS}
+      do
+        if [[ "${f_rule}" == "${f_pattern}" ]]
+        then
+          echo "${f_host}"
+          f_found="yes"
+        fi
+      done
+    done
+  done
+  [[ -n "${f_found}" ]]
+}
+
 # Scanner probe paths (robots.txt, sitemap.xml, openapi.json, vite
 # manifests, favicons, .well-known, generic manifests). They are not
 # service usage: on the idle side they must not count as activity, on
