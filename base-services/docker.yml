@@ -31,6 +31,7 @@
 #   - name: Linux Mint
 #     versions:
 #     - '22'
+#     - '27'
 #   category: Container runtime
 #   target:
 #     type: linux-mint
@@ -73,20 +74,24 @@
 
 ### Docker ###
 
-    - name: "01/38 {{ l_playbookname }} - Create docker Group"
+    # Fixed gid/uid 1003 only on SymbiOS (Debian). On external Linux Mint targets
+    # (external-services/mint_docker.yml is a symlink to this file) the docker
+    # group often already exists with an auto GID (system.yml / docker-ce) and
+    # GID 1003 can belong to another group (e.g. vboxusers), so omit the IDs there.
+    - name: "01/39 {{ l_playbookname }} - Create docker Group"
       ansible.builtin.group:
         name: "docker"
         state: "present"
-        gid: 1003
+        gid: "{{ 1003 if ansible_facts['distribution'] != 'Linux Mint' else omit }}"
 
-    - name: "02/38 {{ l_playbookname }} - Create docker User"
+    - name: "02/39 {{ l_playbookname }} - Create docker User"
       ansible.builtin.user:
         name: "docker"
         comment: "docker User"
-        uid: 1003
+        uid: "{{ 1003 if ansible_facts['distribution'] != 'Linux Mint' else omit }}"
         group: "docker"
 
-    - name: "03/38 {{ l_playbookname }} - Hide docker user from login screen"
+    - name: "03/39 {{ l_playbookname }} - Hide docker user from login screen"
       ansible.builtin.blockinfile:
         path: "/var/lib/AccountsService/users/docker"
         mode: 0444
@@ -98,7 +103,7 @@
           SystemAccount=true          
         backup: false
 
-    - name: "04/38 {{ l_playbookname }} - Create base-services root dir"
+    - name: "04/39 {{ l_playbookname }} - Create base-services root dir"
       ansible.builtin.file:
         path: "{{ base_services_root | default('/symbios/base-services') }}"
         owner: "docker"
@@ -106,7 +111,7 @@
         state: "directory"
         mode: 0750
 
-    - name: "05/38 {{ l_playbookname }} - Create services root dir"
+    - name: "05/39 {{ l_playbookname }} - Create services root dir"
       ansible.builtin.file:
         path: "{{ services_root | default('/symbios/services') }}"
         owner: "docker"
@@ -114,7 +119,7 @@
         state: "directory"
         mode: 0750
 
-    - name: "06/38 {{ l_playbookname }} - Create docker data dir"
+    - name: "06/39 {{ l_playbookname }} - Create docker data dir"
       ansible.builtin.file:
         path: "{{ docker_root | default('/symbios/docker') }}"
         owner: "root"
@@ -122,7 +127,7 @@
         state: "directory"
         mode: 0710
 
-    - name: "07/38 {{ l_playbookname }} - Create containerd data dir"
+    - name: "07/39 {{ l_playbookname }} - Create containerd data dir"
       ansible.builtin.file:
         path: "{{ containerd_root | default('/symbios/containerd') }}"
         owner: "root"
@@ -130,7 +135,7 @@
         state: "directory"
         mode: 0710
 
-    - name: "08/38 {{ l_playbookname }} - Create dir for container defaults"
+    - name: "08/39 {{ l_playbookname }} - Create dir for container defaults"
       ansible.builtin.file:
         path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults"
         owner: "root"
@@ -138,19 +143,27 @@
         state: "directory"
         mode: 0750
 
-    - name: "09/38 {{ l_playbookname }} - Set Docker distro to Ubuntu for Linux Mint"
-      ansible.builtin.set_fact:
-        docker_distribution: "ubuntu"
-        docker_release: "noble"
+    # Linux Mint reports its own codename (e.g. adrien) as distribution_release;
+    # Docker's apt repo is keyed by the Ubuntu base codename (resolute on Mint 27).
+    - name: "09/39 {{ l_playbookname }} - Read the Ubuntu base codename on Linux Mint"
+      ansible.builtin.shell: ". /etc/os-release && echo \"${UBUNTU_CODENAME:-$VERSION_CODENAME}\""
+      register: "l_ubuntu_codename"
+      changed_when: false
       when: ansible_facts['distribution'] == "Linux Mint"
 
-    - name: "10/38 {{ l_playbookname }} - Set Docker distro facts for non-Mint systems"
+    - name: "10/39 {{ l_playbookname }} - Set Docker distro to Ubuntu for Linux Mint"
+      ansible.builtin.set_fact:
+        docker_distribution: "ubuntu"
+        docker_release: "{{ l_ubuntu_codename.stdout | trim }}"
+      when: ansible_facts['distribution'] == "Linux Mint"
+
+    - name: "11/39 {{ l_playbookname }} - Set Docker distro facts for non-Mint systems"
       ansible.builtin.set_fact:
         docker_distribution: "{{ ansible_facts['distribution'] | lower }}"
         docker_release: "{{ ansible_facts['distribution_release'] }}"
       when: ansible_facts['distribution'] != "Linux Mint"
 
-    - name: "11/38 {{ l_playbookname }} - Ensure keyrings directory exists"
+    - name: "12/39 {{ l_playbookname }} - Ensure keyrings directory exists"
       ansible.builtin.file:
         path: "/etc/apt/keyrings"
         state: "directory"
@@ -158,7 +171,7 @@
         group: "root"
         mode: 0755
 
-    - name: "12/38 {{ l_playbookname }} - Download Docker GPG key"
+    - name: "13/39 {{ l_playbookname }} - Download Docker GPG key"
       ansible.builtin.get_url:
         url: "https://download.docker.com/linux/ubuntu/gpg"
         dest: "/tmp/docker.asc"
@@ -166,35 +179,35 @@
         checksum: "sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
       changed_when: false
 
-    - name: "13/38 {{ l_playbookname }} - Dearmor Docker GPG key"
+    - name: "14/39 {{ l_playbookname }} - Dearmor Docker GPG key"
       ansible.builtin.command:
         cmd: "gpg --dearmor -o /etc/apt/keyrings/docker.gpg /tmp/docker.asc"
         creates: "/etc/apt/keyrings/docker.gpg"
 
-    - name: "14/38 {{ l_playbookname }} - Remove temporary Docker key file"
+    - name: "15/39 {{ l_playbookname }} - Remove temporary Docker key file"
       ansible.builtin.file:
         path: "/tmp/docker.asc"
         state: "absent"
       changed_when: false
 
-    - name: "15/38 {{ l_playbookname }} - Get DEB architecture"
+    - name: "16/39 {{ l_playbookname }} - Get DEB architecture"
       ansible.builtin.command:
         cmd: "dpkg --print-architecture"
       register: "deb_architecture"
       changed_when: false
 
-    - name: "16/38 {{ l_playbookname }} - Add Docker repository"
+    - name: "17/39 {{ l_playbookname }} - Add Docker repository"
       ansible.builtin.apt_repository:
         repo: "deb [arch={{ deb_architecture.stdout }} signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/{{ docker_distribution }} {{ docker_release }} stable"
         state: "present"
         filename: "docker"
 
-    - name: "17/38 {{ l_playbookname }} - Update apt cache"
+    - name: "18/39 {{ l_playbookname }} - Update apt cache"
       ansible.builtin.apt:
         update_cache: true
       changed_when: false
 
-    - name: "18/38 {{ l_playbookname }} - Remove packages for docker from default repo if installed"
+    - name: "19/39 {{ l_playbookname }} - Remove packages for docker from default repo if installed"
       ansible.builtin.apt:
         name:
           - "docker.io"
@@ -205,12 +218,12 @@
         update_cache: false
         install_recommends: false
 
-    - name: "19/38 {{ l_playbookname }} - Check if Docker data dir has containers"
+    - name: "20/39 {{ l_playbookname }} - Check if Docker data dir has containers"
       ansible.builtin.stat:
         path: "{{ docker_root | default('/symbios/docker') }}/containers"
       register: "data_dir_stat"
 
-    - name: "20/38 {{ l_playbookname }} - Packages for docker"
+    - name: "21/39 {{ l_playbookname }} - Packages for docker"
       ansible.builtin.apt:
         name:
           - "docker-ce"
@@ -222,12 +235,13 @@
           - "apache2-utils"
           - "python3-docker"
           - "mariadb-client"
+          - "pwgen"
         update_cache: true
         install_recommends: false
 
     # docker0 does not exist before the first daemon start, so derive its
     # gateway from the configured pool instead of discovering it at runtime.
-    - name: "21/38 {{ l_playbookname }} - Compute docker0 gateway for container DNS"
+    - name: "22/39 {{ l_playbookname }} - Compute docker0 gateway for container DNS"
       ansible.builtin.set_fact:
         docker_bridge_ip: "{{ (docker_bridge_pool.split('/')[0].split('.')[:-1] | join('.')) ~ '.1' }}"
 
@@ -247,7 +261,7 @@
     # Only containers created or recreated after this change pick it up - a
     # daemon restart does not re-apply log config to existing containers.
 
-    - name: "22/38 {{ l_playbookname }} - writing daemon.json (ipv6 settings + data-root + /24 bridge pools + log rotation)"
+    - name: "23/39 {{ l_playbookname }} - writing daemon.json (ipv6 settings + data-root + /24 bridge pools + log rotation)"
       ansible.builtin.copy:
         dest: "/etc/docker/daemon.json"
         validate: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' %s"
@@ -274,7 +288,7 @@
           }
       register: "daemon_json"
 
-    - name: "23/38 {{ l_playbookname }} - Write containerd config.toml (data root)"
+    - name: "24/39 {{ l_playbookname }} - Write containerd config.toml (data root)"
       ansible.builtin.copy:
         dest: "/etc/containerd/config.toml"
         content: |
@@ -289,13 +303,13 @@
         mode: 0644
       register: "containerd_config"
 
-    - name: "24/38 {{ l_playbookname }} - Restart containerd if config changed"
+    - name: "25/39 {{ l_playbookname }} - Restart containerd if config changed"
       ansible.builtin.systemd:
         name: "containerd"
         state: "restarted"
       when: "containerd_config.changed"
 
-    - name: "25/38 {{ l_playbookname }} - Restart Docker if daemon.json changed or data dir missing"
+    - name: "26/39 {{ l_playbookname }} - Restart Docker if daemon.json changed or data dir missing"
       block:
         # docker0 is special: dockerd creates it at startup and reuses it
         # as-is afterwards, so a docker0 from a pre-daemon.json run keeps
@@ -304,7 +318,7 @@
         # (docker_bridge_ip) over a bridge that no longer has that
         # address and fail with "Temporary failure resolving". Delete the
         # stale bridge so the restart recreates it from the pool.
-        - name: "26/38 {{ l_playbookname }} - Delete stale docker0 bridge (wrong subnet)"
+        - name: "27/39 {{ l_playbookname }} - Delete stale docker0 bridge (wrong subnet)"
           ansible.builtin.shell:
             cmd: |
               set -eu
@@ -316,13 +330,13 @@
               fi
           register: "docker0_reset"
           changed_when: "'deleted' in docker0_reset.stdout"
-        - name: "27/38 {{ l_playbookname }} - Restart Docker"
+        - name: "28/39 {{ l_playbookname }} - Restart Docker"
           ansible.builtin.service:
             name: "docker"
             state: "restarted"
       when: "daemon_json.changed or not data_dir_stat.stat.exists"
 
-    - name: "28/38 {{ l_playbookname }} - Ensure Docker is running"
+    - name: "29/39 {{ l_playbookname }} - Ensure Docker is running"
       ansible.builtin.service:
         name: "docker"
         state: "started"
@@ -331,7 +345,7 @@
     # host stub must listen on docker0. 127.0.0.2 covers user-defined networks
     # whose embedded DNS forwards from the host netns.
 
-    - name: "29/38 {{ l_playbookname }} - Extra stub listeners so containers reach the host DNS stub"
+    - name: "30/39 {{ l_playbookname }} - Extra stub listeners so containers reach the host DNS stub"
       ansible.builtin.blockinfile:
         path: "/etc/systemd/resolved.conf.d/10-docker-dns.conf"
         create: true
@@ -349,14 +363,14 @@
     # assigns its gateway and store an "assumed" connection with
     # ipv4.method=disabled. That strips the bridge's IP and breaks host-to-
     # container traffic (observed on suspend/resume with recreated networks).
-    - name: "30/38 {{ l_playbookname }} - Check for NetworkManager"
+    - name: "31/39 {{ l_playbookname }} - Check for NetworkManager"
       ansible.builtin.command:
         cmd: "nmcli --version"
       register: "l_nmcli_check"
       changed_when: false
       failed_when: false
 
-    - name: "31/38 {{ l_playbookname }} - Keep NetworkManager off Docker bridge interfaces"
+    - name: "32/39 {{ l_playbookname }} - Keep NetworkManager off Docker bridge interfaces"
       ansible.builtin.blockinfile:
         path: "/etc/NetworkManager/conf.d/zz-docker-unmanaged.conf"
         create: true
@@ -370,7 +384,7 @@
       when: "l_nmcli_check.rc == 0"
       notify: "HANDLER {{ l_playbookname }} - Restart NetworkManager for Docker bridge rule"
 
-    - name: "32/38 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
+    - name: "33/39 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
         create: true
@@ -407,20 +421,20 @@
         backup: true
         validate: "/bin/bash -n %s"
 
-    - name: "33/38 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw shebang"
+    - name: "34/39 {{ l_playbookname }} - {{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw shebang"
       ansible.builtin.lineinfile:
         path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/genrootpw"
         insertbefore: "BOF"
         line: "#!/bin/bash -e"
 
     # Generate initial passwords for MariaDB if envroot.db does not exist
-    - name: "34/38 {{ l_playbookname }} - Gen initial passwords if not exists"
+    - name: "35/39 {{ l_playbookname }} - Gen initial passwords if not exists"
       ansible.builtin.shell: "./genrootpw"
       args:
         chdir: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb"
         creates: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/envroot.db"
 
-    - name: "35/38 {{ l_playbookname }} - mariadb env defaults"
+    - name: "36/39 {{ l_playbookname }} - mariadb env defaults"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/mariadb.env"
         mode: 0444
@@ -442,7 +456,7 @@
           MARIADB_SORT_BUFFER_SIZE=64K
         backup: true
 
-    - name: "36/38 {{ l_playbookname }} - mariadb server config defaults"
+    - name: "37/39 {{ l_playbookname }} - mariadb server config defaults"
       ansible.builtin.blockinfile:
         path: "{{ base_services_root | default('/symbios/base-services') }}/_defaults/mariadb/99-server.cnf"
         mode: 0444
@@ -471,11 +485,11 @@
     # itself, and the fixed platform subnets (192.168.41/42.0/24) may already
     # belong to another network there - docker-networks.yml would fail on the
     # overlap. The external install only needs the engine.
-    - name: "37/38 INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
+    - name: "38/39 INCLUDE docker-networks.yml {{ l_playbookname }} - Ensure platform Docker networks exist"
       ansible.builtin.include_tasks: "../shared-tasks/docker-networks.yml"
       when: "git_root is defined"
 
-    - name: "38/38 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
+    - name: "39/39 INCLUDE state-register.yml {{ l_playbookname }} - Register playbook as installed"
       ansible.builtin.include_tasks: "../shared-tasks/state-register.yml"
       vars:
         service_name: "docker"
