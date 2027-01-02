@@ -254,12 +254,12 @@ function f_wol_check_tcp {
     echo "no TCP ports configured"
     return 1
   fi
-  if ssh ${WOL_SSHOPTS} "root@${WOL_SUSPEND_HOST}" "ss -tn" 2>/dev/null | grep -qE "^ESTAB .*:(${WOL_TCP_PORTS})\\b"
+  if ssh ${WOL_SSHOPTS} "root@${WOL_SUSPEND_HOST}" "ss -tnua" 2>/dev/null | grep -qE "^(tcp|udp) +(ESTAB|UNCONN) .*:(${WOL_TCP_PORTS})\\b"
   then
-    echo "active TCP connection to monitored ports"
+    echo "active TCP/UDP connection to monitored ports"
     return 0
   fi
-  echo "no active TCP connections to monitored ports"
+  echo "no active TCP/UDP connections to monitored ports"
   return 1
 }
 

@@ -1,0 +1,649 @@
+# docs:
+#   name: "Linux Mint - Sunshine"
+#   short_description: "Sunshine game-streaming host with a dedicated autologin user"
+#   description: >
+#     Installs the Sunshine game-streaming host (LizardByte Cloudsmith APT
+#     repository) on Linux Mint. Sunshine captures the desktop and streams it
+#     to Moonlight clients. A dedicated autologin user owns the streamed
+#     session: the user is created, set as the LightDM autologin user, gets
+#     lingering plus a systemd user service for Sunshine, and an amdgpu
+#     virtual display kernel parameter provides a headless output capped at
+#     720p via an xrandr session autostart entry. Lutris runs as a
+#     user-level flatpak for the streaming user; umu-launcher is installed
+#     into the flatpak's runtime directory so Proton games work.
+#   category: linux-mint
+#   type: linux-mint
+#   icon: "bi-controller"
+#   actions:
+#     show_password: cat /home/sunshine/.sunshinepw
+#
+---
+- name: "{{ l_playbookname }} - Mint Sunshine"
+  hosts: "all"
+  gather_facts: false
+
+  vars:
+    l_playbookname: "mint_sunshine.yml"
+    managed_id: "mint_sunshine.yml"
+    managed_playbook: "mint_sunshine.yml"
+    managed_resource_type: "mint_sunshine"
+    managed_ref: "sunshine=apt"
+    # Dedicated user that owns the streamed desktop session.
+    sunshine_stream_user: "sunshine"
+    # PCI address of the streaming GPU (the card that gets the amdgpu
+    # virtual display). Empty = auto-detect: the Virtual-1 landing card
+    # after a reboot, otherwise the first AMD GPU with a render node.
+    sunshine_gpu_pci: ""
+    # Headless stream resolution cap (the virtual display defaults to
+    # 1024x768 and does not list 720p as a mode).
+    sunshine_max_width: 1280
+    sunshine_max_height: 720
+    sunshine_max_refresh: 60
+    # The deb ships the FQDN unit only; the sunshine.service alias symlink
+    # appears after the first enable.
+    sunshine_unit: "app-dev.lizardbyte.app.Sunshine.service"
+    # Origins allowed past Sunshine's CSRF check (comma-separated bare
+    # origins): the Traefik frontend plus both direct-access spellings.
+    sunshine_csrf_origins: "https://sunshine.defiant.dedyn.io,https://compute.lan:47990,https://172.23.0.225:47990"
+    # umu-launcher release that lets the Lutris flatpak run Proton games
+    # (the flatpak's first-start auto-download is unreliable when the
+    # Lutris API call fails; the playbook installs it pinned instead).
+    sunshine_umu_version: "1.4.4"
+    # Sunshine address family. The default (ipv4) binds 0.0.0.0 only and
+    # blocks the IPv6 streaming path; "both" binds the dual-stack wildcard
+    # (::) so Moonlight clients can reach the host over IPv6 as well.
+    sunshine_address_family: "both"
+
+  tasks:
+    # Guard: only Mint targets belong here.
+    - name: "01/31 {{ l_playbookname }} - Guard: Linux Mint system"
+      ansible.builtin.stat:
+        path: "/etc/linuxmint/info"
+      register: "mint_info_file"
+
+    - name: "02/31 {{ l_playbookname }} - Guard: abort on non-Mint target"
+      ansible.builtin.assert:
+        that:
+          - "mint_info_file.stat.exists"
+        fail_msg: "/etc/linuxmint/info missing - this playbook only runs on Linux Mint."
+        quiet: true
+
+    # The streaming GPU: the card that carries the amdgpu virtual display.
+    # An explicit sunshine_gpu_pci wins; otherwise detect the Virtual-1
+    # landing card (after a reboot with the parameter already set), else
+    # the first AMD GPU that has a render node.
+    - name: "03/31 {{ l_playbookname }} - Detect the streaming GPU"
+      ansible.builtin.shell: |
+        # Virtual-1 landing card (the parameter is already in effect).
+        for d in /sys/class/drm/card*-Virtual-1/device; do
+          [[ -e "$d" ]] || continue
+          card="$(basename "$(dirname "$(readlink -f "$d")")")"
+          pci="$(basename "$(readlink -f "/sys/class/drm/${card}/device")")"
+          [[ "${pci}" =~ ^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]$ ]] && { echo "${pci}"; exit 0; }
+        done
+        # First AMD GPU with a render node (by-path symlinks sort by PCI).
+        for r in /dev/dri/by-path/pci-*-render; do
+          [[ -e "$r" ]] || continue
+          pci="${r##*pci-}"; pci="${pci%-render}"
+          [[ "$(cat "/sys/bus/pci/devices/${pci}/vendor" 2>/dev/null)" == "0x1002" ]] && { echo "${pci}"; exit 0; }
+        done
+      args:
+        executable: /bin/bash
+      register: "sunshine_gpu_detect"
+      changed_when: false
+
+    - name: "04/31 {{ l_playbookname }} - Set the streaming GPU"
+      ansible.builtin.set_fact:
+        sunshine_gpu_pci: "{{ sunshine_gpu_pci if sunshine_gpu_pci | length > 0 else sunshine_gpu_detect.stdout }}"
+
+    # Sunshine from the LizardByte Cloudsmith repository (signed-by keyring).
+    # The stable repo carries ubuntu/resolute debs, which is Mint 27's base.
+    - name: "05/31 {{ l_playbookname }} - Download the LizardByte signing key"
+      ansible.builtin.get_url:
+        url: "https://dl.cloudsmith.io/public/lizardbyte/stable/gpg.04C871E8D308324E.key"
+        dest: "/tmp/lizardbyte-stable-keyring.asc"
+        mode: "0644"
+
+    - name: "06/31 {{ l_playbookname }} - Dearmor the LizardByte signing key"
+      ansible.builtin.command: >
+        gpg --dearmor -o /usr/share/keyrings/lizardbyte-stable-keyring.gpg
+        /tmp/lizardbyte-stable-keyring.asc
+      args:
+        creates: "/usr/share/keyrings/lizardbyte-stable-keyring.gpg"
+
+    - name: "07/31 {{ l_playbookname }} - Add the LizardByte repository"
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/lizardbyte-stable-keyring.gpg] https://dl.cloudsmith.io/public/lizardbyte/stable/deb/ubuntu resolute main"
+        state: "present"
+        filename: "lizardbyte-stable"
+
+    - name: "08/31 {{ l_playbookname }} - Install sunshine"
+      ansible.builtin.apt:
+        name: "sunshine"
+        update_cache: true
+        install_recommends: false
+
+    # Dedicated streaming user: owns the autologin desktop session that
+    # Sunshine captures. No sudo, plain home directory.
+    - name: "09/31 {{ l_playbookname }} - Create the streaming user"
+      ansible.builtin.user:
+        name: "{{ sunshine_stream_user }}"
+        comment: "Sunshine streaming user"
+        home: "/home/{{ sunshine_stream_user }}"
+        shell: "/bin/bash"
+        create_home: true
+        state: "present"
+
+    - name: "10/31 {{ l_playbookname }} - Set the LightDM autologin user"
+      ansible.builtin.lineinfile:
+        path: "/etc/lightdm/lightdm.conf"
+        regexp: "^#?autologin-user=.*$"
+        line: "autologin-user={{ sunshine_stream_user }}"
+        backup: true
+      notify: "HANDLER {{ l_playbookname }} - restart lightdm"
+
+    # Linger: the user manager runs from boot, so the Sunshine user service
+    # can start with the autologin session without an interactive login.
+    - name: "11/31 {{ l_playbookname }} - Enable lingering for the streaming user"
+      ansible.builtin.command: "loginctl enable-linger {{ sunshine_stream_user }}"
+      args:
+        creates: "/var/lib/systemd/linger/{{ sunshine_stream_user }}"
+
+    # The copy module does not create parent directories, so lay out the
+    # user config tree the drop-in, sunshine.conf, helper script and
+    # autostart entry land in.
+    - name: "12/31 {{ l_playbookname }} - Create the streaming user config directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0755"
+        state: "directory"
+      loop:
+        - "/home/{{ sunshine_stream_user }}/.config/systemd/user/sunshine.service.d"
+        - "/home/{{ sunshine_stream_user }}/.config/sunshine"
+        - "/home/{{ sunshine_stream_user }}/.config/autostart"
+        - "/home/{{ sunshine_stream_user }}/.local/bin"
+
+    # The user manager has no DISPLAY/XAUTHORITY of its own; point the
+    # Sunshine service at the autologin X session.
+    - name: "13/31 {{ l_playbookname }} - Write the Sunshine user service drop-in"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.config/systemd/user/sunshine.service.d/environment.conf"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0644"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          [Service]
+          Environment=DISPLAY=:0
+          Environment=XAUTHORITY=/home/{{ sunshine_stream_user }}/.Xauthority
+
+    # Root drives the other user's manager through --machine=<user>@.host;
+    # a plain `systemctl --user` as root cannot reach the user bus. The
+    # first enable also creates the sunshine.service alias symlink.
+    - name: "14/31 {{ l_playbookname }} - Enable the Sunshine user service"
+      ansible.builtin.command: "systemctl --user --machine={{ sunshine_stream_user }}@.host enable {{ sunshine_unit }}"
+      register: "sunshine_enable"
+      changed_when: "'Created symlink' in sunshine_enable.stdout"
+      failed_when: "sunshine_enable.rc != 0"
+
+    # Best effort: the service also starts on its own once the autologin
+    # session pulls in graphical-session.target (after the next reboot).
+    # Only start when the unit is not already active, so repeat runs stay
+    # idempotent (systemctl start on a running unit is a silent no-op).
+    - name: "15/31 {{ l_playbookname }} - Start the Sunshine user service"
+      ansible.builtin.shell:
+        cmd: |
+          if [ "$(systemctl --user --machine={{ sunshine_stream_user }}@.host is-active {{ sunshine_unit }})" != "active" ]; then
+            systemctl --user --machine={{ sunshine_stream_user }}@.host start {{ sunshine_unit }}
+          fi
+      register: "sunshine_start"
+      changed_when: "sunshine_start.rc == 0 and sunshine_start.stdout != ''"
+      failed_when: false
+
+    # Pin the encoder to the desktop card and force VA-API. Sunshine writes
+    # this file on first run; the playbook keeps it as the source of truth.
+    # The render node is derived from the detected streaming GPU PCI address.
+    # The CSRF origins let the Traefik frontend and the direct-access
+    # spellings through Sunshine's CSRF check (the config UI is HTTPS-only,
+    # so Traefik terminates TLS and forwards with insecureSkipVerify).
+    - name: "16/31 {{ l_playbookname }} - Write sunshine.conf"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.config/sunshine/sunshine.conf"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0644"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          adapter_name = /dev/dri/by-path/pci-{{ sunshine_gpu_pci }}-render
+          encoder = vaapi
+          address_family = {{ sunshine_address_family }}
+          csrf_allowed_origins = {{ sunshine_csrf_origins }}
+      notify: "HANDLER {{ l_playbookname }} - restart sunshine"
+
+    # The Web UI password is generated once and stored in the streaming
+    # user's home (.sunshinepw, mode 0600). The gate is the password
+    # file: once it exists the task is skipped, so repeat runs never
+    # rotate the password. --creds rewrites username/salt/password in
+    # sunshine_state.json and keeps the paired-device root section; the
+    # running service only picks the new credentials up after a restart.
+    - name: "17/31 {{ l_playbookname }} - Generate the Web UI password"
+      ansible.builtin.shell:
+        cmd: |
+          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)"
+          sudo -u {{ sunshine_stream_user }} sunshine --creds {{ sunshine_stream_user }} "${PW}"
+          printf '%s\n' "${PW}" > "/home/{{ sunshine_stream_user }}/.sunshinepw"
+          chown {{ sunshine_stream_user }}:{{ sunshine_stream_user }} "/home/{{ sunshine_stream_user }}/.sunshinepw"
+          chmod 0600 "/home/{{ sunshine_stream_user }}/.sunshinepw"
+      args:
+        creates: "/home/{{ sunshine_stream_user }}/.sunshinepw"
+      notify: "HANDLER {{ l_playbookname }} - restart sunshine"
+
+    # Sunshine ships a default apps.json with a "Desktop" and a "Steam Big
+    # Picture" entry. Keep only the single Desktop entry: the 720p cap
+    # script already pins the virtual display, so the one streamed desktop
+    # always arrives at 720p. The env PATH keeps ~/.local/bin available to
+    # launched apps.
+    - name: "18/31 {{ l_playbookname }} - Write apps.json (single desktop)"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.config/sunshine/apps.json"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0644"
+        content: |
+          {
+              "apps": [
+                  {
+                      "image-path": "desktop.png",
+                      "name": "Desktop"
+                  }
+              ],
+              "env": {
+                  "PATH": "$(PATH):$(HOME)/.local/bin"
+              }
+          }
+      notify: "HANDLER {{ l_playbookname }} - restart sunshine"
+
+    # Cap the headless virtual display at 720p. The amdgpu virtual display
+    # does not list 720p as a mode, so the script adds it with xrandr
+    # --newmode when missing. The Xorg output is named "Virtual" (the DRM
+    # connector is Virtual-1, but xrandr strips the suffix), so the pattern
+    # matches /^Virtual/ to catch both spellings.
+    - name: "19/31 {{ l_playbookname }} - Write the 720p cap helper script"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.local/bin/sunshine-720p.sh"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          # Managed by SymbiOS mint_sunshine.yml.
+          # Pin the amdgpu virtual display to the 720p stream cap.
+          set -u
+          OUT="$(xrandr | awk '/^Virtual/{print $1; exit}')"
+          [ -n "${OUT}" ] || exit 0
+          # Keep the screen from blanking while nothing is connected.
+          xset s off -dpms
+          xrandr --output "${OUT}" --mode {{ sunshine_max_width }}x{{ sunshine_max_height }} && exit 0
+          xrandr --newmode s720 {{ sunshine_max_width }}x{{ sunshine_max_height }}_{{ sunshine_max_refresh }}.00 74.50 1280 1336 1472 1664 720 723 728 749 -HSync +Vsync
+          xrandr --addmode "${OUT}" s720
+          xrandr --output "${OUT}" --mode s720
+
+    # Run the cap script from the session autostart.
+    - name: "20/31 {{ l_playbookname }} - Write the 720p session autostart entry"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.config/autostart/sunshine-720p.desktop"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0644"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          [Desktop Entry]
+          Type=Application
+          Name=Sunshine 720p
+          Exec=/home/{{ sunshine_stream_user }}/.local/bin/sunshine-720p.sh
+          X-GNOME-Autostart-enabled=true
+
+    # The streaming user has no password, so a lock screen after idle would
+    # trap a Moonlight session with no way to unlock. Disable the Cinnamon
+    # screensaver lock system-wide via dconf: the profile links the system
+    # database (fresh Mint installs ship without /etc/dconf/profile/user, so
+    # the system db is never read), and the local.d entry turns the lock off.
+    - name: "21/31 {{ l_playbookname }} - Create the dconf profile and local.d dirs"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+      loop:
+        - "/etc/dconf/profile"
+        - "/etc/dconf/db/local.d"
+
+    # Standard dconf user profile: read the user database first, then the
+    # system database (local). Without it gsettings never sees local.d.
+    - name: "22/31 {{ l_playbookname }} - Write the dconf user profile"
+      ansible.builtin.copy:
+        dest: "/etc/dconf/profile/user"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        content: |
+          user-db:user
+          system-db:local
+      notify: "HANDLER {{ l_playbookname }} - dconf update"
+
+    # No lock screen, no idle activation and no lock-on-suspend for the
+    # streamed session. lock-on-suspend lives in the power plugin schema
+    # (org.cinnamon.settings-daemon.plugins.power), not in the screensaver
+    # schema, and the Mint gschema override (mint-artwork.gschema.override)
+    # defaults it to true: on suspend logind's PrepareForSleep makes the
+    # cinnamon screen shield lock the screen, and on resume the shield sits
+    # in the LOCKED state waiting for a PAM password the passwordless
+    # streaming user can never provide - a black screen after every resume.
+    # The user database outranks the system database, so a stale user value
+    # would win; the resume hook clears it there as well.
+    - name: "23/31 {{ l_playbookname }} - Disable the screensaver lock"
+      ansible.builtin.copy:
+        dest: "/etc/dconf/db/local.d/02-symbios-sunshine-no-lock"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          [org/cinnamon/desktop/screensaver]
+          lock-enabled=false
+          idle-activation-enabled=false
+          idle-delay=0
+
+          [org/cinnamon/settings-daemon/plugins/power]
+          lock-on-suspend=false
+      notify: "HANDLER {{ l_playbookname }} - dconf update"
+
+    # Safety net next to the dconf fix: if the shield still activates on
+    # suspend (stale user dconf value, lock requested while suspended), the
+    # resume hook deactivates it. SimulateUserActivity deactivates a SHOWN
+    # shield but only re-shows the unlock dialog for a LOCKED one, and
+    # SetActive(false) refuses while locked; logind's Unlock signal is the
+    # way out - the screen shield answers it with its own unlock(). The
+    # user-database reset matters because the user db outranks the system
+    # db: a stale lock-on-suspend=true there would win over the local.d
+    # value.
+    - name: "24/31 {{ l_playbookname }} - Write the resume screensaver hook"
+      ansible.builtin.copy:
+        dest: "/usr/lib/systemd/system-sleep/sunshine-no-lock.sh"
+        owner: "root"
+        group: "root"
+        mode: "0755"
+        validate: "/bin/bash -n %s"
+        content: |
+          #!/bin/bash
+          # Managed by SymbiOS mint_sunshine.yml.
+          # Recover the Cinnamon screensaver after resume from suspend.
+          # Mint's gschema override defaults lock-on-suspend=true, so the
+          # screen shield may lock on suspend and sit in the LOCKED state
+          # after resume: SimulateUserActivity then only re-shows the
+          # unlock dialog and SetActive(false) refuses while locked. The
+          # logind Unlock signal is the way out (the shield answers it
+          # with its own unlock()), and the user-database reset clears a
+          # stale lock-on-suspend=true that would outrank the system db.
+          # On top of that, re-apply the X-level screen blanking disable
+          # (xset s off -dpms, same as the 720p autostart script) and
+          # inject a synthetic key event so cinnamon-screensaver sees
+          # real user activity on the X server, not just a D-Bus call.
+          case "$1" in
+            post)
+              uid="$(id -u {{ sunshine_stream_user }} 2>/dev/null)" || exit 0
+              bus="/run/user/${uid}/bus"
+              [[ -S "${bus}" ]] || exit 0
+              xauth="/home/{{ sunshine_stream_user }}/.Xauthority"
+              # Deactivate a shown shield; a locked one needs the unlock.
+              sudo -u {{ sunshine_stream_user }} env \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}" \
+                dbus-send --session --print-reply \
+                --dest=org.cinnamon.ScreenSaver /org/cinnamon/ScreenSaver \
+                org.cinnamon.ScreenSaver.SimulateUserActivity &>/dev/null
+              # Unlock a locked shield via logind's Unlock signal.
+              for session in $(loginctl list-sessions --no-legend \
+                  | awk -v u="${uid}" '$2 == u { print $1 }'); do
+                loginctl unlock-session "${session}" &>/dev/null
+              done
+              # Clear a stale user-database value (the user db outranks
+              # the system db; missing key falls back to the system db).
+              sudo -u {{ sunshine_stream_user }} env \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}" \
+                dconf reset /org/cinnamon/settings-daemon/plugins/power/lock-on-suspend &>/dev/null
+              # Re-apply X-level blanking disable (same as 720p autostart).
+              sudo -u {{ sunshine_stream_user }} env \
+                DISPLAY=:0 XAUTHORITY="${xauth}" \
+                xset s off -dpms &>/dev/null
+              # Reset the X screensaver timer and inject a synthetic key
+              # event so cinnamon-screensaver sees real user activity.
+              sudo -u {{ sunshine_stream_user }} env \
+                DISPLAY=:0 XAUTHORITY="${xauth}" \
+                xset s reset &>/dev/null
+              sudo -u {{ sunshine_stream_user }} env \
+                DISPLAY=:0 XAUTHORITY="${xauth}" \
+                xdotool key shift &>/dev/null
+              ;;
+          esac
+
+    # Desktop settings for the streaming user: the same .xsessionrc as
+    # external-services/tasks/mint/desktop.yml deploys for the default
+    # user. The one-shot block (initial-mint-config marker) applies the
+    # dconf settings once on the first login; the irrelevant parts (flatpak
+    # migration, backup window, touchpad) are guarded no-ops for sunshine.
+    - name: "25/31 {{ l_playbookname }} - Deploy the .xsessionrc desktop settings"
+      ansible.builtin.copy:
+        dest: "/home/{{ sunshine_stream_user }}/.xsessionrc"
+        owner: "{{ sunshine_stream_user }}"
+        group: "{{ sunshine_stream_user }}"
+        mode: "0700"
+        validate: "/bin/bash -n %s"
+        content: |
+          #!/bin/bash
+          # Managed by SymbiOS mint_sunshine.yml (mirrors tasks/mint/desktop.yml)
+
+          # Clean GPU Cache of Element
+          # https://github.com/vector-im/element-web/issues/25776
+          rm -rf ~/.var/app/im.riot.Riot/config/Element/GPUCache
+
+          # Backup window on login (only when a backup script exists)
+          if [ -f ~/Nextcloud/scripts/backup-this-device.sh ]
+          then
+            velocitty -T BACKUP -e bash ~/Nextcloud/scripts/backup-this-device.sh
+          elif [ -f ~/scripts/backup-this-device.sh ]
+          then
+            velocitty -T BACKUP -e bash ~/scripts/backup-this-device.sh
+          elif [ -f ~/.scripts/backup-this-device.sh ]
+          then
+            velocitty -T BACKUP -e bash ~/.scripts/backup-this-device.sh
+          fi
+
+          # Autoupdate flatpak and cinnamon
+          dconf write /com/linuxmint/updates/auto-update-cinnamon-spices true
+          dconf write /com/linuxmint/updates/auto-update-flatpaks true
+
+          if ! [ -s ~/.initial-mint-config-by-xsessionrc ]
+          then
+
+            # disable saving recent files
+            dconf write /org/cinnamon/desktop/privacy/remember-recent-files false
+
+            # Touchpad Scrolling
+            dconf write /org/cinnamon/desktop/peripherals/touchpad/edge-scrolling-enabled true
+            dconf write /org/cinnamon/desktop/peripherals/touchpad/two-finger-scrolling-enabled false
+
+            # Terminal font Terminus (Velocitty on Mint 27)
+            dconf write /org/x/velocitty/font "'Terminus (TTF) Medium 12'"
+
+            # Winkey+l=Lockscreen
+            dconf write /org/cinnamon/desktop/keybindings/custom-keybindings/custom8/command '"cinnamon-screensaver-command --lock"'
+            dconf write /org/cinnamon/desktop/keybindings/custom-keybindings/custom8/binding "['<Mod4>l']"
+            dconf write /org/cinnamon/desktop/keybindings/custom-keybindings/custom8/name '"Lockscreen"'
+            dconf write /org/cinnamon/desktop/keybindings/custom-list "['__dummy__']"
+
+            # dark theme
+            dconf write /org/cinnamon/desktop/interface/gtk-theme "'Mint-Y-Dark'"
+            dconf write /org/cinnamon/desktop/interface/icon-theme "'Mint-Y'"
+            dconf write /org/cinnamon/theme/name "'Mint-Y-Dark'"
+            dconf write /org/gnome/desktop/interface/icon-theme "'Mint-Y-Dark'"
+            dconf write /org/gnome/desktop/interface/gtk-theme "'Mint-Y-Dark'"
+            dconf write /org/gnome/desktop/interface/color-scheme "'prefer-dark'"
+
+            # Nemo Filemanager Settings
+            dconf write /org/nemo/preferences/default-folder-viewer "'list-view'"
+            dconf write /org/nemo/preferences/show-location-entry true
+            dconf write /org/nemo/preferences/show-directory-item-counts "'never'"
+            dconf write /org/nemo/preferences/show-image-thumbnails "'never'"
+
+            # Traditional Cinnamon task bar (https://forums.linuxmint.com/viewtopic.php?t=321872)
+            dconf write /org/cinnamon/panels-enabled "['1:0:bottom']"
+            dconf write /org/cinnamon/panels-height "['1:27']"
+            dconf write /org/cinnamon/panel-zone-icon-sizes '[{"left":0,"center":0,"right":0,"panelId":1}]'
+            dconf write /org/cinnamon/enabled-applets "['panel1:left:0:menu@cinnamon.org','panel1:left:1:show-desktop@cinnamon.org','panel1:left:2:panel-launchers@cinnamon.org','panel1:left:3:window-list@cinnamon.org','panel1:right:0:systray@cinnamon.org','panel1:right:1:xapp-status@cinnamon.org','panel1:right:2:keyboard@cinnamon.org','panel1:right:3:notifications@cinnamon.org','panel1:right:4:printers@cinnamon.org','panel1:right:5:removable-drives@cinnamon.org','panel1:right:6:user@cinnamon.org','panel1:right:7:network@cinnamon.org','panel1:right:8:sound@cinnamon.org','panel1:right:9:power@cinnamon.org','panel1:right:10:calendar@cinnamon.org']"
+
+            date >> ~/.initial-mint-config-by-xsessionrc
+
+          fi
+
+          [ -x ~/.xsessionrc.followup ] && ~/.xsessionrc.followup
+
+    # Lutris as a user-level flatpak for the streaming user: the game
+    # launcher lives inside the streamed session. The flathub remote is
+    # added user-level; the first run pulls the GNOME runtime plus Lutris
+    # itself. Gate: the user-level app directory (a second run is a no-op).
+    - name: "26/31 {{ l_playbookname }} - Install the Lutris flatpak for the streaming user"
+      ansible.builtin.shell:
+        cmd: |
+          uid="$(id -u {{ sunshine_stream_user }})"
+          sudo -u {{ sunshine_stream_user }} env \
+            XDG_RUNTIME_DIR="/run/user/${uid}" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \
+            flatpak remote-add --user --if-not-exists flathub \
+              https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo -u {{ sunshine_stream_user }} env \
+            XDG_RUNTIME_DIR="/run/user/${uid}" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${uid}/bus" \
+            flatpak install --user --noninteractive --yes flathub net.lutris.Lutris
+      args:
+        creates: "/home/{{ sunshine_stream_user }}/.local/share/flatpak/app/net.lutris.Lutris"
+
+    # Lutris runs Proton games through umu-launcher, but the flatpak's
+    # first-start auto-download is unreliable: the Lutris API call can fail
+    # (the router's DoH blocklist rejects the Cloudflare IPs lutris.net
+    # lives on) and leaves the runtime directory empty. Install the
+    # umu-launcher zipapp into the flatpak's Lutris runtime directory,
+    # where get_umu_path() finds it. The umu_run.py symlink covers Lutris'
+    # legacy entry-point name.
+    - name: "27/31 {{ l_playbookname }} - Install umu-launcher for the Lutris flatpak"
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          dest="/home/{{ sunshine_stream_user }}/.var/app/net.lutris.Lutris/data/lutris/runtime/umu"
+          curl -fsSL --retry 3 -o /tmp/umu-launcher.zipapp.tar \
+            "https://github.com/Open-Wine-Components/umu-launcher/releases/download/{{ sunshine_umu_version }}/umu-launcher-{{ sunshine_umu_version }}-zipapp.tar"
+          tar xf /tmp/umu-launcher.zipapp.tar -C /tmp umu/umu-run
+          mkdir -p "${dest}"
+          install -m 0755 -o {{ sunshine_stream_user }} -g {{ sunshine_stream_user }} \
+            /tmp/umu/umu-run "${dest}/umu-run"
+          ln -sfn umu-run "${dest}/umu_run.py"
+          chown -h {{ sunshine_stream_user }}:{{ sunshine_stream_user }} "${dest}/umu_run.py"
+          chown {{ sunshine_stream_user }}:{{ sunshine_stream_user }} "${dest}"
+          rm -rf /tmp/umu /tmp/umu-launcher.zipapp.tar
+      args:
+        creates: "/home/{{ sunshine_stream_user }}/.var/app/net.lutris.Lutris/data/lutris/runtime/umu/umu-run"
+
+    # Headless virtual display on the desktop card. The parameter takes the
+    # PCI address plus the number of CRTCs and disables the physical outputs.
+    # Takes effect on the next reboot; the playbook never reboots the host.
+    - name: "28/31 {{ l_playbookname }} - Write the amdgpu virtual display GRUB drop-in"
+      ansible.builtin.copy:
+        dest: "/etc/default/grub.d/91-amdgpu-virtual-display.cfg"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        validate: "/bin/bash -n %s"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          # Virtual display for headless Sunshine capture on the desktop card.
+          GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} amdgpu.virtual_display={{ sunshine_gpu_pci }},1"
+      notify: "HANDLER {{ l_playbookname }} - update-grub"
+
+    # The amdgpu virtual display has no KMS cursor plane, so Sunshine's KMS
+    # capture misses the hardware cursor ("No KMS cursor plane found").
+    # SWCursor renders the cursor into the framebuffer where the capture
+    # sees it. BusID binds the section to the streaming GPU; without it X
+    # binds the section to the first free GPU (the iGPU), which both misses
+    # the virtual display and crashes X (RRSetCrtcGamma segfault).
+    - name: "29/31 {{ l_playbookname }} - Write the software cursor Xorg snippet"
+      ansible.builtin.copy:
+        dest: "/etc/X11/xorg.conf.d/90-sunshine-cursor.conf"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        content: |
+          # Managed by SymbiOS mint_sunshine.yml.
+          # The amdgpu virtual display has no KMS cursor plane, so Sunshine's
+          # KMS capture misses the hardware cursor. SWCursor renders the
+          # cursor into the framebuffer where the capture sees it. BusID
+          # binds the option to the streaming GPU (the card carrying the
+          # virtual display), not the iGPU.
+          Section "Device"
+              Identifier "Streaming GPU"
+              Driver "amdgpu"
+              BusID "PCI:{{ sunshine_gpu_pci.split(':')[1] | int }}:{{ sunshine_gpu_pci.split(':')[2].split('.')[0] | int }}:{{ sunshine_gpu_pci.split(':')[2].split('.')[1] | int }}"
+              Option "SWCursor" "true"
+          EndSection
+      notify: "HANDLER {{ l_playbookname }} - restart lightdm"
+
+    # Sunshine ports (the ufw CLI applies the rule immediately, no reload
+    # handler needed, same as every other ufw-allow.yml caller).
+    - name: "30/31 {{ l_playbookname }} - Allow Sunshine ports in UFW"
+      ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
+      loop:
+        - port: 47984
+          proto: tcp
+        - port: 47989
+          proto: tcp
+        - port: 47990
+          proto: tcp
+        - port: 48010
+          proto: tcp
+        - port: 47998
+          proto: udp
+        - port: 47999
+          proto: udp
+        - port: 48000
+          proto: udp
+        - port: 48002
+          proto: udp
+      loop_control:
+        loop_var: "sunshine_port_entry"
+      vars:
+        ufw_port: "{{ sunshine_port_entry.port }}"
+        ufw_proto: "{{ sunshine_port_entry.proto }}"
+
+    # Record this playbook's resources in /etc/symbios/managed.json.
+    - name: "31/31 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+      ansible.builtin.include_tasks: "_managed-state.yml"
+
+  handlers:
+
+    - name: "HANDLER {{ l_playbookname }} - update-grub"
+      ansible.builtin.command: "/usr/sbin/update-grub"
+
+    - name: "HANDLER {{ l_playbookname }} - restart lightdm"
+      ansible.builtin.systemd:
+        name: "lightdm"
+        state: "restarted"
+
+    # Sunshine reads sunshine.conf at startup; restart the user service so
+    # config changes (CSRF origins) take effect without a reboot.
+    - name: "HANDLER {{ l_playbookname }} - restart sunshine"
+      ansible.builtin.command: "systemctl --user --machine={{ sunshine_stream_user }}@.host restart {{ sunshine_unit }}"
+
+    # Recompile /etc/dconf/db/local from local.d after profile changes.
+    - name: "HANDLER {{ l_playbookname }} - dconf update"
+      ansible.builtin.command: "dconf update"
