@@ -110,6 +110,27 @@
     <h4>Output</h4>
     <p class="text-muted small">Actions run in a live output overlay (click any action button above).</p>
 
+    {% if is_external %}
+    {# --- Installed on: targets that ran this playbook (external state file) --- #}
+    <hr>
+    <h5><i class="bi bi-hdd-network"></i> Installed on</h5>
+    {% if installed_on %}
+    <ul class="list-unstyled mb-2">
+      {% for e in installed_on %}
+      <li class="mb-1">
+        <i class="bi bi-hdd-network text-muted"></i>
+        <strong>{{ e.name }}</strong>
+        <span class="text-muted small">({{ e.target }})</span>
+        {% if e.ts %}<span class="text-muted small">- last run {{ e.ts }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="text-muted small">Recorded by successful runs of this playbook on the target.</div>
+    {% else %}
+    <div class="text-muted small">Not installed on any external system yet. Run the playbook on a target below to record it.</div>
+    {% endif %}
+    {% endif %}
+
     {% if is_external or playbook_target_type %}
     <hr>
     <h5><i class="bi bi-hdd-network"></i> Run on External System</h5>
@@ -784,12 +805,17 @@ function loadStatus() {
       const uni = document.getElementById('svc-uninstall');
       if (uni) uni.classList.toggle('d-none', !inst);
       const area = document.getElementById('status-area');
+      if (d.external || IS_EXTERNAL) {
+        /* External services have no local units: the badge reflects the
+           per-target install state, the targets themselves are listed in
+           the "Installed on" section above. */
+        area.innerHTML = d.installed
+          ? '<div class="text-muted small">External service - installed on at least one target; status and actions run on the selected target system.</div>'
+          : '<div class="text-muted small">External service - not installed on any target yet. Run the playbook on a target to record it.</div>';
+        return;
+      }
       if (!d.installed) {
-        if (d.external || IS_EXTERNAL) {
-          area.innerHTML = '<div class="text-muted small">External service - status and actions run on the selected target system.</div>';
-        } else {
-          area.innerHTML = '<div class="text-muted small">Service not installed - no managed units.</div>';
-        }
+        area.innerHTML = '<div class="text-muted small">Service not installed - no managed units.</div>';
         return;
       }
       if (!d.services || !d.services.length) {

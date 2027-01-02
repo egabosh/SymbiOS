@@ -487,8 +487,12 @@ echo '{"upstream_dns":"172.23.0.220"}' | symbios-external-params.sh set openwrt-
 After a successful remote run, the runner records
 `external-services/<playbook> @ <target>` in
 `external-systems/installed-playbooks.yml`. The WebUI uses it to list remote
-playbooks as installed in the sidebar; the local reapply deliberately ignores
-this separate state file.
+playbooks as installed in the sidebar and to show per target which playbooks
+are installed (playbook detail page "Installed on" section and the Installed
+column under Settings -> External Systems); the local reapply deliberately
+ignores this separate state file. From the CLI,
+`scripts/symbios-external-list.sh list [--target <id>] [--playbook <pb>]
+[--json]` prints the same data as a table or JSON.
 
 `scripts/symbios-external-system-cleanup.sh <target>` removes the whole local
 footprint of a target: its `external-systems.yml` entry, install markers ending
@@ -671,6 +675,7 @@ texts opportunistically).
 | `symbios-run-playbook.sh` | Run one Ansible playbook (local connection, host inventory) | `<playbook_path>` (`--tags <tags>` narrows to tagged tasks) |
 | `symbios-run-remote-playbook.sh` | Run one playbook from `external-services/` on an external system (target resolved from `external-systems.yml`, throwaway inventory, saved vars merged, shell-unsafe values rejected) | `<target_id> <playbook> [--vars-stdin]` |
 | `symbios-external-params-validate.sh` | Reject shell-unsafe parameter values (JSON on stdin) before saving or running external playbooks | `--json-stdin` |
+| `symbios-external-list.sh` | List the external-services playbooks installed on the external systems (read-only view of `external-systems/installed-playbooks.yml`) | `list [--target <id>] [--playbook <pb>] [--json]` |
 | `symbios-reapply.sh` | Re-run installed playbooks in background (from state file); skips `services/sftp-share.yml` while a backup writes into this host and defers it to the next update | `[--only [--force] <playbook> ...]` |
 | `symbios-run-detached.sh` | Detached host jobs pollable by the WebUI | `start\|poll\|... <job-id> <command>` |
 | `symbios-state.sh` | `installed-playbooks.yml` state file manager | `set\|unset\|list\|is-installed <path>` |

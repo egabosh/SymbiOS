@@ -178,6 +178,36 @@ def _order_catalog(catalog):
     return sorted(catalog, key=lambda x: order.get(x.get('group'), 99))
 
 
+EXTERNAL_INSTALLED_FILE = '/config/external-systems/installed-playbooks.yml'
+
+
+def _get_external_installed():
+    """Return {playbook_path: [{target, ts}]} from the external state file.
+
+    symbios-run-remote-playbook.sh records every successful remote run as
+    "external-services/<pb> @ <target>: <timestamp>" in
+    external-systems/installed-playbooks.yml. This keeps the target side of
+    that key so pages can show where a playbook is installed.
+    """
+    result = {}
+    try:
+        with open(EXTERNAL_INSTALLED_FILE) as fh:
+            data = yaml.safe_load(fh) or {}
+    except (FileNotFoundError, PermissionError, yaml.YAMLError):
+        return result
+    if not isinstance(data, dict):
+        return result
+    for key, ts in data.items():
+        path, sep, target = str(key).partition(' @ ')
+        if not path or not sep or not target:
+            continue
+        result.setdefault(path, []).append(
+            {'target': target, 'ts': str(ts or '')})
+    for entries in result.values():
+        entries.sort(key=lambda e: e['target'])
+    return result
+
+
 def _get_installed_playbooks():
     """Return installed playbook paths from local and remote state files.
 
@@ -483,6 +513,18 @@ def services_detail(request, playbook):
                 target_states[s['id']] = {'managed': []}
     except Exception:
         target_states = {}
+    # "Installed on" list: which external systems ran this playbook and when
+    # (target side of the keys in external-systems/installed-playbooks.yml).
+    installed_on = []
+    if is_external:
+        _system_names = {s.get('id'): s.get('name') or s.get('id')
+                         for s in all_systems}
+        for _e in _get_external_installed().get(playbook, []):
+            installed_on.append({
+                'target': _e['target'],
+                'name': _system_names.get(_e['target'], _e['target']),
+                'ts': _e['ts'],
+            })
     # Check if this service has a feature plugin (Features tab).
     svc_name = playbook.replace('.yml', '').split('/')[-1]
     has_feature_plugin = has_plugin(svc_name)
@@ -561,6 +603,7 @@ def services_detail(request, playbook):
         'config_service': svc_name,
         'inventory_meta': inventory_meta,
         'target_states': target_states,
+        'installed_on': installed_on,
         **_sidebar_context(all_catalog),
     })
     # Never cache: the inline JS/logic changes frequently during development
@@ -1154,8 +1197,20 @@ def services_status(request, playbook):
     if item is None:
         return JsonResponse({'error': 'Playbook not found'}, status=404)
     # External services run on remote targets; local status would probe the
-    # SymbiOS host and is meaningless/wrong.
+    # SymbiOS host and is meaningless/wrong. Their install state comes from
+    # the same source as the sidebar: a successful remote run registers the
+    # playbook per target in external-systems/installed-playbooks.yml.
     if item.get('group') == 'external-services':
+        installed = playbook in _get_installed_playbooks()
+        if installed:
+            return JsonResponse({
+                'services': [],
+                'overall': 'installed',
+                'overall_badge': {'state': 'installed', 'label': 'Installed',
+                                  'cls': 'bg-success'},
+                'installed': True,
+                'external': True,
+            })
         return JsonResponse({
             'services': [],
             'overall': 'not-installed',

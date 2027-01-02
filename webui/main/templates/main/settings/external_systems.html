@@ -36,6 +36,7 @@
         <th>User</th>
         <th>System Type</th>
         <th>Description</th>
+        <th>Installed</th>
         <th></th>
       </tr>
     </thead>
@@ -48,6 +49,18 @@
         <td>{{ s.user|default:"root" }}</td>
         <td><span class="badge bg-info">{{ s.type }}</span></td>
         <td class="text-muted">{{ s.description }}</td>
+        <td>
+          {% if s.installed %}
+            {% for e in s.installed %}
+            <div class="small text-nowrap">
+              <a href="/services/{{ e.playbook }}/"><code>{{ e.name }}</code></a>
+              {% if e.ts %}<span class="text-muted">{{ e.ts }}</span>{% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <span class="text-muted small">-</span>
+          {% endif %}
+        </td>
         <td class="text-end">
           <button class="btn btn-outline-success btn-sm" onclick="testSSH('{{ s.id }}', this)" title="Test SSH">
             <i class="bi bi-lightning"></i> Test

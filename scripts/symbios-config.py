@@ -61,11 +61,29 @@ def e_technical(msg):
 
 
 def ensure_parent(path):
-    """Create the parent dir (idempotent, safe outside the lock)."""
+    """Create the parent dir (idempotent, safe outside the lock).
+
+    Newly created dirs are made world-traversable (0755): the WebUI container
+    runs as uid 10000 and reads the config tree through its /config mount, so
+    a dir created under a strict umask (0700) would hide the whole subtree
+    from it. Existing dirs keep their mode.
+    """
     try:
         parent = os.path.dirname(path)
         if parent and not os.path.isdir(parent):
+            # Collect the dirs that do not exist yet, so only the new ones
+            # get the mode and an existing dir is never touched.
+            missing = []
+            probe = parent
+            while probe and not os.path.isdir(probe):
+                missing.append(probe)
+                probe = os.path.dirname(probe)
             os.makedirs(parent, exist_ok=True)
+            for d in missing:
+                try:
+                    os.chmod(d, 0o755)
+                except OSError:
+                    pass
     except OSError as e:
         e_technical("cannot create dir for {}: {}".format(path, e))
 

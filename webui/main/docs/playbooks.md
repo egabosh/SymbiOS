@@ -221,6 +221,7 @@ over SSH from the WebUI.
 | Facts | `gather_facts: no`; most targets are minimal images without Python |
 | Saved vars | `scripts/symbios-external-params.sh`, merged by the runner as host_vars, then playbook_vars, then runtime stdin |
 | Value validation | `scripts/symbios-external-params-validate.sh --json-stdin` runs on save and on every remote run; shell metacharacters are rejected |
+| Installed state | A successful run records `external-services/<playbook> @ <target>` in `config/external-systems/installed-playbooks.yml`; listed per target in the WebUI and via `scripts/symbios-external-list.sh list` |
 
 Standalone compatibility is mandatory: a playbook must keep working when run
 directly with `ansible-playbook -i <inventory> <playbook>.yml`, without the
@@ -339,7 +340,11 @@ loading saved values, while an explicitly saved playbook var keeps precedence.
 A successful remote run registers the playbook in
 `external-systems/installed-playbooks.yml` as
 `external-services/<playbook> @ <target>`. The WebUI shows such playbooks as
-installed in the sidebar. This state is deliberately separate from
+installed in the sidebar, lists them per target under Settings -> External
+Systems (Installed column) and on the playbook detail page ("Installed on"
+section, with the last run timestamp per target). From the CLI,
+`scripts/symbios-external-list.sh list [--target <id>] [--playbook <pb>]
+[--json]` prints the same data. This state is deliberately separate from
 `installed-playbooks.yml`, so a full reapply never tries to run remote
 playbooks locally. Deleting an external system (or fully uninstalling the
 OpenWrt VM service) removes its markers together with the target entry via

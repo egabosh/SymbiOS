@@ -63,6 +63,42 @@ def _save_systems(systems):
         raise RuntimeError(err or 'write failed')
 
 
+EXTERNAL_INSTALLED_FILE = os.path.join(
+    os.path.dirname(os.environ.get('CONFIG_PATH', '/config/inventory.yml')),
+    'external-systems', 'installed-playbooks.yml',
+)
+
+
+def _load_installed_by_target():
+    """Return {target_id: [{playbook, name, ts}]} from the external state file.
+
+    symbios-run-remote-playbook.sh records every successful remote run as
+    "external-services/<pb> @ <target>: <timestamp>" in
+    external-systems/installed-playbooks.yml; this groups those keys by
+    target so the External Systems page can list them per system.
+    """
+    result = {}
+    try:
+        with open(EXTERNAL_INSTALLED_FILE) as fh:
+            data = yaml.safe_load(fh) or {}
+    except (FileNotFoundError, PermissionError, yaml.YAMLError):
+        return result
+    if not isinstance(data, dict):
+        return result
+    for key, ts in data.items():
+        path, sep, target = str(key).partition(' @ ')
+        if not path or not sep or not target:
+            continue
+        result.setdefault(target, []).append({
+            'playbook': path,
+            'name': path.replace('external-services/', '', 1),
+            'ts': str(ts or ''),
+        })
+    for entries in result.values():
+        entries.sort(key=lambda e: e['playbook'])
+    return result
+
+
 def _get_system(system_id):
     for s in _load_systems():
         if s.get('id') == system_id:
@@ -96,6 +132,10 @@ def _get_target_types():
 @login_required
 def settings_external_systems(request):
     systems = _load_systems()
+    # Installed playbooks per target (external-systems/installed-playbooks.yml).
+    installed_by_target = _load_installed_by_target()
+    for s in systems:
+        s['installed'] = installed_by_target.get(s.get('id'), [])
     public_key = _get_public_key()
     target_types = _get_target_types()
     return render(request, 'main/settings/external_systems.html', {

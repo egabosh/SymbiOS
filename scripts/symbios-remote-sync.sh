@@ -74,6 +74,10 @@ fi
 
 g_state_dir="${g_config_dir}/external-systems/states"
 mkdir -p "${g_state_dir}" || f_fail "Cannot create ${g_state_dir}"
+# The WebUI container reads the state files as uid 10000 through its /config
+# mount: keep the state dir and its parent world-traversable even when the
+# script runs under a strict umask.
+chmod 0755 "${g_state_dir}" "$(dirname "${g_state_dir}")" 2>/dev/null || true
 g_raw=$(mktemp) || f_fail "Cannot create a temporary file"
 trap 'rm -f "${g_raw}"' EXIT
 
