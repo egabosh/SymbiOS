@@ -1,22 +1,27 @@
 # docs:
 #   name: Wake on LAN
 #   description: >
-#     Aktiviert Wake on LAN auf allen physischen Netzwerkkarten via Cron.
+#     Enables Wake on LAN on all physical network cards via cron: a watchdog
+#     script re-enables WoL on every NIC that lost it, so the setting survives
+#     driver resets and reboots. No dependencies, no systemd unit, no udev
+#     rule - deliberately dumb and reliable.
 #   category: linux-mint
 #   type: linux-mint
 #   healthcheck:
 #     command: exit 0
 ---
-# WoL – pragmatische Cron-Lösung (keine Dependencies, kein systemd, kein udev)
+# WoL - pragmatic cron solution (no dependencies, no systemd, no udev).
 #
-# Script läuft alle 2 Minuten via Cron, setzt WoL auf allen physischen NICs
-# wenn nicht aktiv. Stumpf, zuverlässig, überlebt alles.
+# The script runs every minute via cron and sets WoL on all physical NICs
+# when not already active. Dumb, reliable, survives everything.
 #
-# Usage:
-#   ansible-playbook -i ai.lan, /root/mint_wol_ai_lan.yml
+# Usage (from the SymbiOS host, target registered as an external system):
+#   symbios-run-remote-playbook.sh <target> mint_wol_ai_lan.yml
 
 - hosts: "all"
   gather_facts: false
+  vars:
+    l_playbookname: "mint_wol_ai_lan.yml"
   tasks:
 
     - name: "01/03 {{ l_playbookname }} - Install ethtool"
@@ -27,10 +32,10 @@
     - name: "02/03 {{ l_playbookname }} - Create WoL watchdog script"
       ansible.builtin.copy:
         dest: "/usr/local/sbin/wol-watch.sh"
-        mode: 0755
+        mode: "0755"
         content: |
           #!/bin/bash
-          
+
           for d in /sys/class/net/*/device
           do
             [ -d "$d" ] || continue
@@ -53,9 +58,8 @@
     - name: "03/03 {{ l_playbookname }} - Install WoL watchdog cron file"
       ansible.builtin.copy:
         dest: "/etc/cron.d/wol-set-netdev-flag"
-        mode: 0644
+        mode: "0644"
         content: |
-          # WoL watchdog – checks all physical NICs every minute
+          # WoL watchdog - checks all physical NICs every minute
           @reboot	root	/usr/local/sbin/wol-watch.sh
           * * * * *	root	/usr/local/sbin/wol-watch.sh
-
