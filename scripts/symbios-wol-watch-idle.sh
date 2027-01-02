@@ -68,9 +68,16 @@ fi
 
 g_echo_note "wol-idle for ${WOL_NAME}: checking every 5 minutes"
 
+# systemd stop sends SIGTERM while the loop sleeps. A foreground sleep
+# defers the signal until it ends, so every stop/restart would time out
+# (TimeoutStopSec=10) and end in a SIGKILL. Background sleep + wait lets
+# the trap fire immediately.
+trap 'exit 0' TERM INT
+
 while true
 do
-  sleep 300
+  sleep 300 &
+  wait $!
   # Config may change at runtime (WebUI apply) - re-read each round.
   f_wol_load_conf "${WOL_NAME}" || continue
   if [[ "${WOL_SUSPEND_ENABLED}" != "true" ]]

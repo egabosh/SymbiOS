@@ -240,6 +240,8 @@
           ExecStart={{ git_root }}/scripts/symbios-wol-watch-idle.sh %i
           Restart=always
           RestartSec=60
+          # The script traps SIGTERM and exits at once (its sleep runs in
+          # the background); 10s is ample headroom.
           TimeoutStopSec=10
           KillMode=mixed
           KillSignal=SIGTERM
