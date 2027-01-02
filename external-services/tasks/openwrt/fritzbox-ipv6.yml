@@ -25,6 +25,12 @@
     managed_playbook: "openwrt_fritzbox-ipv6.yml"
     managed_ref: ""
     managed_resource_type: "fritzbox_ipv6"
+    # Cron interval for the 30-fritz-prefix hotplug script. The netifd
+    # trigger is unreliable (ifupdate/ifadd may not fire, or fire before
+    # the FRITZ!Box renewed its DHCPv6-PD lease), so a periodic cron run
+    # keeps the firewall dest_ip in sync with the delegated /62. The
+    # script is idempotent (f_sync returns 0 when already in sync).
+    fritz_prefix_cron: "*/5 * * * *"
     uci_vars:
       ## network: do not auto-derive ULA subnets, explicit ip6addr lists are used
       #- { key: "network.globals.ula_prefix", value: "" }
@@ -100,16 +106,16 @@
       - { key: "firewall.fritz_lan_bypass_udp.target",  value: "ACCEPT" }
 
   tasks:
-    - name: "01/12 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
+    - name: "01/14 INCLUDE uci-set.yml {{ l_playbookname }} - Set UCI values (shell-safe)"
       ansible.builtin.include_tasks: "uci-set.yml"
-    - name: "02/12 {{ l_playbookname }} - Clear stale dynamic FRITZ!Box IPv6 values"
+    - name: "02/14 {{ l_playbookname }} - Clear stale dynamic FRITZ!Box IPv6 values"
       ansible.builtin.raw: |
         uci -q delete firewall.fritzbox_ipv6.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.dest_ip
         uci -q delete firewall.fritzbox_lan_snat.snat_ip
       changed_when: false
 
-    - name: "03/12 {{ l_playbookname }} - Remove legacy port-44 alias section"
+    - name: "03/14 {{ l_playbookname }} - Remove legacy port-44 alias section"
       ansible.builtin.raw: |
         if uci -q get firewall.fritzbox_dev_alias44 >/dev/null 2>&1
         then
@@ -121,7 +127,7 @@
       register: "alias_cleanup_result"
       changed_when: "alias_cleanup_result.stdout | trim == 'changed'"
 
-    - name: "04/12 {{ l_playbookname }} - Remove local DNS overrides for symbios-dev hostnames"
+    - name: "04/14 {{ l_playbookname }} - Remove local DNS overrides for symbios-dev hostnames"
       ansible.builtin.raw: |
         changed=0
         # deSEC holds the apex AAAA and a wildcard CNAME, so local CNAMEs for
@@ -145,7 +151,7 @@
     # address mask, so a stale /64 makes every downstream IA_PD fail with
     # NoPrefixAvail. Keep a /60 anchor address for the assigned LAN prefix;
     # it survives network reloads because netifd does not manage it.
-    - name: "05/12 {{ l_playbookname }} - Ensure LAN has a global address with the assigned mask"
+    - name: "05/14 {{ l_playbookname }} - Ensure LAN has a global address with the assigned mask"
       ansible.builtin.raw: |
         assign=$(uci get network.lan.ip6assign 2>/dev/null)
         prefix=$(ifstatus lan 2>/dev/null | jsonfilter -e '@["ipv6-prefix-assignment"][0].address' 2>/dev/null)
@@ -185,7 +191,7 @@
       register: "lan_addr_result"
       changed_when: "'repaired' in lan_addr_result.stdout"
 
-    - name: "06/12 {{ l_playbookname }} - deploy hotplug script 30-fritz-prefix"
+    - name: "06/14 {{ l_playbookname }} - deploy hotplug script 30-fritz-prefix"
       ansible.builtin.raw: |
         cat << 'EOF' > /etc/hotplug.d/iface/30-fritz-prefix
         #!/bin/sh
@@ -297,15 +303,38 @@
         chmod +x /etc/hotplug.d/iface/30-fritz-prefix
       changed_when: false
 
-    - name: "07/12 {{ l_playbookname }} - sync firewall dest_ip to LAN pool immediately"
+    - name: "07/14 {{ l_playbookname }} - sync firewall dest_ip to LAN pool immediately"
       ansible.builtin.raw: "INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix"
       changed_when: false
 
-    - name: "08/12 {{ l_playbookname }} - ensure bypass rules precede doh/tor blocks"
+    # The netifd hotplug trigger is unreliable: ifupdate/ifadd may not
+    # fire, or fire before the FRITZ!Box renewed its DHCPv6-PD lease, so
+    # the firewall stays on the wide /60 LAN pool instead of narrowing to
+    # the delegated /62. A periodic cron run closes that gap; the script
+    # is idempotent (f_sync returns 0 when already in sync).
+    - name: "08/14 {{ l_playbookname }} - install the cron job"
+      ansible.builtin.raw: |
+        cronjob="{{ fritz_prefix_cron }}   INTERFACE=lan ACTION=ifupdate /etc/hotplug.d/iface/30-fritz-prefix"
+        if grep -Fq "$cronjob" /etc/crontabs/root 2>/dev/null
+        then
+          echo unchanged
+        else
+          echo "$cronjob" >> /etc/crontabs/root
+          echo changed
+        fi
+      register: "fritz_prefix_cron_result"
+      changed_when: "fritz_prefix_cron_result.stdout | trim == 'changed'"
+
+    - name: "09/14 {{ l_playbookname }} - restart cron to pick up the new job"
+      ansible.builtin.raw: "/etc/init.d/cron restart"
+      changed_when: false
+      when: "fritz_prefix_cron_result.changed"
+
+    - name: "10/14 {{ l_playbookname }} - ensure bypass rules precede doh/tor blocks"
       ansible.builtin.raw: |
         f=/etc/config/firewall
-        blk=$(grep -n "^config rule 'doh_ipv4_rule'" "$f" | head -1 | cut -d: "-f1)"
-        tcp=$(grep -n "^config rule 'fritz_lan_bypass_tcp'" "$f" | head -1 | cut -d: "-f1)"
+        blk=$(grep -n "^config rule 'doh_ipv4_rule'" "$f" | head -1 | cut -d: -f1)
+        tcp=$(grep -n "^config rule 'fritz_lan_bypass_tcp'" "$f" | head -1 | cut -d: -f1)
         if [ -n "$blk" ] && [ -n "$tcp" ] && [ "$tcp" -lt "$blk" ] 2>/dev/null; then
           echo "unchanged"
         else
@@ -317,9 +346,9 @@
       register: "reorder_result"
       changed_when: "'reorder' in reorder_result.stdout"
 
-    - name: "09/12 {{ l_playbookname }} - apply changes"
+    - name: "11/14 {{ l_playbookname }} - apply changes"
       block:
-        - name: "10/12 {{ l_playbookname }} - commit and reload"
+        - name: "12/14 {{ l_playbookname }} - commit and reload"
           ansible.builtin.raw: "{{ item }}"
           loop:
             - "uci commit"
@@ -328,11 +357,11 @@
             - "/etc/init.d/odhcpd restart"
           when: "uci_changed or reorder_result.changed or lan_addr_result.changed or local_dns_result.changed or alias_cleanup_result.changed"
 
-    - name: "11/12 {{ l_playbookname }} - restart dnsmasq after local DNS cleanup"
+    - name: "13/14 {{ l_playbookname }} - restart dnsmasq after local DNS cleanup"
       ansible.builtin.raw: "/etc/init.d/dnsmasq restart"
       when: "local_dns_result.changed"
       changed_when: false
 
     # Record this playbook's resources in /etc/symbios/managed.json.
-    - name: "12/12 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
+    - name: "14/14 INCLUDE _managed-state.yml {{ l_playbookname }} - Record managed state"
       ansible.builtin.include_tasks: "../../_managed-state.yml"
