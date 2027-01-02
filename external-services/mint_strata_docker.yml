@@ -9,7 +9,7 @@
 #     tokenizer (the Flash-Next default engine refuses both). Self-contained
 #     on a fresh host: the shared data preparation (repo, venv, GGUF
 #     downloads, conversions, MTP, API key, image models) runs first, the
-#     prepared artifacts are hardlinked into /opt/strata-docker (zero extra
+#     prepared artifacts are hardlinked into /symbios/services/strata (zero extra
 #     disk), and sd-cli is compiled in a throwaway container from the same
 #     pinned image - the image's bundled component engine dir provides the
 #     ROCm runtime libs, so no host ROCm is needed. A run config is written
@@ -50,16 +50,16 @@
   vars:
     l_playbookname: "mint_strata_docker.yml"
     strata_docker_image: "ghcr.io/niko1221/strata:0.2.44-rocm-gfx110x"
-    strata_docker_root: "/opt/strata-docker"
+    strata_docker_compose_dir: "/symbios/services/strata"
+    strata_docker_root: "{{ strata_docker_compose_dir }}"
     strata_docker_data: "{{ strata_docker_root }}/data"
     strata_docker_models: "{{ strata_docker_root }}/models"
-    strata_docker_compose_dir: "/symbios/services/strata"
     # --- shared-tasks/strata-data.yml vars (same values as the native playbook) ---
-    strata_dir: "/opt/strata"
+    strata_dir: "{{ strata_docker_compose_dir }}/src"
     strata_repo: "https://github.com/Niko1221/Strata.git"
     strata_rev: "dcdffb052c29d7268b7ada8e3e761ba32f438170"
     strata_venv: "{{ strata_dir }}/terminal/.venv"
-    models_dir: "/opt/llama-models"
+    models_dir: "{{ strata_docker_compose_dir }}/llama-models"
     model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     model_file_2: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
@@ -71,7 +71,7 @@
     mtp_dir: "{{ strata_dir }}/mtp"
     strata_images: true
     strata_image_quant: "Q4_K_M"
-    strata_image_models_dir: "/opt/Strata-data/models/qwen-image-2.1-turbo"
+    strata_image_models_dir: "{{ strata_dir }}/models/qwen-image-2.1-turbo"
     strata_image_dit_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF/resolve/5d1f9f759ea877ae556cda88dbec958b62ad3809/qwen-image-2.1-turbo-Q4_K_M.gguf"
     strata_image_dit_sha256: "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20"
     strata_image_vae_url: "https://huggingface.co/unsloth/Qwen-Image-2.1-FP8/resolve/bb21a8ba7f0371c19ad1f72c82a5e8fc10f39939/vae/qwen_image_2.1_vae_bf16.safetensors"
@@ -97,12 +97,26 @@
     - name: "01/27 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
       ansible.builtin.include_tasks: "../shared-tasks/amdgpu-stability.yml"
 
-    - name: "02/27 {{ l_playbookname }} - Include shared Strata data preparation"
+    - name: "02/27 {{ l_playbookname }} - Create data, model and compose directories"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: "directory"
+        mode: "0750"
+      loop:
+        - "{{ strata_docker_data }}/Strata-data/packs"
+        - "{{ strata_docker_data }}/Strata-data/conv"
+        - "{{ strata_docker_data }}/Strata-data/mtp"
+        - "{{ strata_docker_data }}/Strata-data/models"
+        - "{{ strata_docker_data }}/install"
+        - "{{ strata_docker_models }}"
+        - "{{ strata_docker_compose_dir }}"
+
+    - name: "03/27 {{ l_playbookname }} - Include shared Strata data preparation"
       ansible.builtin.include_tasks: "../shared-tasks/strata-data.yml"
 
     # Guard after the data prep: the hardlinks and the sd-cli build below
     # need the prepared artifacts and the image models.
-    - name: "03/27 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
+    - name: "04/27 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
       ansible.builtin.stat:
         path: "{{ item }}"
       register: "l_required"
@@ -117,20 +131,6 @@
         - "{{ strata_image_models_dir }}/qwen_image_2.1_vae_bf16.safetensors"
         - "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
         - "{{ strata_api_key_file }}"
-
-    - name: "04/27 {{ l_playbookname }} - Create data, model and compose directories"
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: "directory"
-        mode: "0750"
-      loop:
-        - "{{ strata_docker_data }}/Strata-data/packs"
-        - "{{ strata_docker_data }}/Strata-data/conv"
-        - "{{ strata_docker_data }}/Strata-data/mtp"
-        - "{{ strata_docker_data }}/Strata-data/models"
-        - "{{ strata_docker_data }}/install"
-        - "{{ strata_docker_models }}"
-        - "{{ strata_docker_compose_dir }}"
 
     - name: "05/27 {{ l_playbookname }} - Read shared API key"
       ansible.builtin.slurp:
@@ -368,13 +368,13 @@
               stop_grace_period: 120s
               restart: "no"
               volumes:
-                - /opt/strata-docker/data:/data
-                - /opt/strata-docker/models:/models:ro
+                - {{ strata_docker_data }}:/data
+                - {{ strata_docker_models }}:/models:ro
                 # sd-cli (built in a throwaway container from this same image)
                 # and the Qwen-Image models it loads; the image ships neither.
                 # Runtime libs: the image's bundled component engine dir
                 # (hipblas/rocblas/hip) plus engine-image/lib (libomp.so).
-                - /opt/strata/terminal/engine-image:/opt/strata/terminal/engine-image:ro
+                - {{ strata_engine_image_dir }}:/opt/strata/terminal/engine-image:ro
               healthcheck:
                 test:
                   - CMD
