@@ -1,14 +1,13 @@
-# Shared task: Strata data preparation - everything both Strata playbooks
-# need before serving: repo checkout + venv, the source GGUFs (AtomicChat
+# Shared task: Strata data preparation - everything the Strata playbook
+# needs before serving: repo checkout + venv, the source GGUFs (AtomicChat
 # Qwen4-35B-A3B AD-IQ4_XS shards + vision mmproj), the conversion artifacts
 # (trunk split, native expert pack, PLE Q4_1->Q8_0, neutral expert profile),
 # the MTP draft pack, the shared API key and the image-generation models.
 #
-# Callers: external-services/mint_strata_radeon_rocm.yml (native server) and
-# external-services/mint_strata_docker.yml (containerized server). The engine and
-# vision builds plus the service wiring stay in the calling playbook; the
-# container playbook additionally builds sd-cli in a throwaway container from
-# the same pinned image, so no host ROCm is needed there.
+# Callers: external-services/mint_strata_docker.yml (containerized server).
+# The engine and vision builds plus the service wiring stay in the calling
+# playbook; it additionally builds sd-cli in a throwaway container from the
+# same pinned image, so no host ROCm is needed there.
 #
 # Required vars:
 #   strata_dir, strata_repo, strata_rev, strata_venv
@@ -83,7 +82,7 @@
   register: "strata_pip"
   changed_when: "'Successfully installed' in strata_pip.stdout"
 
-# Source GGUFs: the same AtomicChat shards as mint_llamacpp_radeon_rocm.yml.
+# Source GGUFs: the same AtomicChat Qwen4 shards the llama.cpp deployments use.
 - name: "08/36 SHARED strata-data.yml {{ l_playbookname }} - Check for GGUF model shard 1"
   ansible.builtin.stat:
     path: "{{ models_dir }}/{{ model_file }}"
@@ -153,8 +152,8 @@
     executable: "/bin/bash"
     creates: "{{ models_dir }}/{{ model_file_2 }}.sha256"
 
-# Vision projector (picture reader): the same BF16 mmproj
-# mint_llamacpp_radeon_rocm.yml downloads into /opt/llama-models. Reused when
+# Vision projector (picture reader): the same BF16 mmproj the llama.cpp
+# deployments use. Reused when
 # present, downloaded otherwise (same checksum-sidecar pattern).
 - name: "18/36 SHARED strata-data.yml {{ l_playbookname }} - Check for Vision Projector"
   ansible.builtin.stat:

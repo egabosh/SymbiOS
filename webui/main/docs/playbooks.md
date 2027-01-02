@@ -268,9 +268,8 @@ builds the `<host>.mint.<domain>` hostname (empty falls back to
 `mint_hibiscus.yml`) and the KVM stack (`mint_kvm.yml`: guest components or
 host qemu/libvirt, detected via the virtualization facts) are not part of
 the bundle - install them individually when needed. The AI-stack and
-tooling playbooks (`mint_llamacpp_*`, `mint_strata_*`,
-`mint_whisper_stt_cpu.yml`, `mint_android_toolchain.yml`, ...) remain
-separate WebUI tiles.
+tooling playbooks (`mint_strata_docker.yml`, `mint_whisper_stt_cpu.yml`,
+`mint_android_toolchain.yml`, ...) remain separate WebUI tiles.
 
 There is no standalone OpenVPN client playbook. The server playbooks on the
 master generate one inline `.ovpn` file per host named in `<segment>_clients`
@@ -1192,8 +1191,7 @@ blocks (mailcow, turn, rustdesk, ...). Interface- or policy-only rules
 
 Repo checkout, venv, the AtomicChat Qwen4 GGUF downloads, the conversion
 artifacts (trunk split, expert pack, PLE Q8_0, expert profile), the MTP
-draft pack, the shared API key and the image-generation models. Callers:
-`external-services/mint_strata_radeon_rocm.yml` (native) and
+draft pack, the shared API key and the image-generation models. Caller:
 `external-services/mint_strata_docker.yml` (container). The engine/vision
 builds and the service wiring stay in the calling playbook.
 
@@ -1225,10 +1223,8 @@ persists `vm.compaction_proactiveness=0`, `kernel.numa_balancing=0`,
 not trigger KFD queue eviction storms; THP `madvise` and `cwsr_enable=1` stay
 untouched. Sysctl and THP values apply immediately on change; kernel command
 line values require a reboot (never auto-reboots). No-ops on hosts without an
-AMD GPU display/3D PCI function. No required vars. Callers:
-`external-services/mint_radeon_rocm.yml`, `mint_llamacpp_radeon_rocm.yml`,
-`mint_ollama_radeon_rocm.yml`, `mint_strata_radeon_rocm.yml` and
-`mint_strata_docker.yml`.
+AMD GPU display/3D PCI function. No required vars. Caller:
+`external-services/mint_strata_docker.yml`.
 
 ```yaml
     - name: Apply shared AMD GPU compute stability settings

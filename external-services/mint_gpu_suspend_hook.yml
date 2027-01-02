@@ -29,9 +29,7 @@
     # Units stopped before suspend and restored after resume (only the
     # ones that were active). Override per host via playbook_vars.
     gpu_services:
-      - "strata-server"
       - "strata-docker"
-      - "llama-server"
       - "comfyui"
       - "whisper-server"
       - "whisper-openai-proxy"
