@@ -144,6 +144,11 @@ services:
       - AUDIO_STT_MODEL={{ ai_stt_model | default('', true) or 'ggml-large-v3-turbo.bin' }}
       # CPU transcription and long LLM requests can exceed short defaults.
       - AIOHTTP_CLIENT_TIMEOUT=3600
+      # The model-list fetch has its own timeout (OpenWebUI default: 10s) and
+      # must outlast the wake of a sleeping backend held by Traefik's retry
+      # middleware; 600 matches the retry timeout, so OpenWebUI always gets a
+      # response (200 or the retry's 503) instead of a client-side timeout.
+      - AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST=600
       # Text-to-Speech (server from Settings -> AI Speech)
       - AUDIO_TTS_ENGINE=openai
       - AUDIO_TTS_OPENAI_API_BASE_URL={{ ai_tts_url | default('', true) or 'http://' + ai_host + ':8083/v1' }}
