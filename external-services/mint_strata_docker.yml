@@ -31,6 +31,13 @@
 #     with the image-bundled ROCm libs (different GEMM rounding only).
 #     Critical: HSA_ENABLE_SDMA=0 and exclusive GPU ownership (without them
 #     the container drops to ~45% of native speed).
+#     "parallel": 1 (no --batch) since 2027-01-02: with --batch 2 an image job
+#     (gpu_turn: FIFO + engine.ctl, drains live_reqs) could deadlock against
+#     parallel chats that need the ctl to finish while the engine froze
+#     mid-batch (#1118/#1603/#2778 family). The engine turns --batch 1 off by
+#     itself ("it needs 2 or more slots"), so chats hold the FIFO like image
+#     jobs and the interlock is gone. Trade-off: two chats no longer decode at
+#     once, and side requests evict the cached conversation from slot 0.
 #     Web UI after the switch: 0.2.44 moved image generation out of its own
 #     "Images" tab into the composer ("Create image" button with size/seed);
 #     the server sends Cache-Control only for app.js, not for index.html, so
@@ -309,8 +316,7 @@
               "--mtp", "/data/Strata-data/mtp/rt-q4",
               "--pipeline-windows", "2",
               "--vision",
-              "--layer-split", "auto",
-              "--batch", "2"
+              "--layer-split", "auto"
             ],
             "cwd": "/opt/strata",
             "tokenizer": "/data/Strata-data/packs/atomicchat/tokenizer",
@@ -320,7 +326,7 @@
             "port": 8080,
             "backend": "hip",
             "gpu": [0, 1],
-            "parallel": 2,
+            "parallel": 1,
             "vision": {
               "exe": "/opt/strata/components/shapes/q4_lite/engine/0.1.94-linux-x86_64-hip-rx7900/strata-vision",
               "mmproj": "/models/mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf",
