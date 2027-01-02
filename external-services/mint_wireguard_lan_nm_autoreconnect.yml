@@ -25,7 +25,7 @@
 #       required: false
 #       placeholder: "180"
 #       help: "Seconds without a WireGuard handshake before the tunnel is reactivated. Default: 180."
-# ---
+---
 # Keep the dispatcher free of vpn/rpm/deb specifics: every target gets the
 # same script and only the connection name and threshold are parameterized.
 - name: "{{ l_playbookname }} - NetworkManager wg_lan autoreconnect"
