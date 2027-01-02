@@ -2,8 +2,8 @@
 #   name: Strata Docker (Chat)
 #   description: >
 #     Containerized Strata inference server on port 8080 (1:1 replacement for
-#     strata-server.service, same API key from /etc/llama-server/api-key, no
-#     client config change). Uses the pinned image 0.2.44-rocm-gfx110x whose
+#     strata-server.service, same API key from /etc/llama-server/api-key unless a custom
+#     key is supplied via strata_api_key, no client config change). Uses the pinned image 0.2.44-rocm-gfx110x whose
 #     q4_lite shape engine (component:strata-q4-lite, 0.1.94) loads the
 #     AtomicChat Qwen4-35B-A3B-Uncensored AD-IQ4_XS pack and its qwen4
 #     tokenizer (the Flash-Next default engine refuses both). Self-contained
@@ -39,6 +39,12 @@
 #     the page once after switching.
 #   category: linux-mint
 #   type: linux-mint
+#   params:
+#     - name: "strata_api_key"
+#       label: "Custom API key (optional)"
+#       type: "password"
+#       required: false
+#       help: "16-200 characters (letters, digits, . _ + / = -). Writes the shared /etc/llama-server/api-key and serve.env and restarts Strata. Leave empty to keep the current key (or auto-generate on first install). Password fields are not saved in the WebUI, so enter it again when you want to set/change it."
 #   healthcheck:
 #     command: systemctl is-active strata-docker
 ---
@@ -59,7 +65,10 @@
     strata_repo: "https://github.com/Niko1221/Strata.git"
     strata_rev: "dcdffb052c29d7268b7ada8e3e761ba32f438170"
     strata_venv: "{{ strata_dir }}/terminal/.venv"
-    models_dir: "{{ strata_docker_compose_dir }}/llama-models"
+    # Download/staging dir for the source GGUFs (strata-data.yml writes the
+    # files and the .sha256 guards here); task 13/30 hardlinks them into
+    # strata_docker_models, the directory mounted into the container.
+    models_dir: "{{ strata_docker_compose_dir }}/models-src"
     model_file: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     model_url: "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Unlooped-GGUF/resolve/main/Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00001-of-00002.gguf"
     model_file_2: "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
@@ -80,6 +89,8 @@
     strata_image_llm_sha256: "e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e"
     # --- docker-only vars ---
     strata_api_key_file: "/etc/llama-server/api-key"
+    # WebUI parameter (extra var overrides this default); empty = keep/generate.
+    strata_api_key: ""
     strata_engine_image_dir: "{{ strata_dir }}/terminal/engine-image"
     server_port: 8080
     # Docker is the active 1:1 stack; false hands the GPUs back to the native
@@ -94,10 +105,10 @@
       when: "l_strata_docker_active | default(true)"
 
   tasks:
-    - name: "01/27 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
+    - name: "01/30 {{ l_playbookname }} - Apply shared AMD GPU compute stability settings"
       ansible.builtin.include_tasks: "../shared-tasks/amdgpu-stability.yml"
 
-    - name: "02/27 {{ l_playbookname }} - Create data, model and compose directories"
+    - name: "02/30 {{ l_playbookname }} - Create data, model and compose directories"
       ansible.builtin.file:
         path: "{{ item }}"
         state: "directory"
@@ -111,12 +122,46 @@
         - "{{ strata_docker_models }}"
         - "{{ strata_docker_compose_dir }}"
 
-    - name: "03/27 {{ l_playbookname }} - Include shared Strata data preparation"
+    # Legacy hosts downloaded the source GGUFs into <compose_dir>/llama-models
+    # (the name came from the llama.cpp GGUF format / the llama-server lineage).
+    # Rename once so the strata-data.yml download guards below find the files
+    # and their .sha256 sidecars instead of re-downloading ~35 GB. Same
+    # filesystem, so this is a rename(2), not a copy.
+    - name: "03/30 {{ l_playbookname }} - Migrate legacy llama-models directory to models-src"
+      ansible.builtin.command: "mv {{ strata_docker_compose_dir }}/llama-models {{ strata_docker_compose_dir }}/models-src"
+      args:
+        removes: "{{ strata_docker_compose_dir }}/llama-models"
+        creates: "{{ strata_docker_compose_dir }}/models-src"
+
+    - name: "04/30 {{ l_playbookname }} - Include shared Strata data preparation"
       ansible.builtin.include_tasks: "../shared-tasks/strata-data.yml"
+
+    # Optional manual key: write it to the shared key file after strata-data.yml
+    # has ensured the directory exists, so llama-server / Whisper / Strata keep
+    # sharing one key and an empty input on a later run does not revert serve.env.
+    # quiet: true + fail_msg without the value shows the hint without leaking the
+    # key; the file writes stay under no_log.
+    - name: "05/30 {{ l_playbookname }} - Validate the custom API key"
+      ansible.builtin.assert:
+        that:
+          - "(strata_api_key | string | trim) is match('^[A-Za-z0-9._+/=-]{16,200}$')"
+        fail_msg: "strata_api_key must be 16-200 characters from [A-Za-z0-9._+/=-] (no spaces, quotes or shell metacharacters)."
+        quiet: true
+      when: "strata_api_key | string | trim | length > 0"
+
+    - name: "06/30 {{ l_playbookname }} - Write the custom API key to the shared key file"
+      ansible.builtin.copy:
+        dest: "{{ strata_api_key_file }}"
+        content: "LLAMA_API_KEY={{ strata_api_key | string | trim }}\n"
+        owner: "root"
+        group: "root"
+        mode: "0640"
+      when: "strata_api_key | string | trim | length > 0"
+      no_log: true
 
     # Guard after the data prep: the hardlinks and the sd-cli build below
     # need the prepared artifacts and the image models.
-    - name: "04/27 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
+    - name: "07/30 {{ l_playbookname }} - Guard: prepared artifacts and image models present"
       ansible.builtin.stat:
         path: "{{ item }}"
       register: "l_required"
@@ -132,13 +177,13 @@
         - "{{ strata_image_models_dir }}/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
         - "{{ strata_api_key_file }}"
 
-    - name: "05/27 {{ l_playbookname }} - Read shared API key"
+    - name: "08/30 {{ l_playbookname }} - Read shared API key"
       ansible.builtin.slurp:
         src: "{{ strata_api_key_file }}"
       register: "l_api_key_raw"
       no_log: true
 
-    - name: "06/27 {{ l_playbookname }} - Write private env file for the API key"
+    - name: "09/30 {{ l_playbookname }} - Write private env file for the API key"
       ansible.builtin.copy:
         dest: "{{ strata_docker_compose_dir }}/serve.env"
         content: "STRATA_API_KEY={{ (l_api_key_raw.content | b64decode | trim) | regex_replace('^LLAMA_API_KEY=', '') }}\n"
@@ -148,17 +193,17 @@
 
     # Hardlinks keep the source GGUFs and prepared artifacts on the same inode:
     # no second 35 GB copy, and the container reads exactly the native model.
-    - name: "07/27 {{ l_playbookname }} - Hardlink prepared Qwen4 pack"
+    - name: "10/30 {{ l_playbookname }} - Hardlink prepared Qwen4 pack"
       ansible.builtin.command: "cp -al {{ pack_dir }} {{ strata_docker_data }}/Strata-data/packs/atomicchat"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/packs/atomicchat/index.txt"
 
-    - name: "08/27 {{ l_playbookname }} - Hardlink MTP draft runtime"
+    - name: "11/30 {{ l_playbookname }} - Hardlink MTP draft runtime"
       ansible.builtin.command: "cp -al {{ mtp_dir }}/rt-q4 {{ strata_docker_data }}/Strata-data/mtp/rt-q4"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/mtp/rt-q4/dense.bin"
 
-    - name: "09/27 {{ l_playbookname }} - Hardlink converted trunk and PLE GGUFs"
+    - name: "12/30 {{ l_playbookname }} - Hardlink converted trunk and PLE GGUFs"
       ansible.builtin.command: "cp -al {{ conv_dir }}/{{ item }} {{ strata_docker_data }}/Strata-data/conv/{{ item }}"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/conv/{{ item }}"
@@ -166,7 +211,7 @@
         - "atomicchat-trunk40.gguf"
         - "atomicchat-ple-q8_0.gguf"
 
-    - name: "10/27 {{ l_playbookname }} - Hardlink source AD-IQ4_XS GGUFs and vision projector"
+    - name: "13/30 {{ l_playbookname }} - Hardlink source AD-IQ4_XS GGUFs and vision projector"
       ansible.builtin.command: "cp -al {{ models_dir }}/{{ item }} {{ strata_docker_models }}/{{ item }}"
       args:
         creates: "{{ strata_docker_models }}/{{ item }}"
@@ -175,7 +220,7 @@
         - "Qwen4-35B-A3B-Unlooped-AD-IQ4_XS-00002-of-00002.gguf"
         - "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"
 
-    - name: "11/27 {{ l_playbookname }} - Hardlink image-generation models"
+    - name: "14/30 {{ l_playbookname }} - Hardlink image-generation models"
       ansible.builtin.command: "cp -al {{ strata_image_models_dir }} {{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo"
       args:
         creates: "{{ strata_docker_data }}/Strata-data/models/qwen-image-2.1-turbo/qwen-image-2.1-turbo-Q4_K_M.gguf"
@@ -197,13 +242,13 @@
     # the build overrides it with plain bash. --network host: the host's
     # systemd-resolved stub (127.0.0.53) is not reachable from the bridge
     # network, so apt in a bridged container cannot resolve the Ubuntu mirrors.
-    - name: "12/27 {{ l_playbookname }} - Read sd-cli build stamp"
+    - name: "15/30 {{ l_playbookname }} - Read sd-cli build stamp"
       ansible.builtin.slurp:
         src: "{{ strata_engine_image_dir }}/BUILD.json"
       register: "l_sdcli_stamp"
       failed_when: false
 
-    - name: "13/27 {{ l_playbookname }} - Build sd-cli in a throwaway container (HIP, gfx1100)"
+    - name: "16/30 {{ l_playbookname }} - Build sd-cli in a throwaway container (HIP, gfx1100)"
       ansible.builtin.command:
         argv:
           - "docker"
@@ -242,7 +287,7 @@
       changed_when: "'already built' not in l_sdcli_build.stdout"
       timeout: 7200
 
-    - name: "14/27 {{ l_playbookname }} - Write Strata run config for the q4_lite shape engine"
+    - name: "17/30 {{ l_playbookname }} - Write Strata run config for the q4_lite shape engine"
       ansible.builtin.copy:
         dest: "{{ strata_docker_data }}/install/strata-iq3_s.json"
         mode: "0644"
@@ -315,12 +360,12 @@
 
     # Host render GID for /dev/kfd and /dev/dri/renderD* (Mint 27 uses 990,
     # older Mint 992; hardcoding the GID breaks container GPU access).
-    - name: "15/27 {{ l_playbookname }} - Read host render group GID"
+    - name: "18/30 {{ l_playbookname }} - Read host render group GID"
       ansible.builtin.getent:
         database: group
         key: "render"
 
-    - name: "16/27 {{ l_playbookname }} - Write docker-compose.yml"
+    - name: "19/30 {{ l_playbookname }} - Write docker-compose.yml"
       ansible.builtin.copy:
         dest: "{{ strata_docker_compose_dir }}/docker-compose.yml"
         mode: "0640"
@@ -387,7 +432,7 @@
                 start_period: 120s
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
 
-    - name: "17/27 {{ l_playbookname }} - Write systemd unit wrapping docker compose"
+    - name: "20/30 {{ l_playbookname }} - Write systemd unit wrapping docker compose"
       ansible.builtin.copy:
         dest: "/etc/systemd/system/strata-docker.service"
         mode: "0644"
@@ -416,12 +461,12 @@
     # Mutual exclusion with the native servers: both load the model onto the
     # same two GPUs. Only patch an existing native unit - creating a stub via
     # create: true would leave a sectionless unit file on Docker-only hosts.
-    - name: "18/27 {{ l_playbookname }} - Check for native strata-server unit"
+    - name: "21/30 {{ l_playbookname }} - Check for native strata-server unit"
       ansible.builtin.stat:
         path: "/etc/systemd/system/strata-server.service"
       register: "l_native_unit_stat"
 
-    - name: "19/27 {{ l_playbookname }} - Make native strata-server conflict with the compose unit"
+    - name: "22/30 {{ l_playbookname }} - Make native strata-server conflict with the compose unit"
       ansible.builtin.blockinfile:
         path: "/etc/systemd/system/strata-server.service"
         block: "Conflicts=strata-docker.service"
@@ -431,12 +476,12 @@
       notify: "HANDLER {{ l_playbookname }} - Restart strata-docker"
       when: "l_native_unit_stat.stat.exists"
 
-    - name: "20/27 {{ l_playbookname }} - Reload systemd"
+    - name: "23/30 {{ l_playbookname }} - Reload systemd"
       ansible.builtin.systemd:
         daemon_reload: true
       changed_when: false
 
-    - name: "21/27 {{ l_playbookname }} - Pull pinned Strata image"
+    - name: "24/30 {{ l_playbookname }} - Pull pinned Strata image"
       ansible.builtin.command: "docker image pull {{ strata_docker_image }}"
       register: "l_pull"
       changed_when: "'Image is up to date' not in l_pull.stdout and 'Status: Downloaded newer image' in l_pull.stdout"
@@ -444,7 +489,7 @@
 
     # The ufw CLI applies the rule immediately (no reload handler needed,
     # same as every other ufw-allow.yml caller).
-    - name: "22/27 {{ l_playbookname }} - Allow Strata port through UFW"
+    - name: "25/30 {{ l_playbookname }} - Allow Strata port through UFW"
       ansible.builtin.include_tasks: "../shared-tasks/ufw-allow.yml"
       vars:
         ufw_port: "{{ server_port }}"
@@ -455,11 +500,11 @@
     # these tasks only set the enabled state. Normalize once: -e
     # strata_docker_active=false arrives as the STRING "false", and both
     # "false" | bool and a bare `when:` treat a non-empty string as truthy.
-    - name: "23/27 {{ l_playbookname }} - Resolve active server"
+    - name: "26/30 {{ l_playbookname }} - Resolve active server"
       ansible.builtin.set_fact:
         l_strata_docker_active: "{{ (strata_docker_active | string | trim | lower) in ['true', '1', 'yes', 'y', 'on'] }}"
 
-    - name: "24/27 {{ l_playbookname }} - Enable and start strata-docker (Docker active)"
+    - name: "27/30 {{ l_playbookname }} - Enable and start strata-docker (Docker active)"
       ansible.builtin.systemd:
         name: "strata-docker"
         enabled: true
@@ -469,13 +514,13 @@
     # Disable only; the stop happens via Conflicts=strata-server.service when
     # strata-docker starts above. Skipped on Docker-only hosts where the
     # native playbook never installed the unit.
-    - name: "25/27 {{ l_playbookname }} - Disable native strata-server (Docker active)"
+    - name: "28/30 {{ l_playbookname }} - Disable native strata-server (Docker active)"
       ansible.builtin.systemd:
         name: "strata-server"
         enabled: false
       when: "l_strata_docker_active and l_native_unit_stat.stat.exists"
 
-    - name: "26/27 {{ l_playbookname }} - Enable and start native strata-server (Docker inactive)"
+    - name: "29/30 {{ l_playbookname }} - Enable and start native strata-server (Docker inactive)"
       ansible.builtin.systemd:
         name: "strata-server"
         enabled: true
@@ -483,7 +528,7 @@
         daemon_reload: true
       when: "not l_strata_docker_active"
 
-    - name: "27/27 {{ l_playbookname }} - Disable strata-docker (Docker inactive)"
+    - name: "30/30 {{ l_playbookname }} - Disable strata-docker (Docker inactive)"
       ansible.builtin.systemd:
         name: "strata-docker"
         enabled: false
